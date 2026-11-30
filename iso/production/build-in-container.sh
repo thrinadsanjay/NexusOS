@@ -97,6 +97,9 @@ save_cache
 # ---------------------------------------------------------------------------- configure the image
 log "configure the image"
 rm -f "$ROOTFS/etc/apt/sources.list" "$ROOTFS/etc/apt/sources.list.d/"*.list "$ROOTFS/etc/apt/preferences.d/nexusos-image.pref"
+# mmdebstrap leaves its build-time options in the image: force-unsafe-io must never reach an
+# installed system (package installs would not survive a power loss), nor the download timeouts.
+rm -f "$ROOTFS/etc/dpkg/dpkg.cfg.d/99mmdebstrap" "$ROOTFS/etc/apt/apt.conf.d/99mmdebstrap"
 cat > "$ROOTFS/etc/apt/sources.list.d/ubuntu.sources" <<EOF
 Types: deb
 URIs: http://archive.ubuntu.com/ubuntu

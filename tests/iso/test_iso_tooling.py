@@ -133,3 +133,11 @@ def test_iso_build_script_policy():
     assert "-e proc " not in script and "'proc/*'" in script and "'dev/*'" in script
     wrapper = (root / "iso/production/build.sh").read_text()
     assert "--privileged" in wrapper and '"$REPO_ROOT:/repo:ro"' in wrapper
+
+
+def test_build_time_dpkg_and_apt_options_do_not_reach_the_image():
+    script = (REPO_ROOT / "iso/production/build-in-container.sh").read_text()
+    assert "--dpkgopt='force-unsafe-io'" in script  # fast image build ...
+    configure = script.split('log "configure the image"', 1)[1]
+    # ... but mmdebstrap's option files are removed before the image is configured and packed
+    assert 'rm -f "$ROOTFS/etc/dpkg/dpkg.cfg.d/99mmdebstrap" "$ROOTFS/etc/apt/apt.conf.d/99mmdebstrap"' in configure
