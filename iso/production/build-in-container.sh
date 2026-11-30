@@ -58,7 +58,11 @@ rm -rf "$ROOTFS"
 # Downloaded packages are kept in /cache (build/apt-cache on the host) while they arrive, so a
 # rerun after a failure or on a slow connection only fetches what is missing. apt verifies
 # every cached file against the archive's checksums before using it.
-save_cache() { [ -d /cache ] && [ -d "$ROOTFS/var/cache/apt/archives" ] && cp -n "$ROOTFS"/var/cache/apt/archives/*.deb /cache/ 2>/dev/null; true; }
+save_cache() {
+    if [ -d /cache ] && [ -d "$ROOTFS/var/cache/apt/archives" ]; then
+        cp -n "$ROOTFS"/var/cache/apt/archives/*.deb /cache/ 2>/dev/null || true
+    fi
+}
 if [ -d /cache ]; then
     echo "   package cache: $(find /cache -maxdepth 1 -name '*.deb' | wc -l) files"
     ( while sleep 30; do save_cache; done ) &
@@ -72,6 +76,7 @@ mmdebstrap --mode=root --variant=apt --format=directory \
     --aptopt='Acquire::http::Timeout "60"' \
     --aptopt='Acquire::https::Timeout "60"' \
     --aptopt='Acquire::http::Pipeline-Depth "0"' \
+    --dpkgopt='force-unsafe-io' \
     --setup-hook='mkdir -p "$1/etc/apt/preferences.d"' \
     --setup-hook='[ -d /cache ] && mkdir -p "$1/var/cache/apt/archives" && find /cache -maxdepth 1 -name "*.deb" -exec cp -t "$1/var/cache/apt/archives/" {} + || true' \
     --skip=download/empty \
@@ -82,7 +87,10 @@ mmdebstrap --mode=root --variant=apt --format=directory \
     "deb $ARCHIVE $SUITE-updates main restricted universe multiverse" \
     "deb $SECURITY $SUITE-security main restricted universe multiverse" \
     "deb [trusted=yes] copy://$WORK/localrepo ./" || status=$?
-[ -n "${saver:-}" ] && kill "$saver" 2>/dev/null
+if [ -n "${saver:-}" ]; then   # may have exited already: never fail the build here
+    kill "$saver" 2>/dev/null || true
+    wait "$saver" 2>/dev/null || true
+fi
 save_cache
 [ "$status" -eq 0 ] || { echo "root filesystem failed (exit $status); downloaded packages are kept for the next run" >&2; exit "$status"; }
 
