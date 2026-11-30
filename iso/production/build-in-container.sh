@@ -54,45 +54,95 @@ find "$WORK/localrepo" -name '*.deb' -printf '   %f\n' | sort
 # ---------------------------------------------------------------------------- root filesystem
 PKGS=$(python3 "$REPO/iso/production/package-set.py" "$REPO/manifests" base desktop)
 log "root filesystem: $(tr ',' '\n' <<<"$PKGS" | wc -l) requested packages (+ dependencies and recommends)"
-rm -rf "$ROOTFS"
-# Downloaded packages are kept in /cache (build/apt-cache on the host) while they arrive, so a
-# rerun after a failure or on a slow connection only fetches what is missing. apt verifies
-# every cached file against the archive's checksums before using it.
-save_cache() {
-    if [ -d /cache ] && [ -d "$ROOTFS/var/cache/apt/archives" ]; then
-        cp -n "$ROOTFS"/var/cache/apt/archives/*.deb /cache/ 2>/dev/null || true
+# Quick rebuilds (build.sh --quick): the installed base system is saved once, keyed by the
+# package set and archive, and later builds restore it and reinstall only the NexusOS packages.
+BASE_KEY=$(printf '%s|%s|%s|%s|base-v1' "$PKGS" "$SUITE" "$ARCHIVE" "$SECURITY" | sha256sum | cut -c1-16)
+BASE_FILE=/base/rootfs-$BASE_KEY.tar.zst
+BASE_MAX_DAYS=${NEXUSOS_BASE_MAX_DAYS:-14}
+
+full_rootfs() {
+    rm -rf "$ROOTFS"
+    # Downloaded packages are kept in /cache (build/apt-cache on the host) while they arrive, so a
+    # rerun after a failure or on a slow connection only fetches what is missing. apt verifies
+    # every cached file against the archive's checksums before using it.
+    save_cache() {
+        if [ -d /cache ] && [ -d "$ROOTFS/var/cache/apt/archives" ]; then
+            cp -n "$ROOTFS"/var/cache/apt/archives/*.deb /cache/ 2>/dev/null || true
+        fi
+    }
+    if [ -d /cache ]; then
+        echo "   package cache: $(find /cache -maxdepth 1 -name '*.deb' | wc -l) files"
+        ( while sleep 30; do save_cache; done ) &
+        saver=$!
     fi
+    status=0
+    mmdebstrap --mode=root --variant=apt --format=directory \
+        --components=main,restricted,universe,multiverse \
+        --aptopt='APT::Install-Recommends "true"' \
+        --aptopt='Acquire::Retries "5"' \
+        --aptopt='Acquire::http::Timeout "60"' \
+        --aptopt='Acquire::https::Timeout "60"' \
+        --aptopt='Acquire::http::Pipeline-Depth "0"' \
+        --dpkgopt='force-unsafe-io' \
+        --setup-hook='mkdir -p "$1/etc/apt/preferences.d"' \
+        --setup-hook='[ -d /cache ] && mkdir -p "$1/var/cache/apt/archives" && find /cache -maxdepth 1 -name "*.deb" -exec cp -t "$1/var/cache/apt/archives/" {} + || true' \
+        --skip=download/empty \
+        --setup-hook='printf "Package: plasma-discover* flatpak snapd ubiquity* kubuntu-*\nPin: version *\nPin-Priority: -1\n" > "$1/etc/apt/preferences.d/nexusos-image.pref"' \
+        --include="$PKGS" \
+        "$SUITE" "$ROOTFS" \
+        "deb $ARCHIVE $SUITE main restricted universe multiverse" \
+        "deb $ARCHIVE $SUITE-updates main restricted universe multiverse" \
+        "deb $SECURITY $SUITE-security main restricted universe multiverse" \
+        "deb [trusted=yes] copy://$WORK/localrepo ./" || status=$?
+    if [ -n "${saver:-}" ]; then   # may have exited already: never fail the build here
+        kill "$saver" 2>/dev/null || true
+        wait "$saver" 2>/dev/null || true
+    fi
+    save_cache
+    [ "$status" -eq 0 ] || { echo "root filesystem failed (exit $status); downloaded packages are kept for the next run" >&2; exit "$status"; }
 }
-if [ -d /cache ]; then
-    echo "   package cache: $(find /cache -maxdepth 1 -name '*.deb' | wc -l) files"
-    ( while sleep 30; do save_cache; done ) &
-    saver=$!
+
+quick_rootfs() {   # restore the saved base system, then reinstall the NexusOS packages
+    rm -rf "$ROOTFS"
+    mkdir -p "$ROOTFS"
+    tar --zstd -xpf "$BASE_FILE" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' --acls
+    mkdir -p "$ROOTFS/tmp/nexus-localrepo"
+    cp "$WORK"/localrepo/* "$ROOTFS/tmp/nexus-localrepo/"
+    {
+        echo "deb $ARCHIVE $SUITE main restricted universe multiverse"
+        echo "deb $ARCHIVE $SUITE-updates main restricted universe multiverse"
+        echo "deb $SECURITY $SUITE-security main restricted universe multiverse"
+    } > "$ROOTFS/etc/apt/sources.list"
+    echo "deb [trusted=yes] file:/tmp/nexus-localrepo ./" > "$ROOTFS/etc/apt/sources.list.d/nexus-local.list"
+    [ -d /cache ] && find /cache -maxdepth 1 -name '*.deb' -exec cp -n -t "$ROOTFS/var/cache/apt/archives/" {} + 2>/dev/null
+    local names
+    names=$(for d in /debs/*.deb; do dpkg-deb -f "$d" Package; done | sort -u | tr '\n' ' ')
+    mount_chroot
+    in_root apt-get update -qq
+    # --reinstall: a rebuilt package often keeps its version number
+    # shellcheck disable=SC2086  # one argument per package name
+    in_root apt-get install -y -qq --reinstall -o Dpkg::Options::=--force-unsafe-io \
+        -o Dpkg::Options::=--force-confnew $names >/dev/null
+    in_root apt-get clean
+    umount_chroot
+    rm -rf "$ROOTFS/tmp/nexus-localrepo" "$ROOTFS/etc/apt/sources.list.d/nexus-local.list"
+    echo "   reinstalled $(wc -w <<<"$names") NexusOS packages on the saved base system"
+}
+
+base_age_days() { echo $(( ( $(date +%s) - $(stat -c %Y "$BASE_FILE") ) / 86400 )); }
+if [ -n "${QUICK:-}" ] && [ -z "${REFRESH_BASE:-}" ] && [ -f "$BASE_FILE" ] && [ "$(base_age_days)" -lt "$BASE_MAX_DAYS" ]; then
+    log "root filesystem: saved base system $BASE_KEY ($(base_age_days) days old) + NexusOS packages"
+    quick_rootfs
+else
+    full_rootfs
+    if [ -n "${QUICK:-}" ] && [ -d /base ]; then
+        log "saving the base system for quick rebuilds ($BASE_KEY)"
+        tar --zstd -cpf "$BASE_FILE.tmp" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' --acls --one-file-system .
+        mv "$BASE_FILE.tmp" "$BASE_FILE"
+        find /base -maxdepth 1 -name 'rootfs-*.tar.zst' ! -name "$(basename "$BASE_FILE")" -delete
+        echo "   $(du -h "$BASE_FILE" | cut -f1) in build/rootfs-cache/"
+    fi
 fi
-status=0
-mmdebstrap --mode=root --variant=apt --format=directory \
-    --components=main,restricted,universe,multiverse \
-    --aptopt='APT::Install-Recommends "true"' \
-    --aptopt='Acquire::Retries "5"' \
-    --aptopt='Acquire::http::Timeout "60"' \
-    --aptopt='Acquire::https::Timeout "60"' \
-    --aptopt='Acquire::http::Pipeline-Depth "0"' \
-    --dpkgopt='force-unsafe-io' \
-    --setup-hook='mkdir -p "$1/etc/apt/preferences.d"' \
-    --setup-hook='[ -d /cache ] && mkdir -p "$1/var/cache/apt/archives" && find /cache -maxdepth 1 -name "*.deb" -exec cp -t "$1/var/cache/apt/archives/" {} + || true' \
-    --skip=download/empty \
-    --setup-hook='printf "Package: plasma-discover* flatpak snapd ubiquity* kubuntu-*\nPin: version *\nPin-Priority: -1\n" > "$1/etc/apt/preferences.d/nexusos-image.pref"' \
-    --include="$PKGS" \
-    "$SUITE" "$ROOTFS" \
-    "deb $ARCHIVE $SUITE main restricted universe multiverse" \
-    "deb $ARCHIVE $SUITE-updates main restricted universe multiverse" \
-    "deb $SECURITY $SUITE-security main restricted universe multiverse" \
-    "deb [trusted=yes] copy://$WORK/localrepo ./" || status=$?
-if [ -n "${saver:-}" ]; then   # may have exited already: never fail the build here
-    kill "$saver" 2>/dev/null || true
-    wait "$saver" 2>/dev/null || true
-fi
-save_cache
-[ "$status" -eq 0 ] || { echo "root filesystem failed (exit $status); downloaded packages are kept for the next run" >&2; exit "$status"; }
 
 # ---------------------------------------------------------------------------- configure the image
 log "configure the image"
@@ -168,7 +218,7 @@ mkdir -p "$ISO/pool/main" "$ISO/dists/$SUITE/main/binary-amd64"
 log "squashfs (zstd)"
 # Keep /proc, /sys, /dev and /run as EMPTY directories: casper mounts onto them at boot
 # (excluding the directories themselves makes init fail: "mounting /dev on /root/dev failed").
-mksquashfs "$ROOTFS" "$ISO/casper/filesystem.squashfs" -comp zstd -Xcompression-level 15 -b 1M -noappend -quiet \
+mksquashfs "$ROOTFS" "$ISO/casper/filesystem.squashfs" -comp zstd -Xcompression-level "${SQUASHFS_LEVEL:-15}" -b 1M -noappend -quiet \
     -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'boot/efi/*'
 echo "   $(du -h "$ISO/casper/filesystem.squashfs" | cut -f1) filesystem.squashfs"
 

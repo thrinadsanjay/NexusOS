@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Build a NexusOS TEST ISO (not a release) inside a disposable container.
 #
-#   iso/production/build.sh [--debs DIR] [--out DIR]
+#   iso/production/build.sh [--debs DIR] [--out DIR] [--quick [--refresh-base]]
+#
+# --quick: reuse the installed Ubuntu base system from an earlier --quick build (saved in
+#   build/rootfs-cache/, keyed by the package manifests, renewed after 14 days) and reinstall
+#   only the NexusOS packages; lighter squashfs compression. For test builds after small
+#   changes: minutes instead of a full build. --refresh-base rebuilds the saved base now.
 #
 # Requirements: Docker that can run --privileged containers (the build chroots into the new
 # root filesystem and mounts /proc, /sys and /dev inside the container), ~30 GB free disk,
@@ -16,11 +21,15 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEB_DIR="$REPO_ROOT/build/debs"
 OUT_DIR="$REPO_ROOT/build/iso"
 IMAGE="ubuntu:26.04"
+QUICK=""
+REFRESH_BASE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --debs) DEB_DIR="$(realpath "$2")"; shift 2 ;;
         --out) OUT_DIR="$(realpath -m "$2")"; shift 2 ;;
-        -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+        --quick) QUICK=1; shift ;;
+        --refresh-base) REFRESH_BASE=1; shift ;;
+        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -33,6 +42,14 @@ mkdir -p "$OUT_DIR"
 # Ubuntu packages downloaded by earlier builds (reused; delete the directory to start clean)
 CACHE_DIR="${NEXUSOS_APT_CACHE:-$REPO_ROOT/build/apt-cache}"
 mkdir -p "$CACHE_DIR"
+# Saved base system for --quick (about 3 GB)
+BASE_DIR="${NEXUSOS_BASE_CACHE:-$REPO_ROOT/build/rootfs-cache}"
+mkdir -p "$BASE_DIR"
+quick_args=()
+if [ -n "$QUICK" ]; then
+    quick_args=(-e QUICK=1 -e SQUASHFS_LEVEL="${NEXUSOS_SQUASHFS_LEVEL:-3}")
+    [ -n "$REFRESH_BASE" ] && quick_args+=(-e REFRESH_BASE=1)
+fi
 
 # The root filesystem, squashfs and ISO are built inside the container (Docker's data
 # directory) and the ISO is written to OUT_DIR: check space before downloading anything.
@@ -48,7 +65,7 @@ for dir in "$docker_root" "$OUT_DIR"; do
 done
 
 env_args=()
-for var in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY NEXUSOS_ARCHIVE NEXUSOS_SECURITY_ARCHIVE NEXUSOS_ISO_NAME; do
+for var in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY NEXUSOS_ARCHIVE NEXUSOS_SECURITY_ARCHIVE NEXUSOS_ISO_NAME NEXUSOS_BASE_MAX_DAYS; do
     [ -n "${!var:-}" ] && env_args+=(-e "$var")
 done
 ca_args=()
@@ -57,6 +74,6 @@ if [ -n "${NEXUSOS_EXTRA_CA:-}" ] && [ -f "$NEXUSOS_EXTRA_CA" ]; then
 fi
 
 echo "building NexusOS test ISO from $(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo 'working tree') into $OUT_DIR"
-docker run --rm --privileged "${env_args[@]}" "${ca_args[@]}" \
-    -v "$REPO_ROOT:/repo:ro" -v "$DEB_DIR:/debs:ro" -v "$OUT_DIR:/out" -v "$CACHE_DIR:/cache" \
+docker run --rm --privileged "${env_args[@]}" "${ca_args[@]}" "${quick_args[@]}" \
+    -v "$REPO_ROOT:/repo:ro" -v "$DEB_DIR:/debs:ro" -v "$OUT_DIR:/out" -v "$CACHE_DIR:/cache" -v "$BASE_DIR:/base" \
     "$IMAGE" bash /repo/iso/production/build-in-container.sh

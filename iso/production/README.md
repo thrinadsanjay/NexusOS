@@ -31,6 +31,23 @@ build, so a rerun after a failure fetches only what is missing (delete the direc
 clean). The build checks for about 30 GB of free space first. Nothing on the host is modified: no host disk, loop device or bootloader is
 touched. Takes 20–40 minutes depending on bandwidth and CPU.
 
+### Quick rebuilds after small changes
+
+```bash
+scripts/package/build-in-container.sh nexusos-theme   # rebuild only what changed (or all packages)
+iso/production/build.sh --quick                        # minutes instead of a full build
+```
+
+The first `--quick` build is a full build that also saves the installed Ubuntu base system
+(about 3 GB, `build/rootfs-cache/`). Later `--quick` builds restore it and reinstall only the
+NexusOS packages from `build/debs`, and compress the squashfs faster (slightly larger ISO).
+The saved base is rebuilt automatically when the package manifests change or after 14 days
+(Ubuntu updates; `NEXUSOS_BASE_MAX_DAYS`), or now with `--quick --refresh-base`. Release
+images are always built without `--quick`.
+
+For changes to one package you can skip the ISO entirely: install the rebuilt `.deb` in an
+installed NexusOS VM (`sudo apt install ./nexusos-theme_*.deb`) and log in again.
+
 ## What is in the image
 
 | Part | Source |

@@ -141,3 +141,17 @@ def test_build_time_dpkg_and_apt_options_do_not_reach_the_image():
     configure = script.split('log "configure the image"', 1)[1]
     # ... but mmdebstrap's option files are removed before the image is configured and packed
     assert 'rm -f "$ROOTFS/etc/dpkg/dpkg.cfg.d/99mmdebstrap" "$ROOTFS/etc/apt/apt.conf.d/99mmdebstrap"' in configure
+
+
+def test_quick_rebuild_reuses_a_keyed_base_and_reinstalls_nexus_packages():
+    script = (REPO_ROOT / "iso/production/build-in-container.sh").read_text()
+    wrapper = (REPO_ROOT / "iso/production/build.sh").read_text()
+    assert "--quick) QUICK=1" in wrapper and '-v "$BASE_DIR:/base"' in wrapper
+    # the saved base is keyed by package set and archives, and expires
+    assert 'BASE_KEY=$(printf \'%s|%s|%s|%s|base-v1\' "$PKGS" "$SUITE" "$ARCHIVE" "$SECURITY"' in script
+    assert '"$(base_age_days)" -lt "$BASE_MAX_DAYS"' in script
+    # quick path: restore, reinstall every NexusOS package, then the normal configuration steps
+    quick = script.split("quick_rootfs() {", 1)[1].split("\n}\n", 1)[0]
+    assert "tar --zstd -xpf" in quick and "apt-get install -y -qq --reinstall" in quick
+    assert script.index("quick_rootfs\n") < script.index('log "configure the image"')
+    assert '-Xcompression-level "${SQUASHFS_LEVEL:-15}"' in script  # releases keep full compression
