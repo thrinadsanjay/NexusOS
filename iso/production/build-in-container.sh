@@ -118,12 +118,26 @@ quick_rootfs() {   # restore the saved base system, then reinstall the NexusOS p
     local names
     names=$(for d in /debs/*.deb; do dpkg-deb -f "$d" Package; done | sort -u | tr '\n' ' ')
     mount_chroot
-    in_root apt-get update -qq
+    # network for apt inside the restored system: the container's DNS settings (restored after)
+    # and the proxy settings in_root would otherwise drop
+    local resolv_backup=""
+    if [ -e "$ROOTFS/etc/resolv.conf" ] || [ -L "$ROOTFS/etc/resolv.conf" ]; then
+        resolv_backup="$ROOTFS/etc/resolv.conf.nexusos-build"
+        mv "$ROOTFS/etc/resolv.conf" "$resolv_backup"
+    fi
+    cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+    local net_env=()
+    for var in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY; do
+        [ -n "${!var:-}" ] && net_env+=("$var=${!var}")
+    done
+    in_root "${net_env[@]}" apt-get update -qq
     # --reinstall: a rebuilt package often keeps its version number
     # shellcheck disable=SC2086  # one argument per package name
-    in_root apt-get install -y -qq --reinstall -o Dpkg::Options::=--force-unsafe-io \
+    in_root "${net_env[@]}" apt-get install -y -qq --reinstall -o Dpkg::Options::=--force-unsafe-io \
         -o Dpkg::Options::=--force-confnew $names >/dev/null
     in_root apt-get clean
+    rm -f "$ROOTFS/etc/resolv.conf"
+    [ -n "$resolv_backup" ] && mv "$resolv_backup" "$ROOTFS/etc/resolv.conf"
     umount_chroot
     rm -rf "$ROOTFS/tmp/nexus-localrepo" "$ROOTFS/etc/apt/sources.list.d/nexus-local.list"
     echo "   reinstalled $(wc -w <<<"$names") NexusOS packages on the saved base system"
