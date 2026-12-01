@@ -81,6 +81,14 @@ def move_click(x: int, y: int, img: Image.Image, double: bool = False) -> None:
         time.sleep(0.08)
         qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
         time.sleep(0.12)
+    # park the pointer on empty space so it never covers the next label OCR has to read
+    qmp.cmd(
+        "input-send-event",
+        events=[
+            {"type": "abs", "data": {"axis": "x", "value": 16000}},
+            {"type": "abs", "data": {"axis": "y", "value": 32600}},
+        ],
+    )
     time.sleep(1.5)
 
 
@@ -129,10 +137,15 @@ def ocr(img: Image.Image) -> list[Word]:
     return words
 
 
+BUTTONS = {"next", "install", "done", "install now", "create layout"}
+
+
 def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
-    """Centre of the first occurrence of *phrase* (case-insensitive, whole words in order)."""
+    """Centre of *phrase* (case-insensitive, whole words in order). Button labels resolve to the
+    lowest match on screen, so "Install" means the button, not the sidebar entry."""
     want = [w.lower().strip(".:?") for w in phrase.split()]
     words = ocr(img)
+    matches = []
     for i in range(len(words)):
         seq = words[i : i + len(want)]
         if len(seq) == len(want) and all(
@@ -140,8 +153,10 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
         ):
             x0, y0 = min(s.x for s in seq), min(s.y for s in seq)
             x1, y1 = max(s.x + s.w for s in seq), max(s.y + s.h for s in seq)
-            return (x0 + x1) // 2, (y0 + y1) // 2
-    return None
+            matches.append(((x0 + x1) // 2, (y0 + y1) // 2))
+    if not matches:
+        return None
+    return max(matches, key=lambda m: m[1]) if phrase.lower() in BUTTONS else matches[0]
 
 
 def wait_for(phrase: str, timeout: float, name: str) -> tuple[int, int]:
@@ -176,11 +191,13 @@ def check(ok: bool, message: str) -> None:
 def install() -> None:
     # live desktop -> installer
     click("Install", timeout=60 * 60, name="live-desktop", double=True)  # icon label (OCR reads "Install")
+    # wait for text only that page shows (the sidebar always lists every step)
     wait_for("Welcome to", 15 * 60, "welcome")
     click("Next", name="welcome-next")
-    wait_for("Location", 300, "location")  # page title in the sidebar is always there; give it time
+    wait_for("Region", 300, "location")
     click("Next", name="location-next")
-    click("Next", timeout=300, name="keyboard-next")
+    wait_for("Keyboard model", 300, "keyboard")
+    click("Next", name="keyboard-next")
     if SCENARIO == "erase":
         click("Erase disk", timeout=600, name="partitions")
         time.sleep(5)
@@ -212,7 +229,8 @@ def install() -> None:
     time.sleep(2)
     screenshot("users-filled")
     click("Next", name="users-next")
-    click("Install", timeout=300, name="summary")  # Summary's button reads "Install"
+    wait_for("overview", 300, "summary")  # "This is an overview of what will happen ..."
+    click("Install", timeout=60, name="summary-install")  # Summary's button reads "Install"
     click("Install now", timeout=120, name="confirm")
     wait_for("All done", 3 * 60 * 60, "finished")
     check(True, f"{SCENARIO}: installation finished")
