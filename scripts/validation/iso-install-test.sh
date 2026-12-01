@@ -2,7 +2,10 @@
 # End-to-end installation test: boot the ISO in a VM, install NexusOS through the installer's
 # own screens (mouse, keyboard, OCR) onto an empty virtual disk, reboot from that disk and log in.
 #
-#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|lvm] [--uefi] [--out DIR]
+#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|lvm|reinstall] [--uefi] [--out DIR]
+#
+# reinstall: an LVM installation first, then "Erase disk" over it (a disk that still holds the
+# "nexus" volume group), then the first boot.
 #
 # Everything runs in a disposable container: the virtual disk is a file inside it, no host disk
 # or device is touched. Screenshots of every step land in --out (default build/iso/install-test).
@@ -18,12 +21,12 @@ while [ $# -gt 0 ]; do
         --scenario) SCENARIO="$2"; shift 2 ;;
         --uefi) UEFI=1; shift ;;
         --out) OUT="$(realpath -m "$2")"; shift 2 ;;
-        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
         *) ISO="$(realpath "$1")"; shift ;;
     esac
 done
-[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|lvm] [--uefi]" >&2; exit 2; }
-case "$SCENARIO" in erase|lvm) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
+[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|lvm|reinstall] [--uefi]" >&2; exit 2; }
+case "$SCENARIO" in erase|lvm|reinstall) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
 OUT=${OUT:-$(dirname "$ISO")/install-test}
 mkdir -p "$OUT"
 kvm_args=()
@@ -44,22 +47,29 @@ if [ -n "$UEFI" ]; then
     fw=(-machine q35 -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
         -drive if=pflash,format=raw,unit=1,file=/tmp/vars.fd)
 fi
-vm() {  # vm PHASE QEMU-ARGS...
-    phase=$1; shift
+vm() {  # vm DRIVER-SCENARIO PHASE QEMU-ARGS...
+    scenario=$1 phase=$2; shift 2
     qemu-system-x86_64 $accel -m 6144 -smp 4 "${fw[@]}" -vga std -display none -usb -device usb-tablet \
         -drive file=/tmp/disk.qcow2,if=virtio,format=qcow2 -qmp unix:/tmp/qmp.sock,server,nowait "$@" &
     pid=$!
     rc=0
-    python3 /checks/driver.py /tmp/qmp.sock /out "$SCENARIO" "$phase" || rc=$?
+    python3 /checks/driver.py /tmp/qmp.sock /out "$scenario" "$phase" || rc=$?
     kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
     return $rc
 }
 fails=0
 echo "== $SCENARIO install ($([ -n "$UEFI" ] && echo UEFI || echo BIOS))"
-vm install -cdrom /test.iso -boot d || fails=$((fails + $?))
+if [ "$SCENARIO" = reinstall ]; then
+    vm lvm install -cdrom /test.iso -boot d || fails=$((fails + $?))
+    [ "$fails" -eq 0 ] && echo "== erase install over the LVM installation"
+    [ "$fails" -eq 0 ] && { vm erase install -cdrom /test.iso -boot d || fails=$((fails + $?)); }
+    SCENARIO=erase
+else
+    vm "$SCENARIO" install -cdrom /test.iso -boot d || fails=$((fails + $?))
+fi
 if [ "$fails" -eq 0 ]; then
     echo "== first boot from the installed disk"
-    vm firstboot -boot c || fails=$((fails + $?))
+    vm "$SCENARIO" firstboot -boot c || fails=$((fails + $?))
 fi
 echo "screenshots: /out"
 exit $fails

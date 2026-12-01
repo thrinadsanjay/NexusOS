@@ -89,6 +89,14 @@ def test_partition_layout_is_complete_and_works_on_mbr_disks():
     assert "PartitionLayout.cpp" in patch and "tableHasNames ? entry.partLabel : QString()" in patch
 
 
+def test_guided_erase_never_targets_a_volume_group():
+    # A "nexus" volume group from an earlier installation sorted before the disk and "Erase disk"
+    # tried to create a partition table on it.
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "ChoicePage.cpp" in patch and "nexusDisksOnly( m_drivesCombo" in patch
+    assert "Device::Type::LVM_Device" in patch
+
+
 def test_install_sequence_shows_partitioning_before_anything_is_written():
     seq = _yaml(CAL / "settings.conf")["sequence"]
     assert list(seq[0]) == ["show"] and "summary" in seq[0]["show"]

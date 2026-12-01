@@ -4,6 +4,8 @@ Description: NexusOS installer changes to the partition module
    written until the installation starts). LVM: asks for root filesystem and sizes, prepares
    the disk with nexusos-lvm-layout (EFI, /boot, volume group "nexus" with swap and root, free
    space for more volumes), rescans and assigns mount points from the NexusOS labels.
+ * "Erase disk" and the other guided choices list disks only: LVM volume groups (e.g. one left
+   by an earlier installation) sorted first and got preselected, and erasing one failed.
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
    one failed BIOS installations. (Layout entries must carry a name, or Calamares drops the
    whole layout and erase installs got no root partition.)
@@ -342,3 +344,59 @@ Forwarded: not-needed
  void
  PartitionPage::updateButtons()
  {
+--- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 09:19:15.665132222 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 09:19:15.667263090 +0000
+@@ -168,6 +168,42 @@
+     }
+ }
+ 
++/* NexusOS: LVM volume groups (such as "nexus" left on a disk by an earlier installation) are
++ * listed as devices and sort before the disks ("/dev/nexus" < "/dev/sda"), so "Erase disk" picked
++ * the volume group and failed to create a partition table on it. The guided choices work on disks
++ * only: hide volume groups in the storage list and never preselect one. Manual partitioning still
++ * shows them.
++ */
++static bool
++nexusIsVolumeGroup( DeviceModel* model, int row )
++{
++    Device* dev = model->deviceForIndex( model->index( row ) );
++    return dev && dev->type() == Device::Type::LVM_Device;
++}
++
++static void
++nexusDisksOnly( QComboBox* box, DeviceModel* model )
++{
++    auto* view = qobject_cast< QListView* >( box->view() );
++    int firstDisk = -1;
++    for ( int row = 0; row < model->rowCount(); ++row )
++    {
++        const bool vg = nexusIsVolumeGroup( model, row );
++        if ( view )
++        {
++            view->setRowHidden( row, vg );
++        }
++        if ( !vg && firstDisk < 0 )
++        {
++            firstDisk = row;
++        }
++    }
++    if ( firstDisk >= 0 && ( box->currentIndex() < 0 || nexusIsVolumeGroup( model, box->currentIndex() ) ) )
++    {
++        box->setCurrentIndex( firstDisk );
++    }
++}
++
+ void
+ ChoicePage::init( PartitionCoreModule* core )
+ {
+@@ -184,8 +220,10 @@
+              {
+                  setModelToComboBox( m_drivesCombo, core->deviceModel() );
+                  m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
++                 nexusDisksOnly( m_drivesCombo, core->deviceModel() );
+              } );
+     setModelToComboBox( m_drivesCombo, core->deviceModel() );
++    nexusDisksOnly( m_drivesCombo, core->deviceModel() );
+ 
+     connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
+     connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );

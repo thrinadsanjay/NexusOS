@@ -237,7 +237,10 @@ def install() -> None:
     if SCENARIO == "erase":
         choose("Erase disk", timeout=600, name="partitions")
         time.sleep(10)
-        screenshot("erase-selected")
+        img = screenshot("erase-selected")
+        texts = " ".join(w.text for w in ocr(img))
+        check("/dev/vda" in texts and "/dev/nexus" not in texts, "erase: the disk is selected, not an LVM volume group")
+        check("nexusos-root" in texts, "erase: the plan has a root partition")
     else:
         choose("Manual partitioning", timeout=600, name="partitions")
         click("Next", name="manual-next")
