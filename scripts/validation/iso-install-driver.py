@@ -180,10 +180,12 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
         ):
             x0, y0 = min(s.x for s in seq), min(s.y for s in seq)
             x1, y1 = max(s.x + s.w for s in seq), max(s.y + s.h for s in seq)
-            matches.append(((x0 + x1) // 2, (y0 + y1) // 2))
+            matches.append(((x0 + x1) // 2, (y0 + y1) // 2, x0))
     if not matches:
         return None
-    return max(matches, key=lambda m: m[1]) if phrase.lower() in BUTTONS else matches[0]
+    best = max(matches, key=lambda m: m[1]) if phrase.lower() in BUTTONS else matches[0]
+    find.left = best[2]  # left edge of the last match (radio buttons sit left of their label)
+    return best[0], best[1]
 
 
 def wait_for(phrase: str, timeout: float, name: str) -> tuple[int, int]:
@@ -203,6 +205,13 @@ def wait_for(phrase: str, timeout: float, name: str) -> tuple[int, int]:
 def click(phrase: str, timeout: float = 120, name: str | None = None, double: bool = False) -> None:
     pos = wait_for(phrase, timeout, name or phrase.lower().replace(" ", "-")[:24])
     move_click(*pos, screenshot(), double=double)
+
+
+def choose(label: str, timeout: float = 120, name: str | None = None) -> None:
+    """Select a radio choice: its round button sits left of the label's icon, on the same row."""
+    _, y = wait_for(label, timeout, name or label.lower().replace(" ", "-")[:24])
+    img = screenshot()
+    move_click(max(5, find.left - 80), y + 8, img)
 
 
 fails = 0
@@ -226,11 +235,11 @@ def install() -> None:
     wait_for("Keyboard mode", 300, "keyboard")  # OCR often drops the "l:" of "model:"
     click("Next", name="keyboard-next")
     if SCENARIO == "erase":
-        click("Erase disk", timeout=600, name="partitions")
-        time.sleep(5)
+        choose("Erase disk", timeout=600, name="partitions")
+        time.sleep(10)
         screenshot("erase-selected")
     else:
-        click("Manual partitioning", timeout=600, name="partitions")
+        choose("Manual partitioning", timeout=600, name="partitions")
         click("Next", name="manual-next")
         click("Default Layout", timeout=300, name="manual-page")
         click("LVM", timeout=60, name="layout-menu")
