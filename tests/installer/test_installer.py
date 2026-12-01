@@ -264,3 +264,13 @@ def test_installed_system_is_flushed_before_the_final_unmount():
     assert flush["dontChroot"] is True and flush["script"] == [{"command": "sync"}]
     patch = (CAL / "patches" / "nexusos-umount-timeout.patch").read_text()
     assert "std::chrono::seconds( 300 )" in patch
+
+
+def test_installer_launcher_releases_disks_without_changing_them():
+    # A volume group or swap switched on by the live system made Calamares hide "Erase disk".
+    script = (ROOT / "installer" / "live" / "nexusos-install").read_text()
+    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+    assert "swapoff" in code and 'vgchange -an "$vg"' in code
+    assert code.index("vgchange -an") < code.index("exec calamares")
+    for destructive in ("vgremove", "lvremove", "pvremove", "wipefs", "mkfs", "sfdisk", "dd "):
+        assert destructive not in code
