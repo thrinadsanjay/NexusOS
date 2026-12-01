@@ -15,7 +15,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 12:35:05.269643038 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 17:56:15.619516654 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:20:46.167796906 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -54,7 +54,7 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 12:35:05.283985679 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 17:56:15.623498692 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:20:46.171869465 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -81,7 +81,7 @@ Forwarded: not-needed
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 12:35:05.294986516 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 17:56:15.627653197 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:20:46.176008415 +0000
 @@ -452,6 +452,54 @@
  }
  
@@ -138,7 +138,7 @@ Forwarded: not-needed
  {
      auto* deviceInfo = infoForDevice( device );
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 12:35:05.306074505 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 17:56:15.631575339 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:20:46.179963741 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -155,7 +155,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 12:35:05.499133345 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 17:56:15.636650202 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:20:46.183834106 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -222,7 +222,7 @@ Forwarded: not-needed
      m_ui->partitionLabelsView->setVisible(
          Calamares::JobQueue::instance()->globalStorage()->value( "alwaysShowPartitionLabels" ).toBool() );
      m_ui->deviceComboBox->setModel( m_core->deviceModel() );
-@@ -127,6 +163,212 @@
+@@ -127,6 +163,225 @@
  
  PartitionPage::~PartitionPage() {}
  
@@ -414,7 +414,20 @@ Forwarded: not-needed
 +              ++it )
 +        {
 +            Partition* partition = *it;
-+            const QString label = partition->fileSystem().label();
++            QString label = partition->fileSystem().label();
++            if ( label.isEmpty() )
++            {
++                // KPMcore reads no label from swap: recognise the layout's volumes by path too
++                const QString path = partition->partitionPath();
++                if ( path == QStringLiteral( "/dev/nexus/root" ) )
++                {
++                    label = QStringLiteral( "nexus-root" );
++                }
++                else if ( path == QStringLiteral( "/dev/nexus/swap" ) )
++                {
++                    label = QStringLiteral( "nexus-swap" );
++                }
++            }
 +            if ( !byLabel.contains( label ) )
 +            {
 +                continue;
@@ -436,7 +449,7 @@ Forwarded: not-needed
  PartitionPage::updateButtons()
  {
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 12:35:05.515133346 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 17:56:15.640972028 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:20:46.188272217 +0000
 @@ -168,6 +168,42 @@
      }
  }

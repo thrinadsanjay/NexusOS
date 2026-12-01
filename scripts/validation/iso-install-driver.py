@@ -260,7 +260,8 @@ def install() -> None:
         wait_for("nexus-root", 15 * 60, "lvm-created")
         img = screenshot("lvm-mounts")
         texts = " ".join(w.text for w in ocr(img))
-        check("/boot" in texts, "LVM layout: mount points assigned automatically (/boot visible)")
+        # the page now shows the new volume group: its root volume must already be mounted at /
+        check("nexus-root" in texts and " / " in f" {texts} ", "LVM layout: the volume group appears with / assigned")
     click("Next", name="partitions-next")
     # users
     wait_for("your name", 300, "users")
