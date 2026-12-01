@@ -272,8 +272,20 @@ def check(ok: bool, message: str) -> None:
 def install() -> None:
     # live desktop -> installer
     click("Install", timeout=60 * 60, name="live-desktop", double=True)  # icon label (OCR reads "Install")
-    # wait for text only that page shows (the sidebar always lists every step)
-    wait_for("Welcome to", 15 * 60, "welcome")
+    # wait for text only that page shows (the sidebar always lists every step); a double-click
+    # can get lost while the freshly started desktop is busy: click again while no installer
+    # window has appeared
+    for attempt in range(3):
+        try:
+            wait_for("Welcome to", 6 * 60, "welcome")
+            break
+        except TimeoutError:
+            img = screenshot()
+            if attempt == 2 or find(img, "Installer"):
+                wait_for("Welcome to", 15 * 60, "welcome")
+                break
+            print(f"      no installer window yet, double-clicking the icon again ({attempt + 2})", flush=True)
+            click("Install", timeout=60, name=f"live-desktop-retry-{attempt + 1}", double=True)
     click("Next", name="welcome-next")
     wait_for("Region", 300, "location")
     click("Next", name="location-next")
