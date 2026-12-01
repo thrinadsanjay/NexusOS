@@ -86,7 +86,16 @@ while time.time() < deadline:
         plasma = True
         break
     time.sleep(20)
-state = run("systemctl is-system-running")
+state = (
+    run("timeout 300 systemctl is-system-running --wait 2>/dev/null; systemctl is-system-running", 330)
+    .splitlines()[-1]
+    .strip()
+)
+if state == "starting":
+    print(
+        "      still starting: " + run("systemctl list-jobs --no-legend | head -5 | tr -s ' ' | tr '\\n' ';'"),
+        flush=True,
+    )
 check(state in ("running", "degraded"), f"systemd boot finished ({state})")
 check(run("systemctl is-active sddm") == "active", "SDDM is running")
 sessions = run('loginctl list-sessions --no-legend | awk \'$3=="nexus-live" && $4=="seat0" {print $1}\' | head -1')

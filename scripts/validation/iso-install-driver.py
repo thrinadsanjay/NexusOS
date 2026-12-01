@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Install NexusOS from the ISO in a VM by using the installer like a person does.
+
+Used by iso-install-test.sh inside its container (never on a host disk). Talks to QEMU's QMP
+socket only: screenshots (screendump), an absolute-pointer tablet and the keyboard. Text on the
+screen is located with tesseract OCR, so the test clicks "Next" or "Erase disk" wherever the
+installer draws them. Every step saves a screenshot to OUT/NN-name.png.
+
+    iso-install-driver.py QMP_SOCKET OUT_DIR SCENARIO
+
+Scenarios: erase (guided "Erase disk"), lvm (manual partitioning > Default Layout > LVM).
+Phase "install" drives the live session and the installer; phase "firstboot" checks that the
+installed system reaches its login screen.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image
+
+QMP, OUT, SCENARIO = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+PHASE = sys.argv[4] if len(sys.argv) > 4 else "install"
+USER_FULL, USER_LOGIN, HOST, PASSWORD = "Nexus Tester", "tester", "nexus-test", "Nexus-Test-Only-2026"  # test VM only
+step = 0
+
+
+# ---------------------------------------------------------------------------- QMP
+class Qmp:
+    def __init__(self, path: str) -> None:
+        for _ in range(300):
+            try:
+                self.s = socket.socket(socket.AF_UNIX)
+                self.s.connect(path)
+                break
+            except OSError:
+                time.sleep(1)
+        self.f = self.s.makefile("rw")
+        self.f.readline()
+        self.cmd("qmp_capabilities")
+
+    def cmd(self, name: str, **args) -> dict:
+        self.f.write(json.dumps({"execute": name, "arguments": args} if args else {"execute": name}) + "\n")
+        self.f.flush()
+        while True:
+            reply = json.loads(self.f.readline())
+            if "return" in reply or "error" in reply:
+                return reply
+
+
+qmp = Qmp(QMP)
+
+
+def screenshot(name: str | None = None) -> Image.Image:
+    global step
+    qmp.cmd("screendump", filename="/tmp/screen.ppm")
+    img = Image.open("/tmp/screen.ppm").convert("RGB")
+    if name:
+        step += 1
+        img.save(OUT / f"{SCENARIO}-{PHASE}-{step:02d}-{name}.png")
+    return img
+
+
+def move_click(x: int, y: int, img: Image.Image, double: bool = False) -> None:
+    sx, sy = int(x * 32767 / img.width), int(y * 32767 / img.height)
+    qmp.cmd(
+        "input-send-event",
+        events=[
+            {"type": "abs", "data": {"axis": "x", "value": sx}},
+            {"type": "abs", "data": {"axis": "y", "value": sy}},
+        ],
+    )
+    for _ in range(2 if double else 1):
+        qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": True, "button": "left"}}])
+        time.sleep(0.08)
+        qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
+        time.sleep(0.12)
+    time.sleep(1.5)
+
+
+KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab"}
+
+
+def key(*names: str) -> None:
+    qmp.cmd("send-key", keys=[{"type": "qcode", "data": n} for n in names])
+    time.sleep(0.25)
+
+
+def type_text(text: str) -> None:
+    for ch in text:
+        if ch.isupper():
+            key("shift", ch.lower())
+        elif ch.isalnum():
+            key(ch)
+        else:
+            key(KEYS[ch])
+
+
+# ---------------------------------------------------------------------------- OCR
+@dataclass
+class Word:
+    text: str
+    x: int
+    y: int
+    w: int
+    h: int
+    line: tuple
+
+
+def ocr(img: Image.Image) -> list[Word]:
+    big = img.resize((img.width * 2, img.height * 2))  # small UI text reads better enlarged
+    big.save("/tmp/ocr.png")
+    tsv = subprocess.run(
+        ["tesseract", "/tmp/ocr.png", "-", "--psm", "11", "tsv"], capture_output=True, text=True
+    ).stdout
+    words = []
+    for row in tsv.splitlines()[1:]:
+        f = row.split("\t")
+        if len(f) == 12 and f[11].strip() and float(f[10]) > 30:
+            words.append(
+                Word(f[11].strip(), int(f[6]) // 2, int(f[7]) // 2, int(f[8]) // 2, int(f[9]) // 2, (f[2], f[3], f[4]))
+            )
+    return words
+
+
+def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
+    """Centre of the first occurrence of *phrase* (case-insensitive, whole words in order)."""
+    want = [w.lower().strip(".:?") for w in phrase.split()]
+    words = ocr(img)
+    for i in range(len(words)):
+        seq = words[i : i + len(want)]
+        if len(seq) == len(want) and all(
+            s.text.lower().strip(".:?&").startswith(t) for s, t in zip(seq, want, strict=True)
+        ):
+            x0, y0 = min(s.x for s in seq), min(s.y for s in seq)
+            x1, y1 = max(s.x + s.w for s in seq), max(s.y + s.h for s in seq)
+            return (x0 + x1) // 2, (y0 + y1) // 2
+    return None
+
+
+def wait_for(phrase: str, timeout: float, name: str) -> tuple[int, int]:
+    end = time.time() + timeout
+    while time.time() < end:
+        img = screenshot()
+        pos = find(img, phrase)
+        if pos:
+            screenshot(name)
+            print(f"      saw '{phrase}'", flush=True)
+            return pos
+        time.sleep(10)
+    screenshot(name + "-timeout")
+    raise TimeoutError(f"'{phrase}' did not appear within {timeout:.0f} s")
+
+
+def click(phrase: str, timeout: float = 120, name: str | None = None, double: bool = False) -> None:
+    pos = wait_for(phrase, timeout, name or phrase.lower().replace(" ", "-")[:24])
+    move_click(*pos, screenshot(), double=double)
+
+
+fails = 0
+
+
+def check(ok: bool, message: str) -> None:
+    global fails
+    print(("PASS  " if ok else "FAIL  ") + message, flush=True)
+    fails += 0 if ok else 1
+
+
+# ---------------------------------------------------------------------------- scenarios
+def install() -> None:
+    # live desktop -> installer
+    click("Install", timeout=60 * 60, name="live-desktop", double=True)  # icon label (OCR reads "Install")
+    wait_for("Welcome to", 15 * 60, "welcome")
+    click("Next", name="welcome-next")
+    wait_for("Location", 300, "location")  # page title in the sidebar is always there; give it time
+    click("Next", name="location-next")
+    click("Next", timeout=300, name="keyboard-next")
+    if SCENARIO == "erase":
+        click("Erase disk", timeout=600, name="partitions")
+        time.sleep(5)
+        screenshot("erase-selected")
+    else:
+        click("Manual partitioning", timeout=600, name="partitions")
+        click("Next", name="manual-next")
+        click("Default Layout", timeout=300, name="manual-page")
+        click("LVM", timeout=60, name="layout-menu")
+        wait_for("Create layout", 120, "lvm-dialog")
+        click("Erase", name="lvm-confirm")  # the "Erase /dev/... now" checkbox
+        click("Create layout", name="lvm-create")
+        wait_for("nexus-root", 15 * 60, "lvm-created")
+        img = screenshot("lvm-mounts")
+        texts = " ".join(w.text for w in ocr(img))
+        check("/boot" in texts, "LVM layout: mount points assigned automatically (/boot visible)")
+    click("Next", name="partitions-next")
+    # users
+    wait_for("What is your name", 300, "users")
+    img = screenshot()
+    pos = find(img, "What is your name")
+    move_click(pos[0], pos[1] + 32, img)  # the field under the question
+    type_text(USER_FULL)
+    for value in (None, HOST, PASSWORD, PASSWORD):  # login name is suggested from the full name
+        key("tab")
+        if value is not None:
+            key("ctrl", "a")
+            type_text(value)
+    time.sleep(2)
+    screenshot("users-filled")
+    click("Next", name="users-next")
+    click("Install", timeout=300, name="summary")  # Summary's button reads "Install"
+    click("Install now", timeout=120, name="confirm")
+    wait_for("All done", 3 * 60 * 60, "finished")
+    check(True, f"{SCENARIO}: installation finished")
+    click("Done", name="done")
+
+
+def firstboot() -> None:
+    try:
+        wait_for(USER_FULL.split()[0], 60 * 60, "login-screen")
+        check(True, f"{SCENARIO}: installed system boots to the login screen with the new user")
+    except TimeoutError as exc:
+        check(False, f"{SCENARIO}: installed system did not reach the login screen ({exc})")
+        return
+    type_text(PASSWORD + "\n")
+    try:
+        wait_for("NexusOS", 30 * 60, "desktop")  # wallpaper wordmark
+        check(True, f"{SCENARIO}: login with the new user reaches the desktop")
+    except TimeoutError as exc:
+        check(False, f"{SCENARIO}: desktop after login ({exc})")
+
+
+try:
+    install() if PHASE == "install" else firstboot()
+except TimeoutError as exc:
+    check(False, f"{SCENARIO} {PHASE}: {exc}")
+sys.exit(fails)

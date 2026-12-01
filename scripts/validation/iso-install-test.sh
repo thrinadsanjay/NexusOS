@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# End-to-end installation test: boot the ISO in a VM, install NexusOS through the installer's
+# own screens (mouse, keyboard, OCR) onto an empty virtual disk, reboot from that disk and log in.
+#
+#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|lvm] [--uefi] [--out DIR]
+#
+# Everything runs in a disposable container: the virtual disk is a file inside it, no host disk
+# or device is touched. Screenshots of every step land in --out (default build/iso/install-test).
+# Software emulation without /dev/kvm: allow 1-3 hours per scenario.
+set -euo pipefail
+
+ISO=""
+OUT=""
+SCENARIO=erase
+UEFI=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --scenario) SCENARIO="$2"; shift 2 ;;
+        --uefi) UEFI=1; shift ;;
+        --out) OUT="$(realpath -m "$2")"; shift 2 ;;
+        -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+        *) ISO="$(realpath "$1")"; shift ;;
+    esac
+done
+[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|lvm] [--uefi]" >&2; exit 2; }
+case "$SCENARIO" in erase|lvm) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
+OUT=${OUT:-$(dirname "$ISO")/install-test}
+mkdir -p "$OUT"
+kvm_args=()
+[ -e /dev/kvm ] && kvm_args=(--device /dev/kvm)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+docker run --rm "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" \
+    -v "$ISO:/test.iso:ro" -v "$OUT:/out" -v "$HERE/iso-install-driver.py:/checks/driver.py:ro" \
+    ubuntu:26.04 bash -euo pipefail -c '
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf \
+    python3 python3-pil tesseract-ocr tesseract-ocr-eng >/dev/null
+accel="-accel tcg,thread=multi"; [ -e /dev/kvm ] && accel="-accel kvm"
+qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G
+fw=(-machine q35)
+if [ -n "$UEFI" ]; then
+    cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
+    fw=(-machine q35 -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+        -drive if=pflash,format=raw,unit=1,file=/tmp/vars.fd)
+fi
+vm() {  # vm PHASE QEMU-ARGS...
+    phase=$1; shift
+    qemu-system-x86_64 $accel -m 6144 -smp 4 "${fw[@]}" -vga std -display none -usb -device usb-tablet \
+        -drive file=/tmp/disk.qcow2,if=virtio,format=qcow2 -qmp unix:/tmp/qmp.sock,server,nowait "$@" &
+    pid=$!
+    rc=0
+    python3 /checks/driver.py /tmp/qmp.sock /out "$SCENARIO" "$phase" || rc=$?
+    kill $pid 2>/dev/null; wait $pid 2>/dev/null || true
+    return $rc
+}
+fails=0
+echo "== $SCENARIO install ($([ -n "$UEFI" ] && echo UEFI || echo BIOS))"
+vm install -cdrom /test.iso -boot d || fails=$((fails + $?))
+if [ "$fails" -eq 0 ]; then
+    echo "== first boot from the installed disk"
+    vm firstboot -boot c || fails=$((fails + $?))
+fi
+echo "screenshots: /out"
+exit $fails
+'
