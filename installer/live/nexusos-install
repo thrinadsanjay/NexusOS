@@ -20,6 +20,26 @@ if ! grep -qw "boot=casper" /proc/cmdline; then
     exit 1
 fi
 
+# Test VMs (QEMU started with -fw_cfg name=opt/org.nexusos/debug,string=1) get the disk state and
+# the installer log on the serial port. Never on real machines: the flag only exists under QEMU.
+debug_serial=""
+fwcfg=/sys/firmware/qemu_fw_cfg/by_name/opt/org.nexusos/debug/raw
+[ -e "$fwcfg" ] || modprobe -q qemu_fw_cfg 2>/dev/null || true
+if [ -e "$fwcfg" ] && [ -w /dev/ttyS0 ]; then
+    debug_serial=1
+fi
+disk_state() {
+    [ -n "$debug_serial" ] || return 0
+    {
+        echo "=== nexusos-install: disk state ($1)"
+        lsblk -o NAME,TYPE,FSTYPE,LABEL,MOUNTPOINTS 2>&1
+        cat /proc/swaps
+        vgs 2>&1; lvs -o lv_name,vg_name,lv_active 2>&1
+        for h in /sys/class/block/*/holders/*; do [ -e "$h" ] && echo "holder: $h"; done
+    } > /dev/ttyS0 2>&1 || true
+}
+disk_state "before release"
+
 # Release the disks without changing them. The live system switches on what it finds there:
 # swap partitions and LVM volume groups (for example "nexus" from an earlier installation).
 # Calamares treats such a disk as in use: it hides "Erase disk" and offers none of its physical
@@ -38,9 +58,21 @@ if command -v vgs >/dev/null; then
     done
 fi
 
+disk_state "after release"
+log_follow=""
+if [ -n "$debug_serial" ]; then
+    mkdir -p /root/.cache/calamares
+    tail -n +1 -F /root/.cache/calamares/session.log > /dev/ttyS0 2>/dev/null &
+    log_follow=$!
+fi
+
 export BROWSER="sudo -H -u ${SUDO_USER:-nexus-live} xdg-open"
 calamares -D6 "$@"
 rc=$?
+if [ -n "$log_follow" ]; then
+    sleep 2
+    kill "$log_follow" 2>/dev/null || true
+fi
 if [ "$rc" -ne 0 ]; then
     # The installer stopped abnormally (a crash, or a failure it could not report itself). Point
     # the user to its log, and copy the end of the log to the serial port when there is one (test
