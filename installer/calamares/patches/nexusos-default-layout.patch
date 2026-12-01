@@ -1,14 +1,56 @@
-Description: NexusOS: "Default layout" menu on the manual partitioning page
- Standard: plans EFI, /boot, swap and / on the selected disk with the auto-partitioning
- code (pending, editable; nothing is written until the installation starts).
- LVM: asks for root filesystem and sizes, prepares the disk with nexusos-lvm-layout
- (EFI, /boot, volume group "nexus" with swap and root, free space for more volumes),
- rescans and assigns mount points from the NexusOS filesystem labels.
+Description: NexusOS installer changes to the partition module
+ * "Default layout" menu on the manual partitioning page. Standard: plans EFI, /boot, swap
+   and / on the selected disk with the auto-partitioning code (pending, editable; nothing is
+   written until the installation starts). LVM: asks for root filesystem and sizes, prepares
+   the disk with nexusos-lvm-layout (EFI, /boot, volume group "nexus" with swap and root, free
+   space for more volumes), rescans and assigns mount points from the NexusOS labels.
+ * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
+   one failed BIOS installations. (Layout entries must carry a name, or Calamares drops the
+   whole layout and erase installs got no root partition.)
 Author: NexusOS contributors
 Forwarded: not-needed
 ---
---- a/src/modules/partition/gui/PartitionPage.h	2026-11-18 07:07:52.427566651 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-11-18 07:07:52.429187830 +0000
+--- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 08:21:46.861786935 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 08:21:46.863709303 +0000
+@@ -24,6 +24,7 @@
+ #include "utils/Variant.h"
+ 
+ #include <kpmcore/core/device.h>
++#include <kpmcore/core/partitiontable.h>
+ #include <kpmcore/core/partition.h>
+ #include <kpmcore/fs/filesystem.h>
+ 
+@@ -298,6 +299,10 @@
+ 
+     auto correctFS = [ d = m_defaultFsType ]( FileSystem::Type t ) { return t == FileSystem::Type::Unknown ? d : t; };
+ 
++    // NexusOS: an MBR (msdos) table has no partition names; setting one fails the installation
++    // ("does not support setting names"). Layout entries need a name, so drop it there.
++    const bool tableHasNames = !( dev->partitionTable() && dev->partitionTable()->type() == PartitionTable::msdos );
++
+     // Create the partitions.
+     currentSector = firstSector;
+     availableSectors = totalSectors;
+@@ -324,7 +329,7 @@
+                                                    *dev,
+                                                    role,
+                                                    correctFS( entry.partFileSystem ),
+-                                                   entry.partLabel,
++                                                   tableHasNames ? entry.partLabel : QString(),
+                                                    currentSector,
+                                                    currentSector + sectors - 1,
+                                                    KPM_PARTITION_FLAG( None ) );
+@@ -335,7 +340,7 @@
+                                                             *dev,
+                                                             role,
+                                                             correctFS( entry.partFileSystem ),
+-                                                            entry.partLabel,
++                                                            tableHasNames ? entry.partLabel : QString(),
+                                                             currentSector,
+                                                             currentSector + sectors - 1,
+                                                             luksFsType,
+--- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 08:21:47.163884982 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 08:21:47.842229952 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -24,8 +66,8 @@ Forwarded: not-needed
      void updateButtons();
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
---- a/src/modules/partition/gui/PartitionPage.cpp	2026-11-18 07:07:52.427527909 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-11-18 07:07:52.429133025 +0000
+--- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 08:21:47.162229911 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 08:21:47.698229943 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
