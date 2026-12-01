@@ -276,8 +276,10 @@ def test_installer_launcher_releases_disks_without_changing_them():
         assert destructive not in code
 
 
-def test_lvm_layout_rescans_for_the_new_volume_group():
-    # revertAllDevices() only re-reads known devices; the new "nexus" group never appeared.
+def test_lvm_layout_adds_the_new_volume_group():
+    # The new "nexus" group is a new device: re-reading known devices never showed it, and a full
+    # rescan crashed Calamares. It is added like "New Volume Group" adds one, in the GUI thread.
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
-    assert "+            m_core->nexusRescanAllDevices();" in patch  # GUI thread, after the helper
-    assert "+PartitionCoreModule::nexusRescanAllDevices()" in patch
+    assert "+                m_core->nexusAddVolumeGroup( QStringLiteral( \"nexus\" ) );" in patch
+    assert "+                m_core->nexusRevertDisks();" in patch
+    assert "nexusRescanAllDevices" not in patch

@@ -4,8 +4,8 @@ Description: NexusOS installer changes to the partition module
    written until the installation starts). LVM: asks for root filesystem and sizes, prepares
    the disk with nexusos-lvm-layout (EFI, /boot, volume group "nexus" with swap and root, free
    space for more volumes), rescans and assigns mount points from the NexusOS labels.
- * After the LVM layout, all devices are scanned again, so the new volume group appears (the
-   earlier rescan only re-read known devices: no volume group, no root to choose).
+ * After the LVM layout the disks are re-read and the new volume group is added to the
+   device list (as "New Volume Group" does), replacing an older group of the same name.
  * "Erase disk" and the other guided choices list disks only: LVM volume groups (e.g. one left
    by an earlier installation) sorted first and got preselected, and erasing one failed.
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
@@ -15,7 +15,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 12:35:05.269643038 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 15:58:24.229563141 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 17:25:07.050065492 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -54,57 +54,88 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 12:35:05.283985679 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 15:58:24.234616004 +0000
-@@ -98,6 +98,14 @@
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 17:25:07.056242795 +0000
+@@ -98,6 +98,16 @@
       */
      void init();
  
-+    /** @brief NexusOS: forget all devices and scan again.
++    /** @brief NexusOS: add a volume group that exists on disk but not in the model.
 +     *
-+     * Unlike revertAllDevices(), this also finds devices that did not exist at the last scan,
-+     * such as a volume group created outside Calamares (Default Layout > LVM).
-+     * This function is thread safe.
++     * Used after Default Layout > LVM created the group outside Calamares. Like
++     * createVolumeGroup(), but no job: the group already exists. Call in the GUI thread.
 +     */
-+    void nexusRescanAllDevices();
++    void nexusAddVolumeGroup( const QString& vgName );
++
++    /** @brief NexusOS: re-read the disks (not volume groups), as revertAllDevices() does. */
++    void nexusRevertDisks();
 +
      /**
       * @brief deviceModel returns a model which exposes a list of available
       * storage devices.
-@@ -255,6 +263,7 @@
+@@ -255,6 +265,7 @@
      void refreshAfterModelChange();
  
      void doInit();
-+    QList< DeviceInfo* > m_nexusPreviousDeviceInfos;  ///< NexusOS: devices replaced by nexusRescanAllDevices()
++    QList< DeviceInfo* > m_nexusReplacedDeviceInfos;  ///< NexusOS: kept alive, views may still use them
      void updateHasRootMountPoint();
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 12:35:05.294986516 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 15:58:24.239447225 +0000
-@@ -356,6 +356,22 @@
-     }
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 17:25:07.061988732 +0000
+@@ -452,6 +452,51 @@
  }
  
-+void
-+PartitionCoreModule::nexusRescanAllDevices()
+ void
++PartitionCoreModule::nexusAddVolumeGroup( const QString& vgName )
 +{
++    // A group of that name from before the layout (an earlier installation) no longer exists
++    // as it was: replace it.
++    for ( auto it = m_deviceInfos.begin(); it != m_deviceInfos.end(); )
 +    {
-+        QMutexLocker locker( &m_revertMutex );
-+        // The previous DeviceInfos (devices and partition models) are not deleted: views and
-+        // pages may still hold them until they switch to the new models. Kept for the rest of
-+        // the session (a few objects, once per layout run).
-+        m_nexusPreviousDeviceInfos << m_deviceInfos;
-+        m_deviceInfos.clear();
-+        doInit();
++        LvmDevice* old = dynamic_cast< LvmDevice* >( ( *it )->device.data() );
++        if ( old && old->name() == vgName )
++        {
++            m_deviceModel->removeDevice( old );
++            m_nexusReplacedDeviceInfos << *it;
++            it = m_deviceInfos.erase( it );
++        }
++        else
++        {
++            ++it;
++        }
 +    }
-+    refreshAfterModelChange();
-+    Q_EMIT reverted();
++    LvmDevice* device = new LvmDevice( vgName );
++    DeviceInfo* deviceInfo = new DeviceInfo( device );
++    deviceInfo->partitionModel->init( device, osproberEntries() );
++    m_deviceModel->addDevice( device );
++    m_deviceInfos << deviceInfo;
++    refreshAfterModelChange();  // links the group to its physical volumes (scanForLVMPVs)
 +}
 +
- PartitionCoreModule::~PartitionCoreModule()
++void
++PartitionCoreModule::nexusRevertDisks()
++{
++    QList< Device* > disks;
++    for ( DeviceInfo* info : std::as_const( m_deviceInfos ) )
++    {
++        if ( info && !info->device.isNull() && info->device->type() == Device::Type::Disk_Device )
++        {
++            disks << info->device.data();
++        }
++    }
++    for ( Device* disk : disks )
++    {
++        revertDevice( disk, false );
++    }
++    refreshAfterModelChange();
++}
++
++void
+ PartitionCoreModule::resizeVolumeGroup( LvmDevice* device, QVector< const Partition* >& pvList )
  {
-     qDeleteAll( m_deviceInfos );
+     auto* deviceInfo = infoForDevice( device );
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 12:35:05.306074505 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 15:58:24.551858493 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 17:25:07.069731954 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -121,7 +152,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 12:35:05.499133345 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 15:58:24.561528104 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 17:25:07.075376279 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -188,7 +219,7 @@ Forwarded: not-needed
      m_ui->partitionLabelsView->setVisible(
          Calamares::JobQueue::instance()->globalStorage()->value( "alwaysShowPartitionLabels" ).toBool() );
      m_ui->deviceComboBox->setModel( m_core->deviceModel() );
-@@ -127,6 +163,208 @@
+@@ -127,6 +163,212 @@
  
  PartitionPage::~PartitionPage() {}
  
@@ -328,12 +359,16 @@ Forwarded: not-needed
 +                result->first = process.exitStatus() == QProcess::NormalExit ? process.exitCode() : -1;
 +                result->second = QString::fromUtf8( process.readAllStandardError() ).trimmed();
 +                cDebug() << "nexusos-lvm-layout" << args << "exit" << result->first << result->second;
++                QMutexLocker locker( &m_revertMutex );
++                m_core->nexusRevertDisks();  // re-read the disks: new partitions
 +            } ),
 +        [ this, result ]
 +        {
-+            // Full rescan, here in the GUI thread: the new volume group is a new device, and the
-+            // device and partition models must not change under the views from another thread.
-+            m_core->nexusRescanAllDevices();
++            // The new volume group is a new device: add it like "New Volume Group" does.
++            if ( result->first == 0 )
++            {
++                m_core->nexusAddVolumeGroup( QStringLiteral( "nexus" ) );
++            }
 +            if ( result->first != 0 )
 +            {
 +                QMessageBox::critical( this,
@@ -398,7 +433,7 @@ Forwarded: not-needed
  PartitionPage::updateButtons()
  {
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 12:35:05.515133346 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 15:58:24.570040660 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 17:25:07.080167747 +0000
 @@ -168,6 +168,42 @@
      }
  }
