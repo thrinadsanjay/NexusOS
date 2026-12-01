@@ -274,3 +274,10 @@ def test_installer_launcher_releases_disks_without_changing_them():
     assert code.index("vgchange -an") < code.index("exec calamares")
     for destructive in ("vgremove", "lvremove", "pvremove", "wipefs", "mkfs", "sfdisk", "dd "):
         assert destructive not in code
+
+
+def test_lvm_layout_rescans_for_the_new_volume_group():
+    # revertAllDevices() only re-reads known devices; the new "nexus" group never appeared.
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "+                m_core->nexusRescanAllDevices();" in patch
+    assert "+PartitionCoreModule::nexusRescanAllDevices()" in patch
