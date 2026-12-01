@@ -271,7 +271,7 @@ def test_installer_launcher_releases_disks_without_changing_them():
     script = (ROOT / "installer" / "live" / "nexusos-install").read_text()
     code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
     assert "swapoff" in code and 'vgchange -an "$vg"' in code
-    assert code.index("vgchange -an") < code.index("exec calamares")
+    assert code.index("vgchange -an") < code.index("calamares -D6")
     for destructive in ("vgremove", "lvremove", "pvremove", "wipefs", "mkfs", "sfdisk", "dd "):
         assert destructive not in code
 
@@ -279,5 +279,5 @@ def test_installer_launcher_releases_disks_without_changing_them():
 def test_lvm_layout_rescans_for_the_new_volume_group():
     # revertAllDevices() only re-reads known devices; the new "nexus" group never appeared.
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
-    assert "+                m_core->nexusRescanAllDevices();" in patch
+    assert "+            m_core->nexusRescanAllDevices();" in patch  # GUI thread, after the helper
     assert "+PartitionCoreModule::nexusRescanAllDevices()" in patch

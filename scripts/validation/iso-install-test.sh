@@ -50,7 +50,8 @@ fi
 vm() {  # vm DRIVER-SCENARIO PHASE QEMU-ARGS...
     scenario=$1 phase=$2; shift 2
     qemu-system-x86_64 $accel -m 6144 -smp 4 "${fw[@]}" -vga std -display none -usb -device usb-tablet \
-        -drive file=/tmp/disk.qcow2,if=virtio,format=qcow2 -qmp unix:/tmp/qmp.sock,server,nowait "$@" &
+        -drive file=/tmp/disk.qcow2,if=virtio,format=qcow2 -qmp unix:/tmp/qmp.sock,server,nowait \
+        -serial "file:/out/$scenario-$phase-serial.log" "$@" &
     pid=$!
     rc=0
     python3 /checks/driver.py /tmp/qmp.sock /out "$scenario" "$phase" || rc=$?

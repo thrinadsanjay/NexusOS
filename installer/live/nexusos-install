@@ -39,4 +39,22 @@ if command -v vgs >/dev/null; then
 fi
 
 export BROWSER="sudo -H -u ${SUDO_USER:-nexus-live} xdg-open"
-exec calamares -D6 "$@"
+calamares -D6 "$@"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    # The installer stopped abnormally (a crash, or a failure it could not report itself). Point
+    # the user to its log, and copy the end of the log to the serial port when there is one (test
+    # VMs record it; on other machines the write simply fails).
+    log=""
+    for f in /root/.cache/calamares/session.log /home/*/.cache/calamares/session.log; do
+        [ -f "$f" ] && { [ -z "$log" ] || [ "$f" -nt "$log" ]; } && log=$f
+    done
+    if [ -n "$log" ] && [ -w /dev/ttyS0 ]; then
+        { echo "=== nexusos-install: calamares exited with status $rc"; tail -n 400 "$log"; echo "=== end"; } \
+            > /dev/ttyS0 2>/dev/null || true
+    fi
+    kdialog --error "The installer stopped unexpectedly (status $rc).
+
+Nothing more is written to the disks. The installer log is ${log:-not available}." 2>/dev/null || true
+fi
+exit "$rc"
