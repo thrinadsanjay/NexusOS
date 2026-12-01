@@ -241,6 +241,10 @@ def fill_users() -> None:
     and text landed in the wrong field), and retry while the page reports a problem."""
     for attempt in range(3):
         img = screenshot()
+        if not find(img, "Choose a password") and find(img, "OK"):
+            screenshot(f"users-notice-{attempt + 1}")  # an information box covers the page
+            click("OK", timeout=30, name=f"users-notice-ok-{attempt + 1}")
+            img = screenshot()
         fill_field(img, "What is your name", USER_FULL)
         fill_field(img, "What name do you want", USER_LOGIN)
         fill_field(img, "name of this computer", HOST)

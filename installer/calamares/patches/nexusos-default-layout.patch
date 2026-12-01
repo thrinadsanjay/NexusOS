@@ -8,14 +8,16 @@ Description: NexusOS installer changes to the partition module
    device list (as "New Volume Group" does), replacing an older group of the same name.
  * "Erase disk" and the other guided choices list disks only: LVM volume groups (e.g. one left
    by an earlier installation) sorted first and got preselected, and erasing one failed.
+ * The "Option to use GPT on BIOS" notice is shown for GPT disks only: an MBR disk needs no
+   bios-grub partition, yet every BIOS manual installation on MBR got the notice.
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
    one failed BIOS installations. (Layout entries must carry a name, or Calamares drops the
    whole layout and erase installs got no root partition.)
 Author: NexusOS contributors
 Forwarded: not-needed
 ---
---- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 12:35:05.269643038 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:20:46.167796906 +0000
+--- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:52:38.324479896 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:52:38.330361545 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -53,8 +55,8 @@ Forwarded: not-needed
                                                              currentSector,
                                                              currentSector + sectors - 1,
                                                              luksFsType,
---- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 12:35:05.283985679 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:20:46.171869465 +0000
+--- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:52:38.341243131 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:52:38.343311819 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -80,8 +82,8 @@ Forwarded: not-needed
      void updateHasRootMountPoint();
      void updateIsDirty();
      void scanForEfiSystemPartitions();
---- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 12:35:05.294986516 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:20:46.176008415 +0000
+--- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:52:38.353828583 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:52:38.355559323 +0000
 @@ -452,6 +452,54 @@
  }
  
@@ -137,8 +139,8 @@ Forwarded: not-needed
  PartitionCoreModule::resizeVolumeGroup( LvmDevice* device, QVector< const Partition* >& pvList )
  {
      auto* deviceInfo = infoForDevice( device );
---- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 12:35:05.306074505 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:20:46.179963741 +0000
+--- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:52:38.580479912 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:52:38.585241188 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -154,8 +156,8 @@ Forwarded: not-needed
      void updateButtons();
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
---- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 12:35:05.499133345 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:20:46.183834106 +0000
+--- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:52:38.594519546 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:52:38.596479913 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -448,8 +450,8 @@ Forwarded: not-needed
  void
  PartitionPage::updateButtons()
  {
---- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 12:35:05.515133346 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:20:46.188272217 +0000
+--- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:52:38.608479913 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:52:38.614066087 +0000
 @@ -168,6 +168,42 @@
      }
  }
@@ -510,3 +512,18 @@ Forwarded: not-needed
  
      connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
      connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
+--- a/src/modules/partition/PartitionViewStep.cpp	2026-12-01 18:52:38.624207060 +0000
++++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-01 18:52:38.626116038 +0000
+@@ -495,6 +495,12 @@
+     {
+         auto* table = device->partitionTable();
+         cDebug() << "Found device for bootloader" << device->deviceNode();
++        // NexusOS: an MBR (msdos) table boots on BIOS without a bios-grub partition; the warning
++        // only applies to GPT.
++        if ( table && table->type() != PartitionTable::TableType::gpt )
++        {
++            return false;
++        }
+         if ( table && table->type() == PartitionTable::TableType::gpt )
+         {
+             // So this is a BIOS system, and the bootloader will be installed on a GPT system

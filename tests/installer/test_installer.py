@@ -283,3 +283,9 @@ def test_lvm_layout_adds_the_new_volume_group():
     assert "+                m_core->nexusAddVolumeGroup( QStringLiteral( \"nexus\" ) );" in patch
     assert "+                m_core->nexusRevertDisks();" in patch
     assert "nexusRescanAllDevices" not in patch
+
+
+def test_gpt_on_bios_notice_only_for_gpt_disks():
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "PartitionViewStep.cpp" in patch
+    assert "+        if ( table && table->type() != PartitionTable::TableType::gpt )" in patch
