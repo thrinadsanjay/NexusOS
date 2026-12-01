@@ -286,6 +286,19 @@ def firstboot() -> None:
         check(True, f"{SCENARIO}: login with the new user reaches the desktop")
     except TimeoutError as exc:
         check(False, f"{SCENARIO}: desktop after login ({exc})")
+        return
+    time.sleep(60)  # let the rails' sensors and the update check report real values
+    screenshot("installed-desktop")
+    key("meta_l", "alt", "s")  # System Status panel
+    time.sleep(8)
+    img = screenshot("installed-status-panel")
+    check(find(img, "System Resources") is not None, f"{SCENARIO}: status panel opens on the installed system")
+    key("esc")
+    time.sleep(3)
+    key("meta_l", "alt", "a")  # launcher
+    time.sleep(8)
+    screenshot("installed-launcher")
+    key("esc")
 
 
 try:
