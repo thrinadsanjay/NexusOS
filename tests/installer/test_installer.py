@@ -206,3 +206,38 @@ def test_lvm_layout_refuses_bad_input():
     )
     # without --yes and a matching --confirm-disk nothing is erased (checked before any disk access)
     assert tool.main(["--disk", "/dev/sda", "--confirm-disk", "/dev/sdb", "--yes"]) == 2
+
+
+def test_lvm_layout_releases_an_earlier_layout_but_not_shared_volume_groups(monkeypatch):
+    import io
+    import subprocess as sp
+
+    import pytest
+
+    tool = _lvm_tool()
+    info = {
+        "path": "/dev/sda",
+        "type": "disk",
+        "children": [
+            {"path": "/dev/sda1", "type": "part"},
+            {
+                "path": "/dev/sda2",
+                "type": "part",
+                "children": [
+                    {"path": "/dev/mapper/nexus-swap", "type": "lvm", "mountpoints": ["[SWAP]"]},
+                    {"path": "/dev/mapper/nexus-root", "type": "lvm"},
+                ],
+            },
+        ],
+    }
+    swaps = "Filename Type Size Used Priority\n/dev/mapper/nexus-swap partition 1 0 -2\n"
+    monkeypatch.setattr(tool, "open", lambda *_a, **_k: io.StringIO(swaps), raising=False)
+    monkeypatch.setattr(tool.shutil, "which", lambda _name: "/usr/sbin/pvs")
+    pvs = {"out": "  /dev/sda2|nexus\n  /dev/sdb1|data\n"}
+    monkeypatch.setattr(tool.subprocess, "run", lambda *_a, **_k: sp.CompletedProcess([], 0, pvs["out"], ""))
+    # an earlier NexusOS layout (active swap, volume group on this disk only) is released
+    assert tool.disk_users("/dev/sda", info) == {"swaps": ["/dev/mapper/nexus-swap"], "volume_groups": ["nexus"]}
+    # a volume group that also lives on another disk is refused
+    pvs["out"] = "  /dev/sda2|shared\n  /dev/sdb1|shared\n"
+    with pytest.raises(tool.LayoutError, match="also uses /dev/sdb1"):
+        tool.disk_users("/dev/sda", info)

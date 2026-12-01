@@ -209,6 +209,18 @@ if os.environ.get("LAYOUT_TEST"):
     vfree = run("sudo vgs --noheadings --units g -o vg_free nexus | tr -d ' '")
     check("root" in lvs and "swap" in lvs, f"volume group nexus: {lvs.replace(chr(10), ',')}; free {vfree}")
 
+    # Again on the same disk, as after a reboot of the live system: the earlier layout's volume
+    # group is active and its swap in use. The helper must release them (the disk was confirmed
+    # for erasing) and create the layout again.
+    run("sudo swapon /dev/nexus/swap; swapon --show=NAME --noheadings")
+    again = run(f"{tool} --disk /dev/vda --fs ext4 --confirm-disk /dev/vda --yes >/tmp/lvm2.log 2>&1; echo rc=$?", 600)
+    check(again.endswith("rc=0"), "LVM layout again over an active earlier layout (" + again + ")")
+    if not again.endswith("rc=0"):
+        print(run("tail -8 /tmp/lvm2.log"), flush=True)
+    check(
+        "ext4" in run("lsblk -rn -o FSTYPE,LABEL /dev/vda | grep nexus-root"), "second layout: ext4 root as requested"
+    )
+
     # The installer window (start only; nothing is installed)
     # start it inside the graphical session's environment (the serial shell has no display)
     session_env = (

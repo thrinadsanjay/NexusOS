@@ -172,8 +172,20 @@ def in_live_session() -> bool:
         return False
 
 
+def _walk(node: dict):
+    yield node
+    for child in node.get("children") or []:
+        yield from _walk(child)
+
+
 def check_disk(disk: str) -> int:
-    """Refuse anything but an idle whole disk; returns its size in MiB."""
+    """Refuse anything but a whole disk that nothing uses; returns its size in MiB.
+
+    Volume groups that live only on this disk and swap on it do not count as "in use": the user
+    confirmed erasing the disk, and release_disk() turns them off first (the live system activates
+    an earlier NexusOS layout automatically at boot). Mounted filesystems, open encrypted volumes,
+    RAID members and volume groups that also span other disks are refused.
+    """
     if not re.match(r"^/dev/(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme\d+n\d+|mmcblk\d+)$", disk):
         raise LayoutError(f"{disk} is not a whole-disk device name")
     info = lsblk(disk)
@@ -181,27 +193,56 @@ def check_disk(disk: str) -> int:
         raise LayoutError(f"{disk} is not a disk")
     if info.get("ro"):
         raise LayoutError(f"{disk} is read-only")
-
-    def walk(node: dict):
-        yield node
-        for child in node.get("children") or []:
-            yield from walk(child)
-
-    for node in walk(info):
-        mounts = [m for m in (node.get("mountpoints") or []) if m]
+    for node in _walk(info):
+        mounts = [m for m in (node.get("mountpoints") or []) if m and m != "[SWAP]"]
         if mounts:
-            raise LayoutError(f"{node['path']} is mounted on {', '.join(mounts)}: the disk is in use")
-        if node.get("type") in ("crypt", "lvm", "raid0", "raid1", "raid5", "raid6", "raid10") and node is not info:
-            raise LayoutError(f"{node['path']} is active ({node['type']}); close it first")
-    with open("/proc/swaps") as f:
-        for line in f.read().splitlines()[1:]:
-            dev = line.split()[0]
-            if dev.startswith(disk):
-                raise LayoutError(f"swap is active on {dev}")
+            raise LayoutError(f"{node['path']} is mounted on {', '.join(mounts)}: unmount it first")
+        if node.get("type") in ("crypt", "raid0", "raid1", "raid5", "raid6", "raid10") and node is not info:
+            raise LayoutError(f"{node['path']} is an open {node['type']} device; close it first")
+    disk_users(disk, info)  # refuses volume groups that span other disks
     live = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "/cdrom"], capture_output=True, text=True).stdout.strip()  # noqa: S603, S607
     if live and live.startswith(disk):
         raise LayoutError(f"{disk} holds the live medium")
     return int(info["size"]) // MIB
+
+
+def disk_users(disk: str, info: dict | None = None) -> dict:
+    """Active swap and LVM volume groups on *disk* that must be released before erasing it."""
+    info = info or lsblk(disk)
+    paths = {node["path"] for node in _walk(info)}
+    real = {os.path.realpath(p) for p in paths}
+    swaps = []
+    with open("/proc/swaps") as f:
+        for line in f.read().splitlines()[1:]:
+            dev = line.split()[0]
+            if dev in paths or os.path.realpath(dev) in real:
+                swaps.append(dev)
+    groups: set[str] = set()
+    if shutil.which("pvs"):
+        out = subprocess.run(  # noqa: S603, S607
+            ["pvs", "--noheadings", "--separator", "|", "-o", "pv_name,vg_name"], capture_output=True, text=True
+        ).stdout
+        pv_of: dict[str, set[str]] = {}
+        for line in out.splitlines():
+            pv, _, vg = line.strip().partition("|")
+            if vg:
+                pv_of.setdefault(vg, set()).add(pv)
+        for vg, pvs in pv_of.items():
+            on_disk = {pv for pv in pvs if pv in paths or os.path.realpath(pv) in real}
+            if on_disk and on_disk != pvs:
+                raise LayoutError(f"volume group {vg} also uses {', '.join(sorted(pvs - on_disk))}; remove it first")
+            if on_disk:
+                groups.add(vg)
+    return {"swaps": swaps, "volume_groups": sorted(groups)}
+
+
+def release_disk(users: dict) -> None:
+    """Turn off swap and deactivate volume groups that live only on the disk about to be erased."""
+    for dev in users["swaps"]:
+        run(["swapoff", dev])
+    for vg in users["volume_groups"]:
+        run(["vgchange", "-an", vg])
+        run(["vgremove", "-ff", "-y", vg])
 
 
 def ram_mib() -> int:
@@ -213,8 +254,10 @@ def ram_mib() -> int:
 
 
 # ---------------------------------------------------------------------------- apply
-def apply(plan: Plan) -> None:
+def apply(plan: Plan, users: dict | None = None) -> None:
     disk = plan.disk
+    if users:
+        release_disk(users)
     for tool in ("wipefs", "sfdisk", "pvcreate", "vgcreate", "lvcreate", "mkfs.ext4", "mkswap", "udevadm"):
         if shutil.which(tool) is None:
             raise LayoutError(f"{tool} is missing")
@@ -288,7 +331,13 @@ def main(argv: list[str] | None = None) -> int:
             swap_gib=args.swap_gib,
             vg=args.vg,
         )
-        apply(plan)
+        users = disk_users(args.disk)
+        if users["swaps"] or users["volume_groups"]:
+            print(
+                f"releasing {args.disk}: swap {users['swaps'] or '-'}, volume groups {users['volume_groups'] or '-'}",
+                flush=True,
+            )
+        apply(plan, users)
         print(json.dumps(asdict(plan)))
         return 0
     except LayoutError as exc:
