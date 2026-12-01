@@ -254,7 +254,7 @@ def install() -> None:
         click("Next", name="manual-next")
         click("Default Layout", timeout=300, name="manual-page")
         click("LVM", timeout=60, name="layout-menu")
-        wait_for("Create layout", 120, "lvm-dialog")
+        wait_for("Root file system", 120, "lvm-dialog")  # "Create layout" is greyed out (unreadable) until confirmed
         click("Erase", name="lvm-confirm")  # the "Erase /dev/... now" checkbox
         click("Create layout", name="lvm-create")
         wait_for("nexus-root", 15 * 60, "lvm-created")
