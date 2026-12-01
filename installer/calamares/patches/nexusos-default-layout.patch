@@ -8,6 +8,8 @@ Description: NexusOS installer changes to the partition module
    device list (as "New Volume Group" does), replacing an older group of the same name.
  * "Erase disk" and the other guided choices list disks only: LVM volume groups (e.g. one left
    by an earlier installation) sorted first and got preselected, and erasing one failed.
+   A physical volume of an inactive volume group no longer counts as mounted there, so a disk
+   with an earlier LVM installation offers "Erase disk" again.
  * The "Option to use GPT on BIOS" notice is shown for GPT disks only: an MBR disk needs no
    bios-grub partition, yet every BIOS manual installation on MBR got the notice.
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
@@ -17,7 +19,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:52:38.324479896 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:52:38.330361545 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 21:12:21.645080499 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -56,7 +58,7 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:52:38.341243131 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:52:38.343311819 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 21:12:21.649572617 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -83,7 +85,7 @@ Forwarded: not-needed
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:52:38.353828583 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:52:38.355559323 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 21:12:21.653866857 +0000
 @@ -452,6 +452,54 @@
  }
  
@@ -140,7 +142,7 @@ Forwarded: not-needed
  {
      auto* deviceInfo = infoForDevice( device );
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:52:38.580479912 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:52:38.585241188 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 21:12:21.658962985 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -157,7 +159,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:52:38.594519546 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:52:38.596479913 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 21:12:21.663654314 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -451,8 +453,16 @@ Forwarded: not-needed
  PartitionPage::updateButtons()
  {
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:52:38.608479913 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:52:38.614066087 +0000
-@@ -168,6 +168,42 @@
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 21:12:21.668305095 +0000
+@@ -51,6 +51,7 @@
+ #include <QButtonGroup>
+ #include <QComboBox>
+ #include <QDir>
++#include <QFileInfo>
+ #include <QFutureWatcher>
+ #include <QLabel>
+ #include <QListView>
+@@ -168,6 +169,60 @@
      }
  }
  
@@ -467,6 +477,24 @@ Forwarded: not-needed
 +{
 +    Device* dev = model->deviceForIndex( model->index( row ) );
 +    return dev && dev->type() == Device::Type::LVM_Device;
++}
++
++/* NexusOS: KPMcore reports every LVM physical volume that belongs to a volume group as mounted,
++ * active or not, so a disk holding an earlier LVM installation offered no "Erase disk".
++ * nexusos-install deactivates groups with nothing mounted; a deactivated group leaves no device
++ * stacked on its physical volume (sysfs "holders"), and erasing that disk is safe (the clearing
++ * job removes the group first).
++ */
++static bool
++nexusIsInactiveLvmPv( const Partition* partition )
++{
++    if ( partition->fileSystem().type() != FileSystem::Lvm2_PV )
++    {
++        return false;
++    }
++    const QString name = QFileInfo( partition->partitionPath() ).fileName();
++    const QDir holders( QStringLiteral( "/sys/class/block/%1/holders" ).arg( name ) );
++    return holders.exists() && holders.isEmpty( QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System );
 +}
 +
 +static void
@@ -495,7 +523,7 @@ Forwarded: not-needed
  void
  ChoicePage::init( PartitionCoreModule* core )
  {
-@@ -184,8 +220,16 @@
+@@ -184,8 +239,16 @@
               {
                   setModelToComboBox( m_drivesCombo, core->deviceModel() );
                   m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
@@ -512,8 +540,24 @@ Forwarded: not-needed
  
      connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
      connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
+@@ -1363,7 +1426,14 @@
+         }
+         if ( ( *it )->isMounted() )
+         {
+-            atLeastOneIsMounted = true;
++            if ( nexusIsInactiveLvmPv( *it ) )
++            {
++                cDebug() << Logger::SubEntry << "LVM physical volume of an inactive group, free to erase" << *it;
++            }
++            else
++            {
++                atLeastOneIsMounted = true;
++            }
+         }
+     }
+ 
 --- a/src/modules/partition/PartitionViewStep.cpp	2026-12-01 18:52:38.624207060 +0000
-+++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-01 18:52:38.626116038 +0000
++++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-01 21:12:21.674673965 +0000
 @@ -495,6 +495,12 @@
      {
          auto* table = device->partitionTable();

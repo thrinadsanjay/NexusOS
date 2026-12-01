@@ -289,3 +289,11 @@ def test_gpt_on_bios_notice_only_for_gpt_disks():
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
     assert "PartitionViewStep.cpp" in patch
     assert "+        if ( table && table->type() != PartitionTable::TableType::gpt )" in patch
+
+
+def test_erase_is_offered_over_an_inactive_lvm_installation():
+    # KPMcore counts every PV in a volume group as mounted; "Erase disk" vanished over an earlier
+    # LVM installation even after nexusos-install deactivated the group.
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "+nexusIsInactiveLvmPv( const Partition* partition )" in patch
+    assert "/sys/class/block/%1/holders" in patch
