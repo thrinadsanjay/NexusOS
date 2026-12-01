@@ -188,10 +188,18 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
     return best[0], best[1]
 
 
-def wait_for(phrase: str, timeout: float, name: str) -> tuple[int, int]:
+class InstallFailed(Exception):
+    pass
+
+
+def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) -> tuple[int, int]:
     end = time.time() + timeout
     while time.time() < end:
         img = screenshot()
+        if fail and find(img, fail):
+            screenshot(name + "-failed")
+            words = lines_by_position(ocr(img))
+            raise InstallFailed(" ".join(w.text for w in words))
         pos = find(img, phrase)
         if pos:
             screenshot(name)
@@ -271,7 +279,7 @@ def install() -> None:
     wait_for("overview", 300, "summary")  # "This is an overview of what will happen ..."
     click("Install", timeout=60, name="summary-install")  # Summary's button reads "Install"
     click("Install now", timeout=120, name="confirm")
-    wait_for("All done", 3 * 60 * 60, "finished")
+    wait_for("All done", 3 * 60 * 60, "finished", fail="Installation Failed")
     check(True, f"{SCENARIO}: installation finished")
     click("Done", name="done")
 
@@ -308,4 +316,6 @@ try:
     install() if PHASE == "install" else firstboot()
 except TimeoutError as exc:
     check(False, f"{SCENARIO} {PHASE}: {exc}")
+except InstallFailed as exc:
+    check(False, f"{SCENARIO}: the installer reported a failure; screen text: {exc}")
 sys.exit(fails)

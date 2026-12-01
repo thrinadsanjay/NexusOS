@@ -253,3 +253,14 @@ def test_lvm_layout_releases_an_earlier_layout_but_not_shared_volume_groups(monk
     pvs["out"] = "  /dev/sda2|shared\n  /dev/sdb1|shared\n"
     with pytest.raises(tool.LayoutError, match="also uses /dev/sdb1"):
         tool.disk_users("/dev/sda", info)
+
+
+def test_installed_system_is_flushed_before_the_final_unmount():
+    # The final unmount has a time limit; on a slow VM it ran out with a whole system still
+    # unwritten and the installation failed at its last step.
+    seq = [m for step in _yaml(CAL / "settings.conf")["sequence"] for m in step.get("exec", [])]
+    assert seq[-2:] == ["shellprocess@nexusos_flush", "umount"]
+    flush = _yaml(CAL / "modules" / "shellprocess_nexusos_flush.conf")
+    assert flush["dontChroot"] is True and flush["script"] == [{"command": "sync"}]
+    patch = (CAL / "patches" / "nexusos-umount-timeout.patch").read_text()
+    assert "std::chrono::seconds( 300 )" in patch
