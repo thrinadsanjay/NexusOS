@@ -15,7 +15,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 12:35:05.269643038 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 17:25:07.050065492 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 17:56:15.619516654 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -54,7 +54,7 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 12:35:05.283985679 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 17:25:07.056242795 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 17:56:15.623498692 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -81,8 +81,8 @@ Forwarded: not-needed
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 12:35:05.294986516 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 17:25:07.061988732 +0000
-@@ -452,6 +452,51 @@
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 17:56:15.627653197 +0000
+@@ -452,6 +452,54 @@
  }
  
  void
@@ -107,8 +107,11 @@ Forwarded: not-needed
 +    LvmDevice* device = new LvmDevice( vgName );
 +    DeviceInfo* deviceInfo = new DeviceInfo( device );
 +    deviceInfo->partitionModel->init( device, osproberEntries() );
-+    m_deviceModel->addDevice( device );
++    // Register the device before the model shows it: "/dev/nexus" sorts before the disks, so the
++    // device lists switch to it during addDevice() and look up its DeviceInfo right away.
 +    m_deviceInfos << deviceInfo;
++    scanForLVMPVs();
++    m_deviceModel->addDevice( device );
 +    refreshAfterModelChange();  // links the group to its physical volumes (scanForLVMPVs)
 +}
 +
@@ -135,7 +138,7 @@ Forwarded: not-needed
  {
      auto* deviceInfo = infoForDevice( device );
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 12:35:05.306074505 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 17:25:07.069731954 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 17:56:15.631575339 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -152,7 +155,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 12:35:05.499133345 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 17:25:07.075376279 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 17:56:15.636650202 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -433,7 +436,7 @@ Forwarded: not-needed
  PartitionPage::updateButtons()
  {
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 12:35:05.515133346 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 17:25:07.080167747 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 17:56:15.640972028 +0000
 @@ -168,6 +168,42 @@
      }
  }
@@ -477,7 +480,7 @@ Forwarded: not-needed
  void
  ChoicePage::init( PartitionCoreModule* core )
  {
-@@ -184,8 +220,10 @@
+@@ -184,8 +220,16 @@
               {
                   setModelToComboBox( m_drivesCombo, core->deviceModel() );
                   m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
@@ -485,6 +488,12 @@ Forwarded: not-needed
               } );
      setModelToComboBox( m_drivesCombo, core->deviceModel() );
 +    nexusDisksOnly( m_drivesCombo, core->deviceModel() );
++    // A device list reset (e.g. the volume group added by Default Layout > LVM, which sorts first)
++    // selects row 0 again: keep the guided choices on a disk.
++    connect( core->deviceModel(),
++             &QAbstractItemModel::modelReset,
++             this,
++             [ this ] { nexusDisksOnly( m_drivesCombo, m_core->deviceModel() ); } );
  
      connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
      connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
