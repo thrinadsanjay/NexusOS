@@ -137,6 +137,31 @@ def ocr(img: Image.Image) -> list[Word]:
     return words
 
 
+def lines_by_position(words: list[Word]) -> list[Word]:
+    """Group words into visual lines (similar vertical centre, small horizontal gaps) and return
+    them line by line, left to right; each word's .line becomes its visual line number."""
+    rows: list[list[Word]] = []
+    for w in sorted(words, key=lambda w: (w.y + w.h / 2, w.x)):
+        cy = w.y + w.h / 2
+        for row in rows:
+            ref = row[-1]
+            if abs((ref.y + ref.h / 2) - cy) <= max(ref.h, w.h) * 0.6:
+                row.append(w)
+                break
+        else:
+            rows.append([w])
+    out = []
+    for n, row in enumerate(rows):
+        row.sort(key=lambda w: w.x)
+        segment = 0
+        for i, w in enumerate(row):
+            if i and w.x - (row[i - 1].x + row[i - 1].w) > max(w.h, row[i - 1].h) * 2.5:
+                segment += 1  # a wide gap starts a separate phrase on the same line
+            w.line = (n, segment)
+            out.append(w)
+    return out
+
+
 BUTTONS = {"next", "install", "done", "install now", "create layout"}
 
 
@@ -144,10 +169,12 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
     """Centre of *phrase* (case-insensitive, whole words in order). Button labels resolve to the
     lowest match on screen, so "Install" means the button, not the sidebar entry."""
     want = [w.lower().strip(".:?") for w in phrase.split()]
-    words = ocr(img)
+    words = lines_by_position(ocr(img))
     matches = []
     for i in range(len(words)):
         seq = words[i : i + len(want)]
+        if len({s.line for s in seq}) > 1:
+            continue
         if len(seq) == len(want) and all(
             s.text.lower().strip(".:?&").startswith(t) for s, t in zip(seq, want, strict=True)
         ):
@@ -196,7 +223,7 @@ def install() -> None:
     click("Next", name="welcome-next")
     wait_for("Region", 300, "location")
     click("Next", name="location-next")
-    wait_for("Keyboard model", 300, "keyboard")
+    wait_for("Keyboard mode", 300, "keyboard")  # OCR often drops the "l:" of "model:"
     click("Next", name="keyboard-next")
     if SCENARIO == "erase":
         click("Erase disk", timeout=600, name="partitions")
@@ -216,9 +243,9 @@ def install() -> None:
         check("/boot" in texts, "LVM layout: mount points assigned automatically (/boot visible)")
     click("Next", name="partitions-next")
     # users
-    wait_for("What is your name", 300, "users")
+    wait_for("your name", 300, "users")
     img = screenshot()
-    pos = find(img, "What is your name")
+    pos = find(img, "your name")
     move_click(pos[0], pos[1] + 32, img)  # the field under the question
     type_text(USER_FULL)
     for value in (None, HOST, PASSWORD, PASSWORD):  # login name is suggested from the full name
