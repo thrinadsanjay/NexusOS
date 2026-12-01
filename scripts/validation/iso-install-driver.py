@@ -222,6 +222,39 @@ def choose(label: str, timeout: float = 120, name: str | None = None) -> None:
     move_click(max(5, find.left - 80), y + 8, img)
 
 
+def fill_field(img: Image.Image, label: str, value: str, dx: int = 0) -> None:
+    """Click the text field under *label* (dx: a field further right on that row), replace its text."""
+    pos = find(img, label)
+    if not pos:
+        raise TimeoutError(f"field label '{label}' not found")
+    move_click(find.left + 60 + dx, pos[1] + 32, img)
+    key("ctrl", "a")
+    type_text(value)
+    time.sleep(1)
+
+
+USER_PAGE_PROBLEMS = ("must start", "too short", "do not match", "not allowed", "already")
+
+
+def fill_users() -> None:
+    """Fill the Users page field by field (clicking each field: under load, Tab moved focus late
+    and text landed in the wrong field), and retry while the page reports a problem."""
+    for attempt in range(3):
+        img = screenshot()
+        fill_field(img, "What is your name", USER_FULL)
+        fill_field(img, "What name do you want", USER_LOGIN)
+        fill_field(img, "name of this computer", HOST)
+        fill_field(img, "Choose a password", PASSWORD)
+        fill_field(img, "Choose a password", PASSWORD, dx=206)  # "Repeat Password", same row
+        time.sleep(3)
+        img = screenshot(f"users-filled-{attempt + 1}")
+        text = " ".join(w.text for w in ocr(img)).lower()
+        if not any(problem in text for problem in USER_PAGE_PROBLEMS):
+            return
+        print(f"      users page still reports a problem (attempt {attempt + 1}), filling again", flush=True)
+    raise TimeoutError("the users page did not accept the test account")
+
+
 fails = 0
 
 
@@ -265,17 +298,7 @@ def install() -> None:
     click("Next", name="partitions-next")
     # users
     wait_for("your name", 300, "users")
-    img = screenshot()
-    pos = find(img, "your name")
-    move_click(pos[0], pos[1] + 32, img)  # the field under the question
-    type_text(USER_FULL)
-    for value in (None, HOST, PASSWORD, PASSWORD):  # login name is suggested from the full name
-        key("tab")
-        if value is not None:
-            key("ctrl", "a")
-            type_text(value)
-    time.sleep(2)
-    screenshot("users-filled")
+    fill_users()
     click("Next", name="users-next")
     wait_for("overview", 300, "summary")  # "This is an overview of what will happen ..."
     click("Install", timeout=60, name="summary-install")  # Summary's button reads "Install"
