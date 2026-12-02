@@ -192,9 +192,18 @@ class InstallFailed(Exception):
     pass
 
 
+def wake_screen() -> None:
+    """Nudge the pointer: an idle login screen or desktop turns the display off."""
+    for x in (16100, 16000):
+        qmp.cmd("input-send-event", events=[{"type": "abs", "data": {"axis": "x", "value": x}}])
+        time.sleep(0.2)
+
+
 def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) -> tuple[int, int]:
     end = time.time() + timeout
     while time.time() < end:
+        if PHASE == "firstboot":
+            wake_screen()
         img = screenshot()
         if fail and find(img, fail):
             screenshot(name + "-failed")
