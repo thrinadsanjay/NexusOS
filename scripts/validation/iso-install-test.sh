@@ -86,7 +86,9 @@ elif [ "$SCENARIO" = reinstall ]; then
 else
     vm "$SCENARIO" install -cdrom /test.iso -boot d || fails=$((fails + $?))
 fi
-if [ "$fails" -eq 0 ] && [ -n "$KEEP_DISK" ]; then cp /tmp/disk.qcow2 /out/installed.qcow2; fi
+if [ "$fails" -eq 0 ] && [ -n "$KEEP_DISK" ]; then  # optional: a full disk must not fail the test
+    cp /tmp/disk.qcow2 /out/installed.qcow2 || { echo "could not keep the installed disk (no space?)"; rm -f /out/installed.qcow2; }
+fi
 if [ "$fails" -eq 0 ]; then
     echo "== first boot from the installed disk"
     vm "$SCENARIO" firstboot -boot c || fails=$((fails + $?))
