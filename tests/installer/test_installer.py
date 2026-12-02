@@ -297,3 +297,11 @@ def test_erase_is_offered_over_an_inactive_lvm_installation():
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
     assert "+nexusIsUnusedLvmPv( const Partition* partition )" in patch
     assert "/sys/class/block/%1/holders" in patch
+
+
+def test_new_partition_table_wipes_old_signatures_first():
+    # Reinstalling over LVM: the new root partition reused the old PV's offset, LVM activated the
+    # old group again and mkfs failed.
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "CreatePartitionTableJob.cpp" in patch
+    assert '{ "wipefs", "--all", "--force", node }' in patch

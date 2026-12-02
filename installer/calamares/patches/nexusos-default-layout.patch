@@ -13,14 +13,17 @@ Description: NexusOS installer changes to the partition module
    with an earlier LVM installation offers "Erase disk" again.
  * The "Option to use GPT on BIOS" notice is shown for GPT disks only: an MBR disk needs no
    bios-grub partition, yet every BIOS manual installation on MBR got the notice.
+ * Before a new partition table is written, the old partitions' signatures are wiped: over an
+   LVM installation the new root partition was recognised as the old physical volume, the old
+   group was auto-activated and creating the file system failed.
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
    one failed BIOS installations. (Layout entries must carry a name, or Calamares drops the
    whole layout and erase installs got no root partition.)
 Author: NexusOS contributors
 Forwarded: not-needed
 ---
---- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 18:52:38.324479896 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-01 23:55:53.589902117 +0000
+--- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-02 03:33:04.082333154 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-02 03:33:04.250333164 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -58,8 +61,8 @@ Forwarded: not-needed
                                                              currentSector,
                                                              currentSector + sectors - 1,
                                                              luksFsType,
---- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 18:52:38.341243131 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-01 23:55:53.595345427 +0000
+--- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-02 03:33:04.261451071 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-02 03:33:04.562333182 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -85,8 +88,8 @@ Forwarded: not-needed
      void updateHasRootMountPoint();
      void updateIsDirty();
      void scanForEfiSystemPartitions();
---- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 18:52:38.353828583 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-01 23:55:53.600875516 +0000
+--- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-02 03:33:04.571917323 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-02 03:33:04.890333202 +0000
 @@ -452,6 +452,54 @@
  }
  
@@ -142,8 +145,8 @@ Forwarded: not-needed
  PartitionCoreModule::resizeVolumeGroup( LvmDevice* device, QVector< const Partition* >& pvList )
  {
      auto* deviceInfo = infoForDevice( device );
---- a/src/modules/partition/gui/PartitionPage.h	2026-12-01 18:52:38.580479912 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-01 23:55:53.606324736 +0000
+--- a/src/modules/partition/gui/PartitionPage.h	2026-12-02 03:33:05.122333216 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-02 03:33:05.490333238 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -159,8 +162,8 @@ Forwarded: not-needed
      void updateButtons();
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
---- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 18:52:38.594519546 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-01 23:55:53.611043551 +0000
+--- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-02 03:33:05.503478649 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-02 03:33:05.574333243 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -453,8 +456,8 @@ Forwarded: not-needed
  void
  PartitionPage::updateButtons()
  {
---- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 18:52:38.608479913 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-01 23:55:53.615634603 +0000
+--- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-02 03:33:05.750333253 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-02 03:33:05.755951793 +0000
 @@ -51,6 +51,9 @@
  #include <QButtonGroup>
  #include <QComboBox>
@@ -602,8 +605,8 @@ Forwarded: not-needed
          }
      }
  
---- a/src/modules/partition/PartitionViewStep.cpp	2026-12-01 18:52:38.624207060 +0000
-+++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-01 23:55:53.620504716 +0000
+--- a/src/modules/partition/PartitionViewStep.cpp	2026-12-02 03:33:05.764430397 +0000
++++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-02 03:33:05.818333257 +0000
 @@ -495,6 +495,12 @@
      {
          auto* table = device->partitionTable();
@@ -617,3 +620,41 @@ Forwarded: not-needed
          if ( table && table->type() == PartitionTable::TableType::gpt )
          {
              // So this is a BIOS system, and the bootloader will be installed on a GPT system
+--- a/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-02 03:33:05.828351349 +0000
++++ b/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-02 03:33:05.830762519 +0000
+@@ -25,6 +25,8 @@
+ #include <kpmcore/util/report.h>
+ 
+ // Qt
++#include <QDir>
++#include <QFileInfo>
+ #include <QProcess>
+ 
+ using Calamares::Partition::PartitionIterator;
+@@ -81,6 +83,26 @@
+         cDebug() << Logger::SubEntry << "mount output:\n" << Logger::NoQuote << mountResult.getOutput();
+     }
+ 
++    // NexusOS: a new partition table discards every partition on the disk. Wipe their old
++    // signatures first: a new partition at the same offset as an old LVM physical volume was
++    // otherwise recognised as that volume again, its group was auto-activated and creating the
++    // new file system failed (reinstalling over an LVM installation).
++    {
++        const QString disk = QFileInfo( m_device->deviceNode() ).fileName();
++        const QStringList parts
++            = QDir( QStringLiteral( "/sys/block/" ) + disk ).entryList( { disk + QStringLiteral( "*" ) }, QDir::Dirs );
++        for ( const QString& part : parts )
++        {
++            const QString node = QStringLiteral( "/dev/" ) + part;
++            auto r = Calamares::System::runCommand( { "wipefs", "--all", "--force", node }, std::chrono::seconds( 60 ) );
++            cDebug() << Logger::SubEntry << "wipefs" << node << "exit" << r.getExitCode();
++        }
++        if ( !parts.isEmpty() )
++        {
++            Calamares::System::runCommand( { "udevadm", "settle" }, std::chrono::seconds( 60 ) );
++        }
++    }
++
+     return KPMHelpers::execute(
+         CreatePartitionTableOperation( *m_device, table ),
+         tr( "The installer failed to create a partition table on %1." ).arg( m_device->name() ) );
