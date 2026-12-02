@@ -52,7 +52,8 @@ apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system
     python3 python3-pil tesseract-ocr tesseract-ocr-eng >/dev/null
 accel="-accel tcg,thread=multi"; [ -e /dev/kvm ] && accel="-accel kvm"
 if [ -n "$FIRSTBOOT_ONLY" ]; then  # thin overlay: the saved disk stays unchanged, nothing is copied
-    qemu-img create -q -f qcow2 -b /firstboot.qcow2 -F qcow2 /tmp/disk.qcow2
+    qemu-img create -q -f qcow2 -b /firstboot.qcow2 -F qcow2 /out/firstboot-overlay.qcow2
+    ln -s /out/firstboot-overlay.qcow2 /tmp/disk.qcow2  # kept in OUT: read the installed system logs afterwards
 else
     qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G
 fi

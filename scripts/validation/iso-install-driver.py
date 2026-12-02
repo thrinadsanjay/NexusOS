@@ -351,12 +351,17 @@ def firstboot() -> None:
         type_text(PASSWORD)
         screenshot(f"login-typed-{attempt + 1}")
         type_text("\n")
+        for after in (3, 10, 30):  # what happened right after Enter (error text, session start)
+            time.sleep(after - (3 if after == 10 else 10 if after == 30 else 0))
+            screenshot(f"login-after-{after}s-{attempt + 1}")
         try:
             wait_for("MANAGE", 15 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
             check(True, f"{SCENARIO}: login with the new user reaches the desktop")
             break
         except TimeoutError:
-            img = screenshot()
+            wake_screen()
+            time.sleep(3)
+            img = screenshot(f"login-result-{attempt + 1}")
             if attempt == 2 or not find(img, USER_FULL):
                 check(False, f"{SCENARIO}: desktop after login did not appear")
                 return
