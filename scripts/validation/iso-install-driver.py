@@ -206,6 +206,15 @@ def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) ->
         if PHASE == "firstboot":
             wake_screen()
         img = screenshot()
+        if "|" in phrase:  # alternatives: the first one found on the screen
+            for alternative in phrase.split("|"):
+                pos = find(img, alternative)
+                if pos:
+                    screenshot(name)
+                    print(f"      saw '{alternative}'", flush=True)
+                    return pos
+            time.sleep(10)
+            continue
         if fail and find(img, fail):
             screenshot(name + "-failed")
             words = lines_by_position(ocr(img))
@@ -313,7 +322,8 @@ def install() -> None:
         click("Next", name="manual-next")
         click("Default Layout", timeout=300, name="manual-page")
         click("LVM", timeout=60, name="layout-menu")
-        wait_for("Root file system", 120, "lvm-dialog")  # "Create layout" is greyed out (unreadable) until confirmed
+        # "Create layout" is greyed out (unreadable) until confirmed: wait for the dialog's labels
+        wait_for("Root file system|Swap size|Root size", 300, "lvm-dialog")
         click("Erase", name="lvm-confirm")  # the "Erase /dev/... now" checkbox
         click("Create layout", name="lvm-create")
         wait_for("nexus-root", 15 * 60, "lvm-created")
