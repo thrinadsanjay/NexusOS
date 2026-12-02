@@ -342,8 +342,12 @@ def firstboot() -> None:
     except TimeoutError as exc:
         check(False, f"{SCENARIO}: installed system did not reach the login screen ({exc})")
         return
+    time.sleep(10)  # the name appears a moment before the password field takes input
     move_click(x, y + 53, screenshot())  # the password field under the name
-    type_text(PASSWORD + "\n")
+    time.sleep(2)
+    type_text(PASSWORD)
+    screenshot("login-typed")
+    type_text("\n")
     try:
         wait_for("MANAGE", 30 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
         check(True, f"{SCENARIO}: login with the new user reaches the desktop")
