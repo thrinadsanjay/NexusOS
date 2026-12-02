@@ -96,8 +96,9 @@ KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab"}
 
 
 def key(*names: str) -> None:
-    qmp.cmd("send-key", keys=[{"type": "qcode", "data": n} for n in names])
-    time.sleep(0.25)
+    # held a little longer and spaced out: a busy emulated guest drops short key presses
+    qmp.cmd("send-key", keys=[{"type": "qcode", "data": n} for n in names], **{"hold-time": 150})
+    time.sleep(0.4)
 
 
 def type_text(text: str) -> None:
@@ -343,17 +344,23 @@ def firstboot() -> None:
         check(False, f"{SCENARIO}: installed system did not reach the login screen ({exc})")
         return
     time.sleep(10)  # the name appears a moment before the password field takes input
-    move_click(x, y + 53, screenshot())  # the password field under the name
-    time.sleep(2)
-    type_text(PASSWORD)
-    screenshot("login-typed")
-    type_text("\n")
-    try:
-        wait_for("MANAGE", 30 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
-        check(True, f"{SCENARIO}: login with the new user reaches the desktop")
-    except TimeoutError as exc:
-        check(False, f"{SCENARIO}: desktop after login ({exc})")
-        return
+    for attempt in range(3):
+        move_click(x, y + 53, screenshot())  # the password field under the name
+        time.sleep(2)
+        key("ctrl", "a")
+        type_text(PASSWORD)
+        screenshot(f"login-typed-{attempt + 1}")
+        type_text("\n")
+        try:
+            wait_for("MANAGE", 15 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
+            check(True, f"{SCENARIO}: login with the new user reaches the desktop")
+            break
+        except TimeoutError:
+            img = screenshot()
+            if attempt == 2 or not find(img, USER_FULL):
+                check(False, f"{SCENARIO}: desktop after login did not appear")
+                return
+            print(f"      still on the login screen, typing the password again ({attempt + 2})", flush=True)
     time.sleep(60)  # let the rails' sensors and the update check report real values
     screenshot("installed-desktop")
     key("meta_l", "alt", "s")  # System Status panel
