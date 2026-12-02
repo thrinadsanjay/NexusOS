@@ -305,3 +305,16 @@ def test_new_partition_table_wipes_old_signatures_first():
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
     assert "CreatePartitionTableJob.cpp" in patch
     assert '{ "wipefs", "--all", "--force", node }' in patch
+
+
+def test_new_volume_group_is_registered_before_the_lists_show_it():
+    # Upstream createVolumeGroup() added the device to the model first: a group sorting before
+    # the disks (e.g. "data", "nexus" < "sda") crashed Calamares.
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    hunk = patch[patch.index("register the device before the model shows it. A group") :]
+    assert hunk.index("+    m_deviceInfos << deviceInfo;") < hunk.index("+    m_deviceModel->addDevice( device );")
+
+
+def test_guided_erase_is_named_automatic_installation():
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "<strong>Automatic installation (erase disk)</strong>" in patch

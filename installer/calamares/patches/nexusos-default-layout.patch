@@ -16,6 +16,9 @@ Description: NexusOS installer changes to the partition module
  * Before a new partition table is written, the old partitions' signatures are wiped: over an
    LVM installation the new root partition was recognised as the old physical volume, the old
    group was auto-activated and creating the file system failed.
+ * "New Volume Group" registers the group before the device lists show it: a group whose name
+   sorts before the disks crashed Calamares.
+ * The guided "Erase disk" choice is labelled "Automatic installation (erase disk)".
  * Layout partitions on an MBR (msdos) table get no partition name: MBR has none, and setting
    one failed BIOS installations. (Layout entries must carry a name, or Calamares drops the
    whole layout and erase installs got no root partition.)
@@ -23,7 +26,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-02 03:33:04.082333154 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-02 03:33:04.250333164 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-02 07:22:38.299929524 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -62,7 +65,7 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-02 03:33:04.261451071 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-02 03:33:04.562333182 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-02 07:22:38.309272581 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -89,11 +92,21 @@ Forwarded: not-needed
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-02 03:33:04.571917323 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-02 03:33:04.890333202 +0000
-@@ -452,6 +452,54 @@
- }
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-02 07:22:38.315703327 +0000
+@@ -444,10 +444,60 @@
  
- void
+     DeviceInfo* deviceInfo = new DeviceInfo( device );
+     deviceInfo->partitionModel->init( device, osproberEntries() );
++    // NexusOS: register the device before the model shows it. A group whose name sorts before the
++    // disks ("/dev/data" < "/dev/sda") becomes row 0, the device lists switch to it during
++    // addDevice() and looked up a DeviceInfo that did not exist yet: Calamares crashed.
++    m_deviceInfos << deviceInfo;
++    deviceInfo->makeJob< CreateVolumeGroupJob >( vgName, pvList, peSize );
+     m_deviceModel->addDevice( device );
++    refreshAfterModelChange();
++}
++
++void
 +PartitionCoreModule::nexusAddVolumeGroup( const QString& vgName )
 +{
 +    // A group of that name from before the layout (an earlier installation) no longer exists
@@ -117,12 +130,13 @@ Forwarded: not-needed
 +    deviceInfo->partitionModel->init( device, osproberEntries() );
 +    // Register the device before the model shows it: "/dev/nexus" sorts before the disks, so the
 +    // device lists switch to it during addDevice() and look up its DeviceInfo right away.
-+    m_deviceInfos << deviceInfo;
+     m_deviceInfos << deviceInfo;
 +    scanForLVMPVs();
 +    m_deviceModel->addDevice( device );
 +    refreshAfterModelChange();  // links the group to its physical volumes (scanForLVMPVs)
 +}
-+
+ 
+-    deviceInfo->makeJob< CreateVolumeGroupJob >( vgName, pvList, peSize );
 +void
 +PartitionCoreModule::nexusRevertDisks()
 +{
@@ -138,15 +152,11 @@ Forwarded: not-needed
 +    {
 +        revertDevice( disk, false );
 +    }
-+    refreshAfterModelChange();
-+}
-+
-+void
- PartitionCoreModule::resizeVolumeGroup( LvmDevice* device, QVector< const Partition* >& pvList )
- {
-     auto* deviceInfo = infoForDevice( device );
+     refreshAfterModelChange();
+ }
+ 
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-02 03:33:05.122333216 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-02 03:33:05.490333238 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-02 07:22:38.323151936 +0000
 @@ -56,6 +56,14 @@
  private:
      QScopedPointer< Ui_PartitionPage > m_ui;
@@ -163,7 +173,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-02 03:33:05.503478649 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-02 03:33:05.574333243 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-02 07:22:38.336036471 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -457,7 +467,7 @@ Forwarded: not-needed
  PartitionPage::updateButtons()
  {
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-02 03:33:05.750333253 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-02 03:33:05.755951793 +0000
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-02 07:22:38.347605125 +0000
 @@ -51,6 +51,9 @@
  #include <QButtonGroup>
  #include <QComboBox>
@@ -468,7 +478,7 @@ Forwarded: not-needed
  #include <QFutureWatcher>
  #include <QLabel>
  #include <QListView>
-@@ -168,6 +171,103 @@
+@@ -168,6 +171,115 @@
      }
  }
  
@@ -546,6 +556,18 @@ Forwarded: not-needed
 +    return true;
 +}
 +
++/* NexusOS: the guided "Erase disk" choice is the automatic installation (recommended layout on
++ * the whole disk); name it so, and still say plainly that the disk is erased.
++ */
++static QString
++nexusAutomaticText()
++{
++    return QObject::tr( "<strong>Automatic installation (erase disk)</strong><br/>"
++                        "Installs %1 on the whole selected storage device with the recommended layout. "
++                        "All data on it is <font color=\"red\">deleted</font>." )
++        .arg( Calamares::Branding::instance()->shortVersionedName() );
++}
++
 +static void
 +nexusDisksOnly( QComboBox* box, DeviceModel* model )
 +{
@@ -572,7 +594,7 @@ Forwarded: not-needed
  void
  ChoicePage::init( PartitionCoreModule* core )
  {
-@@ -184,8 +284,16 @@
+@@ -184,8 +296,16 @@
               {
                   setModelToComboBox( m_drivesCombo, core->deviceModel() );
                   m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
@@ -589,7 +611,7 @@ Forwarded: not-needed
  
      connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
      connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
-@@ -1363,7 +1471,14 @@
+@@ -1363,7 +1483,14 @@
          }
          if ( ( *it )->isMounted() )
          {
@@ -605,8 +627,52 @@ Forwarded: not-needed
          }
      }
  
+@@ -1737,9 +1864,7 @@
+                                      "You will be able to review and confirm your choices "
+                                      "before any change is made to the storage device." ) );
+ 
+-        m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                    "This will <font color=\"red\">delete</font> all data "
+-                                    "currently present on the selected storage device." ) );
++        m_eraseButton->setText( nexusAutomaticText() );
+ 
+         m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
+                                         "The installer will shrink a partition to make room for %1." )
+@@ -1764,9 +1889,7 @@
+                                             "The installer will shrink a partition to make room for %1." )
+                                             .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-            m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                        "This will <font color=\"red\">delete</font> all data "
+-                                        "currently present on the selected storage device." ) );
++            m_eraseButton->setText( nexusAutomaticText() );
+ 
+             m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+                                           "Replaces a partition with %1." )
+@@ -1784,9 +1907,7 @@
+                                             "The installer will shrink a partition to make room for %1." )
+                                             .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-            m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                        "This will <font color=\"red\">delete</font> all data "
+-                                        "currently present on the selected storage device." ) );
++            m_eraseButton->setText( nexusAutomaticText() );
+ 
+             m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+                                           "Replaces a partition with %1." )
+@@ -1806,9 +1927,7 @@
+                                         "The installer will shrink a partition to make room for %1." )
+                                         .arg( Calamares::Branding::instance()->shortVersionedName() ) );
+ 
+-        m_eraseButton->setText( tr( "<strong>Erase disk</strong><br/>"
+-                                    "This will <font color=\"red\">delete</font> all data "
+-                                    "currently present on the selected storage device." ) );
++        m_eraseButton->setText( nexusAutomaticText() );
+ 
+         m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
+                                       "Replaces a partition with %1." )
 --- a/src/modules/partition/PartitionViewStep.cpp	2026-12-02 03:33:05.764430397 +0000
-+++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-02 03:33:05.818333257 +0000
++++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-02 07:22:38.352136699 +0000
 @@ -495,6 +495,12 @@
      {
          auto* table = device->partitionTable();
@@ -621,7 +687,7 @@ Forwarded: not-needed
          {
              // So this is a BIOS system, and the bootloader will be installed on a GPT system
 --- a/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-02 03:33:05.828351349 +0000
-+++ b/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-02 03:33:05.830762519 +0000
++++ b/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-02 07:22:38.359935835 +0000
 @@ -25,6 +25,8 @@
  #include <kpmcore/util/report.h>
  

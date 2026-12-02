@@ -3,12 +3,12 @@
 
 Used by iso-install-test.sh inside its container (never on a host disk). Talks to QEMU's QMP
 socket only: screenshots (screendump), an absolute-pointer tablet and the keyboard. Text on the
-screen is located with tesseract OCR, so the test clicks "Next" or "Erase disk" wherever the
+screen is located with tesseract OCR, so the test clicks "Next" or "Automatic installation" wherever the
 installer draws them. Every step saves a screenshot to OUT/NN-name.png.
 
     iso-install-driver.py QMP_SOCKET OUT_DIR SCENARIO
 
-Scenarios: erase (guided "Erase disk"), lvm (manual partitioning > Default Layout > LVM).
+Scenarios: erase (guided "Automatic installation (erase disk)"), lvm (manual partitioning > Default Layout > LVM).
 Phase "install" drives the live session and the installer; phase "firstboot" checks that the
 installed system reaches its login screen.
 """
@@ -292,7 +292,7 @@ def install() -> None:
     wait_for("Keyboard mode", 300, "keyboard")  # OCR often drops the "l:" of "model:"
     click("Next", name="keyboard-next")
     if SCENARIO == "erase":
-        choose("Erase disk", timeout=600, name="partitions")
+        choose("Automatic installation", timeout=600, name="partitions")  # "(erase disk)"
         time.sleep(10)
         img = screenshot("erase-selected")
         texts = " ".join(w.text for w in ocr(img))
