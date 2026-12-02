@@ -325,15 +325,19 @@ def install() -> None:
 
 
 def firstboot() -> None:
+    # The boot splash also shows "NexusOS": wait for the login screen's own password field.
     try:
-        wait_for(USER_FULL.split()[0], 60 * 60, "login-screen")
-        check(True, f"{SCENARIO}: installed system boots to the login screen with the new user")
+        wait_for("Password", 60 * 60, "login-screen")
+        img = screenshot()
+        shown = find(img, USER_FULL) is not None
+        check(shown, f"{SCENARIO}: installed system boots to the login screen with the new user")
     except TimeoutError as exc:
         check(False, f"{SCENARIO}: installed system did not reach the login screen ({exc})")
         return
+    click("Password", timeout=60, name="login-password")
     type_text(PASSWORD + "\n")
     try:
-        wait_for("NexusOS", 30 * 60, "desktop")  # wallpaper wordmark
+        wait_for("MANAGE", 30 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
         check(True, f"{SCENARIO}: login with the new user reaches the desktop")
     except TimeoutError as exc:
         check(False, f"{SCENARIO}: desktop after login ({exc})")
@@ -342,11 +346,17 @@ def firstboot() -> None:
     screenshot("installed-desktop")
     key("meta_l", "alt", "s")  # System Status panel
     time.sleep(8)
-    img = screenshot("installed-status-panel")
+    img = screenshot()
+    if not find(img, "System Resources"):
+        move_click(1246, 521, img)  # the status rail's expand arrow
+        time.sleep(8)
+        img = screenshot()
+    screenshot("installed-status-panel")
     check(find(img, "System Resources") is not None, f"{SCENARIO}: status panel opens on the installed system")
     key("esc")
     time.sleep(3)
-    key("meta_l", "alt", "a")  # launcher
+    img = screenshot()
+    move_click(32, 546, img)  # the launcher rail's expand arrow
     time.sleep(8)
     screenshot("installed-launcher")
     key("esc")

@@ -3,6 +3,10 @@
 # own screens (mouse, keyboard, OCR) onto an empty virtual disk, reboot from that disk and log in.
 #
 #   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|lvm|reinstall] [--uefi] [--out DIR]
+#       [--keep-disk] [--firstboot-only DISK.qcow2]
+#
+# --keep-disk saves the installed virtual disk as OUT/installed.qcow2; --firstboot-only boots a
+# copy of such a disk (no installation) and runs the first-boot checks.
 #
 # reinstall: an LVM installation first, then "Erase disk" over it (a disk that still holds the
 # "nexus" volume group), then the first boot.
@@ -16,10 +20,14 @@ ISO=""
 OUT=""
 SCENARIO=erase
 UEFI=""
+KEEP_DISK=""
+FIRSTBOOT_DISK=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --scenario) SCENARIO="$2"; shift 2 ;;
         --uefi) UEFI=1; shift ;;
+        --keep-disk) KEEP_DISK=1; shift ;;
+        --firstboot-only) FIRSTBOOT_DISK="$(realpath "$2")"; shift 2 ;;
         --out) OUT="$(realpath -m "$2")"; shift 2 ;;
         -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
         *) ISO="$(realpath "$1")"; shift ;;
@@ -33,14 +41,17 @@ kvm_args=()
 [ -e /dev/kvm ] && kvm_args=(--device /dev/kvm)
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-docker run --rm "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" \
+disk_args=()
+[ -n "$FIRSTBOOT_DISK" ] && disk_args=(-v "$FIRSTBOOT_DISK:/firstboot.qcow2:ro")
+docker run --rm "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" -e KEEP_DISK="$KEEP_DISK" \
+    -e FIRSTBOOT_ONLY="${FIRSTBOOT_DISK:+1}" "${disk_args[@]}" \
     -v "$ISO:/test.iso:ro" -v "$OUT:/out" -v "$HERE/iso-install-driver.py:/checks/driver.py:ro" \
     ubuntu:26.04 bash -euo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf \
     python3 python3-pil tesseract-ocr tesseract-ocr-eng >/dev/null
 accel="-accel tcg,thread=multi"; [ -e /dev/kvm ] && accel="-accel kvm"
-qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G
+if [ -n "$FIRSTBOOT_ONLY" ]; then cp /firstboot.qcow2 /tmp/disk.qcow2; else qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G; fi
 fw=(-machine q35)
 if [ -n "$UEFI" ]; then
     cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
@@ -60,7 +71,9 @@ vm() {  # vm DRIVER-SCENARIO PHASE QEMU-ARGS...
 }
 fails=0
 echo "== $SCENARIO install ($([ -n "$UEFI" ] && echo UEFI || echo BIOS))"
-if [ "$SCENARIO" = reinstall ]; then
+if [ -n "$FIRSTBOOT_ONLY" ]; then
+    [ "$SCENARIO" = reinstall ] && SCENARIO=erase
+elif [ "$SCENARIO" = reinstall ]; then
     vm lvm install -cdrom /test.iso -boot d || fails=$((fails + $?))
     [ "$fails" -eq 0 ] && echo "== erase install over the LVM installation"
     [ "$fails" -eq 0 ] && { vm erase install -cdrom /test.iso -boot d || fails=$((fails + $?)); }
@@ -68,6 +81,7 @@ if [ "$SCENARIO" = reinstall ]; then
 else
     vm "$SCENARIO" install -cdrom /test.iso -boot d || fails=$((fails + $?))
 fi
+if [ "$fails" -eq 0 ] && [ -n "$KEEP_DISK" ]; then cp /tmp/disk.qcow2 /out/installed.qcow2; fi
 if [ "$fails" -eq 0 ]; then
     echo "== first boot from the installed disk"
     vm "$SCENARIO" firstboot -boot c || fails=$((fails + $?))
