@@ -334,16 +334,15 @@ def install() -> None:
 
 
 def firstboot() -> None:
-    # The boot splash also shows "NexusOS": wait for the login screen's own password field.
+    # The boot splash also shows "Nexus" (NexusOS): wait for the full user name, which only the
+    # login screen shows (its grey "Password" placeholder is too faint for OCR).
     try:
-        wait_for("Password", 60 * 60, "login-screen")
-        img = screenshot()
-        shown = find(img, USER_FULL) is not None
-        check(shown, f"{SCENARIO}: installed system boots to the login screen with the new user")
+        x, y = wait_for(USER_FULL, 60 * 60, "login-screen")
+        check(True, f"{SCENARIO}: installed system boots to the login screen with the new user")
     except TimeoutError as exc:
         check(False, f"{SCENARIO}: installed system did not reach the login screen ({exc})")
         return
-    click("Password", timeout=60, name="login-password")
+    move_click(x, y + 53, screenshot())  # the password field under the name
     type_text(PASSWORD + "\n")
     try:
         wait_for("MANAGE", 30 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"

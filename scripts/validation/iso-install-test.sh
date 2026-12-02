@@ -51,7 +51,11 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf \
     python3 python3-pil tesseract-ocr tesseract-ocr-eng >/dev/null
 accel="-accel tcg,thread=multi"; [ -e /dev/kvm ] && accel="-accel kvm"
-if [ -n "$FIRSTBOOT_ONLY" ]; then cp /firstboot.qcow2 /tmp/disk.qcow2; else qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G; fi
+if [ -n "$FIRSTBOOT_ONLY" ]; then  # thin overlay: the saved disk stays unchanged, nothing is copied
+    qemu-img create -q -f qcow2 -b /firstboot.qcow2 -F qcow2 /tmp/disk.qcow2
+else
+    qemu-img create -q -f qcow2 /tmp/disk.qcow2 40G
+fi
 fw=(-machine q35)
 if [ -n "$UEFI" ]; then
     cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
