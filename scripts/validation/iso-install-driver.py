@@ -355,7 +355,7 @@ def firstboot() -> None:
             time.sleep(after - (3 if after == 10 else 10 if after == 30 else 0))
             screenshot(f"login-after-{after}s-{attempt + 1}")
         try:
-            wait_for("MANAGE", 15 * 60, "desktop")  # wallpaper tagline; the boot splash has no "MANAGE"
+            wait_for("ENGINEERING EDITION", 15 * 60, "desktop")  # wallpaper; no splash after login
             check(True, f"{SCENARIO}: login with the new user reaches the desktop")
             break
         except TimeoutError:
