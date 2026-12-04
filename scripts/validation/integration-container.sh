@@ -43,7 +43,7 @@ fi
 REPORT_DIR="$REPO_ROOT/build/integration"
 mkdir -p "$REPORT_DIR"
 
-docker run --rm "${proxy_args[@]}" "${ca_args[@]}" -v "$DEB_DIR:/debs:ro" -v "$REPORT_DIR:/report" "$IMAGE" bash -euo pipefail -c '
+docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" -v "$DEB_DIR:/debs:ro" -v "$REPORT_DIR:/report" "$IMAGE" bash -euo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 pass() { printf "PASS  %s\n" "$*"; }
 fail() { printf "FAIL  %s\n" "$*"; exit 1; }

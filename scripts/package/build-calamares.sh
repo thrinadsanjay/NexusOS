@@ -42,7 +42,7 @@ fi
 patches=("$PATCH_DIR"/*.patch)
 echo "calamares: building with ${#patches[@]} NexusOS patch(es) (takes a while)"
 rm -f "$OUT_DIR"/calamares_*.deb "$OUT_DIR"/calamares-data_*.deb "$OUT_DIR"/libcalamares*.deb
-docker run --rm "${proxy_args[@]}" "${ca_args[@]}" \
+docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" \
     -v "$PATCH_DIR:/patches:ro" -v "$OUT_DIR:/out" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     ubuntu:26.04 bash -euo pipefail -c '
         export DEBIAN_FRONTEND=noninteractive

@@ -34,7 +34,15 @@ else fail "memory ${mem_gb} GB: at least 4 GB needed"; fi
 cpus=$(nproc)
 [ "$cpus" -ge 4 ] && ok "$cpus CPU cores" || warn "$cpus CPU core(s): the first build (Calamares compile) can take over an hour"
 
+if command -v getenforce >/dev/null && [ "$(getenforce 2>/dev/null)" = Enforcing ]; then
+    ok "SELinux enforcing: the build containers run with --security-opt label=disable (host files are not relabelled)"
+fi
+
 # --- docker ---------------------------------------------------------------------------------
+if command -v docker >/dev/null && docker --version 2>/dev/null | grep -qi podman; then
+    if [ "$(id -u)" -eq 0 ]; then ok "Podman as Docker (rootful): supported"
+    else warn "Podman as Docker without root: the ISO build needs privileged containers, run the builds as root"; fi
+fi
 if ! command -v docker >/dev/null; then
     fail "docker not installed (https://docs.docker.com/engine/install/ubuntu/, or: curl -fsSL https://get.docker.com | sh)"
 elif ! docker info >/dev/null 2>&1; then

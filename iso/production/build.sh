@@ -74,6 +74,6 @@ if [ -n "${NEXUSOS_EXTRA_CA:-}" ] && [ -f "$NEXUSOS_EXTRA_CA" ]; then
 fi
 
 echo "building NexusOS test ISO from $(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo 'working tree') into $OUT_DIR"
-docker run --rm --privileged "${env_args[@]}" "${ca_args[@]}" "${quick_args[@]}" \
+docker run --rm --security-opt label=disable --privileged "${env_args[@]}" "${ca_args[@]}" "${quick_args[@]}" \
     -v "$REPO_ROOT:/repo:ro" -v "$DEB_DIR:/debs:ro" -v "$OUT_DIR:/out" -v "$CACHE_DIR:/cache" -v "$BASE_DIR:/base" \
     "$IMAGE" bash /repo/iso/production/build-in-container.sh

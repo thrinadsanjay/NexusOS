@@ -15,8 +15,10 @@ scripts/build-doctor.sh
 It verifies what the build needs and how to fix what is missing: an x86_64 Linux kernel
 (physical, VM, server or WSL2), rootful Docker that may run privileged containers, about 30 GB
 free for Docker, 4+ GB RAM, access to the Ubuntu archive (proxies are passed through) and a
-correct clock. Not supported: rootless Docker/Podman, CI runners or Kubernetes pods without
-privileged containers, ARM machines.
+correct clock. Rootful Podman (RHEL, Fedora, Rocky: `podman-docker`, run as root) works too;
+with SELinux enforcing the build containers run with `--security-opt label=disable`, so the
+checkout is readable without relabelling host files. Not supported: rootless Docker/Podman, CI
+runners or Kubernetes pods without privileged containers, ARM machines.
 
 ```bash
 scripts/package/build-in-container.sh          # build/debs: the 11 NexusOS packages

@@ -43,7 +43,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 disk_args=()
 [ -n "$FIRSTBOOT_DISK" ] && disk_args=(-v "$FIRSTBOOT_DISK:/firstboot.qcow2:ro")
-docker run --rm "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" -e KEEP_DISK="$KEEP_DISK" \
+docker run --rm --security-opt label=disable "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" -e KEEP_DISK="$KEEP_DISK" \
     -e FIRSTBOOT_ONLY="${FIRSTBOOT_DISK:+1}" "${disk_args[@]}" \
     -v "$ISO:/test.iso:ro" -v "$OUT:/out" -v "$HERE/iso-install-driver.py:/checks/driver.py:ro" \
     ubuntu:26.04 bash -euo pipefail -c '

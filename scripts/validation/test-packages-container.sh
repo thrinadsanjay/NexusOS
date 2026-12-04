@@ -33,7 +33,7 @@ if [ -n "${NEXUSOS_EXTRA_CA:-}" ] && [ -f "$NEXUSOS_EXTRA_CA" ]; then
     ca_args=(-v "$NEXUSOS_EXTRA_CA:/usr/local/share/ca-certificates/nexusos-extra.crt:ro")
 fi
 
-docker run --rm "${proxy_args[@]}" "${ca_args[@]}" -v "$DEB_DIR:/debs:ro" "$IMAGE" bash -euo pipefail -c '
+docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" -v "$DEB_DIR:/debs:ro" "$IMAGE" bash -euo pipefail -c '
     export DEBIAN_FRONTEND=noninteractive
     pass() { printf "PASS  %s\n" "$*"; }
     fail() { printf "FAIL  %s\n" "$*"; exit 1; }

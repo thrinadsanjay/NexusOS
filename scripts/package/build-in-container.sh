@@ -37,7 +37,7 @@ if [ -n "${NEXUSOS_EXTRA_CA:-}" ] && [ -f "$NEXUSOS_EXTRA_CA" ]; then
     ca_args=(-v "$NEXUSOS_EXTRA_CA:/usr/local/share/ca-certificates/nexusos-extra.crt:ro")
 fi
 
-docker run --rm "${proxy_args[@]}" "${ca_args[@]}" \
+docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" \
     -v "$REPO_ROOT:/src:ro" -v "$OUT_DIR:/out" \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     "$IMAGE" bash -euo pipefail -c '
