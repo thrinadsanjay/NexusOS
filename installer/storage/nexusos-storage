@@ -91,7 +91,7 @@ def boot_items(firmware: str) -> list[dict]:
     return items
 
 
-def auto_plan(scan: dict, mode: str, disk: str, fs: str = "ext4", swap_mib: int | None = None) -> dict:
+def auto_plan(scan: dict, mode: str, disk: str | list[str], fs: str = "ext4", swap_mib: int | None = None) -> dict:
     """Automatic layout on a whole disk (erased).
 
     standard:  [EFI 1 GiB] /boot 2 GiB, swap = RAM, / the rest
@@ -99,6 +99,10 @@ def auto_plan(scan: dict, mode: str, disk: str, fs: str = "ext4", swap_mib: int 
                (all of it): swap = RAM; of the rest 10 % stay free in the group, / gets 60 % and
                /home 40 % of the remaining 90 % (small disks: everything to /).
     """
+    disks = [disk] if isinstance(disk, str) else list(disk)
+    if not disks:
+        raise StorageError("select a disk")
+    disk = disks[0]  # boot loader, EFI and /boot; LVM spans all selected disks
     if mode not in ("standard", "lvm"):
         raise StorageError(f"unknown mode {mode!r}")
     if fs not in ("ext4", "xfs", "btrfs"):
@@ -110,8 +114,8 @@ def auto_plan(scan: dict, mode: str, disk: str, fs: str = "ext4", swap_mib: int 
         "version": 1,
         "firmware": firmware,
         "mode": mode,
-        "disks": [disk],
-        "wipe": [disk],
+        "disks": disks if mode == "lvm" else [disk],
+        "wipe": disks if mode == "lvm" else [disk],
         "delete": [],
         "delete_vgs": [],
         "vg": {"name": "nexus", "existing": False, "free_percent": 10 if mode == "lvm" else 0},
@@ -130,7 +134,8 @@ def auto_plan(scan: dict, mode: str, disk: str, fs: str = "ext4", swap_mib: int 
         raise StorageError("; ".join(layout["errors"]) or f"no room for LVM on {disk}")
     vg_mib = layout["vg"]["size_mib"]
     if vg_mib - swap < MIN_ROOT_MIB:
-        raise StorageError(f"{disk} is too small for NexusOS with LVM ({_disk(scan, disk)['size_mib'] // 1024} GiB)")
+        total = sum(_disk(scan, d)["size_mib"] for d in disks) // 1024
+        raise StorageError(f"{', '.join(disks)}: too small for NexusOS with LVM ({total} GiB)")
     if swap:
         items.append({"mount": "swap", "type": "lvm", "size_mib": swap, "fs": "swap", "name": "swap"})
     rest = vg_mib - swap
@@ -799,11 +804,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("scan", help="disks, partitions and volume groups as JSON")
     a = sub.add_parser("auto", help="automatic plan as JSON (changes nothing)")
     a.add_argument("--mode", choices=["standard", "lvm"], default="standard")
-    a.add_argument("--disk", required=True)
+    a.add_argument("--disk", required=True, action="append", help="repeat for LVM over several disks")
     a.add_argument("--fs", choices=["ext4", "xfs", "btrfs"], default="ext4")
     a.add_argument("--swap-mib", type=int, default=None, help="default: like the memory size (max 16 GiB)")
     c = sub.add_parser("check", help="resolve and validate a plan (changes nothing)")
     c.add_argument("plan")
+    c.add_argument("--scan", help="use this saved scan (JSON) instead of scanning again")
     p = sub.add_parser("apply", help="create the plan on the disks (installer only)")
     p.add_argument("plan")
     p.add_argument("--yes", action="store_true")
@@ -812,10 +818,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "scan":
             print(json.dumps(scan()))
         elif args.cmd == "auto":
-            print(json.dumps(auto_plan(scan(), args.mode, args.disk, args.fs, args.swap_mib)))
+            disks = args.disk[0] if len(args.disk) == 1 else args.disk
+            print(json.dumps(auto_plan(scan(), args.mode, disks, args.fs, args.swap_mib)))
         elif args.cmd == "check":
             with open(args.plan) as f:
-                print(json.dumps(resolve(json.load(f), scan())))
+                plan = json.load(f)
+            if args.scan:
+                with open(args.scan) as f:
+                    found = json.load(f)
+            else:
+                found = scan()
+            print(json.dumps(resolve(plan, found)))
         else:
             if not args.yes:
                 raise StorageError("refusing to change disks without --yes")

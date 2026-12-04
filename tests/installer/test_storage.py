@@ -394,3 +394,21 @@ def test_cli_apply_needs_yes_and_the_live_session(tmp_path, capsys):
     plan.write_text(json.dumps({"disks": []}))
     assert st.main(["apply", str(plan)]) == 2
     assert "--yes" in capsys.readouterr().err
+
+
+def test_lvm_over_two_disks():
+    s = scan(disk("/dev/sda", 60), disk("/dev/sdb", 100))
+    plan = st.auto_plan(s, "lvm", ["/dev/sda", "/dev/sdb"])
+    assert plan["disks"] == plan["wipe"] == ["/dev/sda", "/dev/sdb"]
+    layout = st.resolve(plan, s)
+    assert layout["errors"] == []
+    assert len(layout["vg"]["pvs"]) == 2 and layout["vg"]["size_mib"] > 150 * GIB
+    assert [p["role"] for p in layout["disks"]["/dev/sdb"]["new"]] == ["lvm"]
+
+
+def test_cli_check_with_a_saved_scan(tmp_path, capsys):
+    s = scan()
+    (tmp_path / "scan.json").write_text(json.dumps(s))
+    (tmp_path / "plan.json").write_text(json.dumps(st.auto_plan(s, "standard", "/dev/sda")))
+    assert st.main(["check", str(tmp_path / "plan.json"), "--scan", str(tmp_path / "scan.json")]) == 0
+    assert json.loads(capsys.readouterr().out)["errors"] == []
