@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 QMP, OUT, SCENARIO = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 PHASE = sys.argv[4] if len(sys.argv) > 4 else "install"
@@ -138,6 +138,13 @@ class Word:
     line: tuple
 
 
+def darkest_channel(img: Image.Image) -> Image.Image:
+    """Coloured text (teal status lines, text on coloured tiles) turns dark on light: tesseract
+    skips it in the colour image."""
+    r, g, b = img.convert("RGB").split()
+    return ImageChops.darker(ImageChops.darker(r, g), b).convert("RGB")
+
+
 def ocr(img: Image.Image) -> list[Word]:
     big = img.resize((img.width * 2, img.height * 2))  # small UI text reads better enlarged
     big.save("/tmp/ocr.png")
@@ -186,7 +193,14 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
     """Centre of *phrase* (case-insensitive, whole words in order). Button labels resolve to the
     lowest match on screen, so "Install" means the button, not the sidebar entry."""
     want = [w.lower().strip(".:?") for w in phrase.split()]
-    words = lines_by_position(ocr(img))
+    for source in (img, darkest_channel(img)):  # second pass for coloured text
+        found = _find_in(lines_by_position(ocr(source)), want, phrase)
+        if found:
+            return found
+    return None
+
+
+def _find_in(words: list[Word], want: list[str], phrase: str) -> tuple[int, int] | None:
     matches = []
     for i in range(len(words)):
         seq = words[i : i + len(want)]
