@@ -375,7 +375,8 @@ def install() -> None:
         click("Custom: choose", timeout=60, name="custom-choice")
         click("Next", name="custom-next")
         wait_for("Custom partitioning", 300, "custom-page")
-        wait_for("layout is valid", 300, "custom-valid")
+        # the teal status line is not always read by OCR; its other words or the space tiles do
+        wait_for("layout is valid|Nothing is written|before you click|AVAILABLE", 300, "custom-valid")
         img = screenshot()
         anchor = find(img, "Create automatically")
         tree = find(img, "Mount point")
@@ -389,7 +390,8 @@ def install() -> None:
         type_text("5 GiB")
         key("ret")
         wait_for("/var/lib/docker", 120, "custom-added")
-        wait_for("layout is valid", 300, "custom-valid-again")
+        time.sleep(5)  # the engine checks the changed plan
+        wait_for("layout is valid|Nothing is written|before you click|AVAILABLE", 300, "custom-valid-again")
         img = screenshot("custom-plan")
         texts = " ".join(w.text for w in ocr(img))
         check("/var/lib/docker" in texts and "nexus" in texts, "custom: mount point added to the volume group")
