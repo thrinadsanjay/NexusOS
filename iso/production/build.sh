@@ -39,6 +39,12 @@ done
 ls "$DEB_DIR"/calamares_*nexusos*.deb >/dev/null 2>&1 || {
     echo "missing the NexusOS Calamares build in $DEB_DIR (run scripts/package/build-calamares.sh)" >&2; exit 1; }
 mkdir -p "$OUT_DIR"
+# One build at a time per output directory: two builds writing the same ISO corrupt it
+exec 9>"$OUT_DIR/.build.lock"
+if ! flock -n 9; then
+    echo "another ISO build is already running for $OUT_DIR (see: ps aux | grep build.sh); wait for it or stop it" >&2
+    exit 1
+fi
 # Ubuntu packages downloaded by earlier builds (reused; delete the directory to start clean)
 CACHE_DIR="${NEXUSOS_APT_CACHE:-$REPO_ROOT/build/apt-cache}"
 mkdir -p "$CACHE_DIR"

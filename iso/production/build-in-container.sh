@@ -237,7 +237,7 @@ log "squashfs (zstd)"
 # Keep /proc, /sys, /dev and /run as EMPTY directories: casper mounts onto them at boot
 # (excluding the directories themselves makes init fail: "mounting /dev on /root/dev failed").
 mksquashfs "$ROOTFS" "$ISO/casper/filesystem.squashfs" -comp zstd -Xcompression-level "${SQUASHFS_LEVEL:-15}" -b 1M -noappend -quiet \
-    -xattrs-exclude '^security\.selinux$' -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'boot/efi/*'
+    -xattrs-exclude '^(security\.selinux|system\.posix_acl_.*)$' -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'boot/efi/*'
 echo "   $(du -h "$ISO/casper/filesystem.squashfs" | cut -f1) filesystem.squashfs"
 
 # ---------------------------------------------------------------------------- boot loaders
