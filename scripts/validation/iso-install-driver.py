@@ -290,6 +290,23 @@ def check(ok: bool, message: str) -> None:
 
 
 # ---------------------------------------------------------------------------- scenarios
+def live_apps() -> None:
+    """With the installer open, Terminal and Files start from the launcher rail (to read logs)."""
+    for title, phrase in (("Terminal", "Konsole|nexus-live@"), ("Files", "Places|Dolphin|Desktop")):
+        img = screenshot()
+        move_click(32, 546, img)  # the launcher rail's expand arrow
+        time.sleep(8)
+        click(title, timeout=60, name=f"launcher-{title.lower()}")
+        try:
+            wait_for(phrase, 120, f"live-{title.lower()}")
+            check(True, f"live-apps: {title} opens while the installer runs")
+        except TimeoutError:
+            screenshot(f"live-{title.lower()}-missing")
+            check(False, f"live-apps: {title} did not open while the installer runs")
+        key("esc")
+        time.sleep(3)
+
+
 def install() -> None:
     # live desktop -> installer
     click("Install", timeout=60 * 60, name="live-desktop", double=True)  # icon label (OCR reads "Install")
@@ -307,6 +324,9 @@ def install() -> None:
                 break
             print(f"      no installer window yet, double-clicking the icon again ({attempt + 2})", flush=True)
             click("Install", timeout=60, name=f"live-desktop-retry-{attempt + 1}", double=True)
+    if SCENARIO == "live-apps":
+        live_apps()
+        return
     click("Next", name="welcome-next")
     wait_for("Region", 300, "location")
     click("Next", name="location-next")

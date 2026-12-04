@@ -36,6 +36,7 @@ private:
     QStringList listOf( const char* key ) const;
     bool isDeleted( const QString& path ) const;
     int itemUsing( const QString& existingPath ) const;
+    QStringList freeMountPoints( int except = -1 ) const;
     QString defaultFs() const;
     QJsonObject newItem( const QString& mount, qint64 sizeMib, bool lvm ) const;
 

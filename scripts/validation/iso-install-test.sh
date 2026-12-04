@@ -2,7 +2,7 @@
 # End-to-end installation test: boot the ISO in a VM, install NexusOS through the installer's
 # own screens (mouse, keyboard, OCR) onto an empty virtual disk, reboot from that disk and log in.
 #
-#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|auto-lvm|custom|encrypted|reinstall] [--uefi] [--out DIR]
+#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|auto-lvm|custom|encrypted|reinstall|live-apps] [--uefi] [--out DIR]
 #       [--keep-disk] [--firstboot-only DISK.qcow2]
 #
 # --keep-disk saves the installed virtual disk as OUT/installed.qcow2; --firstboot-only boots a
@@ -33,8 +33,8 @@ while [ $# -gt 0 ]; do
         *) ISO="$(realpath "$1")"; shift ;;
     esac
 done
-[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|auto-lvm|custom|encrypted|reinstall] [--uefi]" >&2; exit 2; }
-case "$SCENARIO" in erase|auto-lvm|custom|encrypted|reinstall) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
+[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|auto-lvm|custom|encrypted|reinstall|live-apps] [--uefi]" >&2; exit 2; }
+case "$SCENARIO" in erase|auto-lvm|custom|encrypted|reinstall|live-apps) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
 OUT=${OUT:-$(dirname "$ISO")/install-test}
 mkdir -p "$OUT"
 kvm_args=()
@@ -89,7 +89,7 @@ fi
 if [ "$fails" -eq 0 ] && [ -n "$KEEP_DISK" ]; then  # optional: a full disk must not fail the test
     cp /tmp/disk.qcow2 /out/installed.qcow2 || { echo "could not keep the installed disk (no space?)"; rm -f /out/installed.qcow2; }
 fi
-if [ "$fails" -eq 0 ]; then
+if [ "$fails" -eq 0 ] && [ "$SCENARIO" != live-apps ]; then  # live-apps installs nothing
     echo "== first boot from the installed disk"
     vm "$SCENARIO" firstboot -boot c || fails=$((fails + $?))
 fi

@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -736,11 +737,40 @@ CustomPage::showDetails()
     }
 }
 
+QStringList
+CustomPage::freeMountPoints( int except ) const
+{
+    QStringList taken;
+    const QJsonArray list = items();
+    for ( int i = 0; i < list.size(); ++i )
+    {
+        if ( i != except )
+        {
+            taken << list.at( i ).toObject().value( QStringLiteral( "mount" ) ).toString();
+        }
+    }
+    QStringList free;
+    for ( const QString& m : kMountSuggestions )
+    {
+        if ( m == QStringLiteral( "swap" ) || !taken.contains( m ) )  // more than one swap is fine
+        {
+            free << m;
+        }
+    }
+    return free;
+}
+
 void
 CustomPage::loadItem( int index )
 {
     const QJsonObject it = items().at( index ).toObject();
     m_loading = true;
+    {
+        // only the mount points that no other item has taken (the item's own stays in the list)
+        const QSignalBlocker blocker( m_mount );
+        m_mount->clear();
+        m_mount->addItems( freeMountPoints( index ) );
+    }
     m_mount->setEditText( it.value( QStringLiteral( "mount" ) ).toString() );
     const bool existing = !it.value( QStringLiteral( "existing" ) ).toString().isEmpty();
     const QJsonValue size = it.value( QStringLiteral( "size_mib" ) );
@@ -829,8 +859,10 @@ CustomPage::addMountPoint()
     auto* form = new QFormLayout;
     auto* mount = new QComboBox( &dialog );
     mount->setEditable( true );
-    mount->addItems( kMountSuggestions );
-    mount->setEditText( QStringLiteral( "/home" ) );
+    const QStringList free = freeMountPoints();
+    mount->addItems( free );
+    mount->setEditText( free.contains( QStringLiteral( "/home" ) ) ? QStringLiteral( "/home" )
+                                                                     : free.value( 0 ) );
     form->addRow( tr( "Mount point:" ), mount );
     auto* size = new QLineEdit( &dialog );
     size->setPlaceholderText( tr( "e.g. 20 GiB or 512 MiB; empty: the remaining space" ) );
@@ -1047,8 +1079,8 @@ CustomPage::useExisting()
     const QString mount = QInputDialog::getItem( this,
                                                  tr( "Use %1" ).arg( m_currentExisting ),
                                                  tr( "Mount point:" ),
-                                                 kMountSuggestions,
-                                                 1,
+                                                 freeMountPoints(),
+                                                 0,
                                                  true,
                                                  &ok );
     if ( !ok || mount.trimmed().isEmpty() )

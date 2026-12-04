@@ -74,10 +74,19 @@ NexusStorageJob::exec()
         return Calamares::JobResult::error( tr( "The disks could not be prepared." ),
                                             lines.mid( qMax( 0, int( lines.size() ) - 25 ) ).join( QLatin1Char( '\n' ) ) );
     }
-    const QJsonDocument doc = QJsonDocument::fromJson( process.readAllStandardOutput() );
+    const QByteArray output = process.readAllStandardOutput();
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson( output, &parseError );
     if ( !doc.isObject() )
     {
-        return Calamares::JobResult::error( tr( "The disks were prepared, but the result could not be read." ) );
+        cWarning() << "nexusos-storage: unreadable result:" << parseError.errorString() << Logger::NoQuote
+                   << QString::fromUtf8( output );
+        const QStringList lines = ( log.trimmed() + QLatin1Char( '\n' ) + QString::fromUtf8( output ).trimmed() )
+                                      .split( QLatin1Char( '\n' ) );
+        return Calamares::JobResult::error(
+            tr( "The disks were prepared, but the result could not be read." ),
+            tr( "%1\n\nLast output:\n%2" )
+                .arg( parseError.errorString(), lines.mid( qMax( 0, int( lines.size() ) - 20 ) ).join( QLatin1Char( '\n' ) ) ) );
     }
     // what Calamares' partition module would have stored, for mount, fstab and the boot loader
     auto* gs = Calamares::JobQueue::instance()->globalStorage();
