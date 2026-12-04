@@ -2,14 +2,14 @@
 # End-to-end installation test: boot the ISO in a VM, install NexusOS through the installer's
 # own screens (mouse, keyboard, OCR) onto an empty virtual disk, reboot from that disk and log in.
 #
-#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|auto-lvm|lvm|reinstall] [--uefi] [--out DIR]
+#   scripts/validation/iso-install-test.sh build/iso/nexusos-*.iso [--scenario erase|auto-lvm|custom|reinstall] [--uefi] [--out DIR]
 #       [--keep-disk] [--firstboot-only DISK.qcow2]
 #
 # --keep-disk saves the installed virtual disk as OUT/installed.qcow2; --firstboot-only boots a
 # copy of such a disk (no installation) and runs the first-boot checks.
 #
-# reinstall: an LVM installation first, then "Erase disk" over it (a disk that still holds the
-# "nexus" volume group), then the first boot.
+# reinstall: an automatic LVM installation first, then an automatic standard one over it (a disk
+# that still holds the "nexus" volume group), then the first boot.
 #
 # Everything runs in a disposable container: the virtual disk is a file inside it, no host disk
 # or device is touched. Screenshots of every step land in --out (default build/iso/install-test).
@@ -33,8 +33,8 @@ while [ $# -gt 0 ]; do
         *) ISO="$(realpath "$1")"; shift ;;
     esac
 done
-[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|auto-lvm|lvm|reinstall] [--uefi]" >&2; exit 2; }
-case "$SCENARIO" in erase|auto-lvm|lvm|reinstall) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
+[ -f "$ISO" ] || { echo "usage: $0 path/to.iso [--scenario erase|auto-lvm|custom|reinstall] [--uefi]" >&2; exit 2; }
+case "$SCENARIO" in erase|auto-lvm|custom|reinstall) ;; *) echo "unknown scenario $SCENARIO" >&2; exit 2 ;; esac
 OUT=${OUT:-$(dirname "$ISO")/install-test}
 mkdir -p "$OUT"
 kvm_args=()
@@ -79,7 +79,7 @@ echo "== $SCENARIO install ($([ -n "$UEFI" ] && echo UEFI || echo BIOS))"
 if [ -n "$FIRSTBOOT_ONLY" ]; then
     [ "$SCENARIO" = reinstall ] && SCENARIO=erase
 elif [ "$SCENARIO" = reinstall ]; then
-    vm lvm install -cdrom /test.iso -boot d || fails=$((fails + $?))
+    vm auto-lvm install -cdrom /test.iso -boot d || fails=$((fails + $?))
     [ "$fails" -eq 0 ] && echo "== erase install over the LVM installation"
     [ "$fails" -eq 0 ] && { vm erase install -cdrom /test.iso -boot d || fails=$((fails + $?)); }
     SCENARIO=erase

@@ -8,8 +8,8 @@ installer draws them. Every step saves a screenshot to OUT/NN-name.png.
 
     iso-install-driver.py QMP_SOCKET OUT_DIR SCENARIO
 
-Scenarios: erase (guided "Automatic installation (erase disk)"), auto-lvm (the same with LVM),
-lvm (manual partitioning > Default Layout > LVM).
+Scenarios (NexusOS storage step): auto-lvm (automatic, LVM: the default), erase (automatic,
+standard partitions), custom (custom partitioning, adds /var/lib/docker).
 Phase "install" drives the live session and the installer; phase "firstboot" checks that the
 installed system reaches its login screen.
 """
@@ -311,45 +311,46 @@ def install() -> None:
     click("Next", name="location-next")
     wait_for("Keyboard mode", 300, "keyboard")  # OCR often drops the "l:" of "model:"
     click("Next", name="keyboard-next")
-    if SCENARIO == "erase":
-        choose("Automatic installation", timeout=600, name="partitions")  # "(erase disk)"
-        time.sleep(10)
-        img = screenshot("erase-selected")
+    # NexusOS storage step: "Installation destination" (disk cards, Automatic or Custom)
+    wait_for("Installation destination", 600, "destination")
+    time.sleep(5)  # the engine checks the automatic plan
+    img = screenshot("destination-ready")
+    texts = " ".join(w.text for w in ocr(img))
+    check("/dev/vda" in texts, f"{SCENARIO}: the disk is offered (and preselected)")
+    if SCENARIO == "erase":  # automatic, standard partitions
+        click("LVM: /boot", timeout=60, name="layout-combo")  # the Layout list shows LVM first
+        click("Standard partitions", timeout=60, name="layout-standard")
+        wait_for("will be deleted", 120, "erase-planned")
+        img = screenshot("erase-plan")
         texts = " ".join(w.text for w in ocr(img))
-        check("/dev/vda" in texts and "/dev/nexus" not in texts, "erase: the disk is selected, not an LVM volume group")
-        check("nexusos-root" in texts, "erase: the plan has a root partition")
-    elif SCENARIO == "auto-lvm":
-        choose("Automatic installation", timeout=600, name="partitions")
-        time.sleep(5)
-        click("Standard partitions", timeout=60, name="layout-combo")  # Standard / LVM selector
-        click("LVM (logical", timeout=60, name="layout-lvm")
-        time.sleep(5)
-        img = screenshot("auto-lvm-selected")
+        check("swap" in texts and "/boot" in texts, "erase: standard plan with /boot, swap and /")
+    elif SCENARIO == "auto-lvm":  # the default: automatic, LVM
+        wait_for("will be deleted", 120, "auto-lvm-planned")
+        img = screenshot("auto-lvm-plan")
         texts = " ".join(w.text for w in ocr(img))
-        planned = "/dev/vda" in texts and "volume group" in texts
-        check(planned, "auto-lvm: the disk is selected and the LVM plan described")
-        click("Next", name="auto-lvm-next")
-        click("Yes", timeout=120, name="auto-lvm-confirm")  # "Erase /dev/vda and use LVM?"
-        wait_for("nexus/root|nexus-root", 15 * 60, "auto-lvm-created")  # volume name or label
-        img = screenshot("auto-lvm-mounts")
+        check("/home" in texts and "nexus" in texts, "auto-lvm: LVM plan with / and /home in the volume group")
+    else:  # custom: start from the suggested layout, add a mount point
+        click("Custom: choose", timeout=60, name="custom-choice")
+        click("Next", name="custom-next")
+        wait_for("Custom partitioning", 300, "custom-page")
+        wait_for("layout is valid", 300, "custom-valid")
+        img = screenshot()
+        anchor = find(img, "Create automatically")
+        tree = find(img, "Mount point")
+        if not anchor or not tree:
+            raise TimeoutError("custom page controls not found")
+        move_click(find.left + 8, anchor[1], img)  # "+" sits at the left end of that button row
+        wait_for("Add a new mount point", 60, "add-dialog")
+        key("ctrl", "a")
+        type_text("/var/lib/docker")
+        key("tab")
+        type_text("5 GiB")
+        key("ret")
+        wait_for("/var/lib/docker", 120, "custom-added")
+        wait_for("layout is valid", 300, "custom-valid-again")
+        img = screenshot("custom-plan")
         texts = " ".join(w.text for w in ocr(img))
-        shown = ("nexus/root" in texts or "nexus-root" in texts) and " / " in f" {texts} "
-        check(shown, "auto-lvm: the volume group appears with / assigned")
-    else:
-        choose("Manual partitioning", timeout=600, name="partitions")
-        click("Next", name="manual-next")
-        click("Default Layout", timeout=300, name="manual-page")
-        click("LVM", timeout=60, name="layout-menu")
-        # "Create layout" is greyed out (unreadable) until confirmed: wait for the dialog's labels
-        wait_for("Root file system|Swap size|Root size", 300, "lvm-dialog")
-        click("Erase", name="lvm-confirm")  # the "Erase /dev/... now" checkbox
-        click("Create layout", name="lvm-create")
-        wait_for("nexus/root|nexus-root", 15 * 60, "lvm-created")
-        img = screenshot("lvm-mounts")
-        texts = " ".join(w.text for w in ocr(img))
-        # the page now shows the new volume group: its root volume must already be mounted at /
-        shown = ("nexus/root" in texts or "nexus-root" in texts) and " / " in f" {texts} "
-        check(shown, "LVM layout: the volume group appears with / assigned")
+        check("/var/lib/docker" in texts and "nexus" in texts, "custom: mount point added to the volume group")
     click("Next", name="partitions-next")
     # users
     wait_for("your name", 300, "users")
