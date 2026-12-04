@@ -807,6 +807,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--disk", required=True, action="append", help="repeat for LVM over several disks")
     a.add_argument("--fs", choices=["ext4", "xfs", "btrfs"], default="ext4")
     a.add_argument("--swap-mib", type=int, default=None, help="default: like the memory size (max 16 GiB)")
+    a.add_argument("--scan", help="use this saved scan (JSON) instead of scanning again")
     c = sub.add_parser("check", help="resolve and validate a plan (changes nothing)")
     c.add_argument("plan")
     c.add_argument("--scan", help="use this saved scan (JSON) instead of scanning again")
@@ -819,7 +820,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(scan()))
         elif args.cmd == "auto":
             disks = args.disk[0] if len(args.disk) == 1 else args.disk
-            print(json.dumps(auto_plan(scan(), args.mode, disks, args.fs, args.swap_mib)))
+            if args.scan:
+                with open(args.scan) as f:
+                    found = json.load(f)
+            else:
+                found = scan()
+            print(json.dumps(auto_plan(found, args.mode, disks, args.fs, args.swap_mib)))
         elif args.cmd == "check":
             with open(args.plan) as f:
                 plan = json.load(f)

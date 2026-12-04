@@ -57,6 +57,7 @@ CALAMARES_MODULES = {
     "networkcfg",
     "packages",
     "partition",
+    "nexusstorage",  # built into the NexusOS Calamares package (installer/calamares/modules-src)
     "plymouthcfg",
     "shellprocess",
     "summary",
@@ -100,9 +101,9 @@ def test_guided_erase_never_targets_a_volume_group():
 def test_install_sequence_shows_partitioning_before_anything_is_written():
     seq = _yaml(CAL / "settings.conf")["sequence"]
     assert list(seq[0]) == ["show"] and "summary" in seq[0]["show"]
-    assert seq[0]["show"].index("partition") < seq[0]["show"].index("summary")
+    assert seq[0]["show"].index("nexusstorage") < seq[0]["show"].index("summary")
     execs = seq[1]["exec"]
-    assert execs[0] == "partition" and execs.index("unpackfs") > execs.index("mount")
+    assert execs[0] == "nexusstorage" and execs.index("unpackfs") > execs.index("mount")
     assert "bootloader" in execs and execs[-1] == "umount"
 
 
@@ -280,7 +281,7 @@ def test_lvm_layout_adds_the_new_volume_group():
     # The new "nexus" group is a new device: re-reading known devices never showed it, and a full
     # rescan crashed Calamares. It is added like "New Volume Group" adds one, in the GUI thread.
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
-    assert "+                m_core->nexusAddVolumeGroup( QStringLiteral( \"nexus\" ) );" in patch
+    assert '+                m_core->nexusAddVolumeGroup( QStringLiteral( "nexus" ) );' in patch
     assert "+                m_core->nexusRevertDisks();" in patch
     assert "nexusRescanAllDevices" not in patch
 
@@ -333,3 +334,24 @@ def test_automatic_installation_offers_lvm():
     # the disk is only touched after an explicit confirmation
     assert "QMessageBox::Yes | QMessageBox::Cancel" in patch
     assert "m_manualPartitionPage->nexusApplyLvmLayout( device, fs, 0, nexusSwapGiB" in patch
+
+
+def test_storage_module_is_built_into_calamares():
+    mod = CAL / "modules-src" / "nexusstorage"
+    cmake = (mod / "CMakeLists.txt").read_text()
+    assert "calamares_add_plugin(nexusstorage" in cmake and "TYPE viewmodule" in cmake
+    for source in (
+        "CustomPage.cpp",
+        "DestinationPage.cpp",
+        "NexusStorageJob.cpp",
+        "NexusStorageViewStep.cpp",
+        "StorageModel.cpp",
+    ):
+        assert source in cmake and (mod / source).exists()
+    build = (ROOT / "scripts" / "package" / "build-calamares.sh").read_text()
+    assert "cp -r /modules/. src/modules/" in build and "MODULES_DIR" in build.split("stamp=")[1].splitlines()[0]
+    # the job runs the engine; nothing is written before the installation
+    job = (mod / "NexusStorageJob.cpp").read_text()
+    assert '"apply"' in job and '"--yes"' in job
+    model = (mod / "StorageModel.cpp").read_text()
+    assert '"apply"' not in model  # the screens only scan, plan and check

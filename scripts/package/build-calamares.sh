@@ -23,7 +23,9 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$OUT_DIR"
 PATCH_DIR="$REPO_ROOT/installer/calamares/patches"
-stamp="$(cat "$PATCH_DIR"/*.patch | sha256sum | cut -c1-16)"
+# NexusOS modules built inside Calamares (one directory per module, copied to src/modules/)
+MODULES_DIR="$REPO_ROOT/installer/calamares/modules-src"
+stamp="$( (cat "$PATCH_DIR"/*.patch; find "$MODULES_DIR" -type f -print0 | sort -z | xargs -0 cat) | sha256sum | cut -c1-16)"
 if [ "$FORCE" = 0 ] && [ "$(cat "$OUT_DIR/.calamares-nexusos.stamp" 2>/dev/null)" = "$stamp" ] \
     && ls "$OUT_DIR"/calamares_*nexusos*.deb >/dev/null 2>&1; then
     echo "calamares: NexusOS build is up to date ($stamp)"
@@ -43,7 +45,7 @@ patches=("$PATCH_DIR"/*.patch)
 echo "calamares: building with ${#patches[@]} NexusOS patch(es) (takes a while)"
 rm -f "$OUT_DIR"/calamares_*.deb "$OUT_DIR"/calamares-data_*.deb "$OUT_DIR"/libcalamares*.deb
 docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" \
-    -v "$PATCH_DIR:/patches:ro" -v "$OUT_DIR:/out" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+    -v "$PATCH_DIR:/patches:ro" -v "$MODULES_DIR:/modules:ro" -v "$OUT_DIR:/out" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     docker.io/library/ubuntu:26.04 bash -euo pipefail -c '
         export DEBIAN_FRONTEND=noninteractive
         command -v update-ca-certificates >/dev/null && update-ca-certificates >/dev/null 2>&1 || true
@@ -60,8 +62,10 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
         chown -R builder:builder "$src"
         cd "$src"
         version="$(dpkg-parsechangelog -SVersion)+nexusos1"
-        su builder -c "DEBFULLNAME=\"NexusOS Maintainers\" DEBEMAIL=maintainers@nexusos.invalid dch -b --newversion $version --distribution resolute \"NexusOS installer patches: default partition layouts (standard and LVM) on the manual page.\""
+        su builder -c "DEBFULLNAME=\"NexusOS Maintainers\" DEBEMAIL=maintainers@nexusos.invalid dch -b --newversion $version --distribution resolute \"NexusOS installer patches and the nexusstorage module (installation destination, custom partitioning).\""
         su builder -c "QUILT_PATCHES=debian/patches quilt push -a >/dev/null && QUILT_PATCHES=debian/patches quilt pop -a >/dev/null"
+        cp -r /modules/. src/modules/
+        chown -R builder:builder src/modules
         su builder -c "DEB_BUILD_OPTIONS=\"nocheck parallel=$(nproc)\" dpkg-buildpackage -b -uc -us >/tmp/build.log 2>&1" || { tail -60 /tmp/build.log; exit 1; }
         cd ..
         for f in calamares_*.deb calamares-data_*.deb libcalamares*.deb; do [ -f "$f" ] && cp "$f" /out/; done
