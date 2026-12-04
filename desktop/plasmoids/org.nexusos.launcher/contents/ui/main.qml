@@ -106,7 +106,15 @@ PlasmoidItem {
     function launch(id) {
         const d = installed[id]
         if (!d) return
-        run("launch", "(kstart --application " + d + ".desktop || gtk-launch " + d + ") >/dev/null 2>&1 &")
+        // kioclient runs the .desktop file like the Plasma menu does; gtk-launch is the fallback.
+        // Not kstart: in Plasma 6.6 "kstart --application" hangs with 'No such service ""' and
+        // starts nothing (Terminal and Files never opened). setsid -f detaches the application
+        // from the executable data source.
+        run("launch", 'd=' + d + '; for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" '
+            + '$(echo "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr : " "); do '
+            + 'f="$dir/applications/$d.desktop"; '
+            + 'if [ -f "$f" ]; then setsid -f kioclient exec "$f" >/dev/null 2>&1; exit 0; fi; done; '
+            + 'setsid -f gtk-launch "$d" >/dev/null 2>&1')
         root.expanded = false
     }
 

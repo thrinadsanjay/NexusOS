@@ -138,3 +138,12 @@ def test_creator_credit_is_consistent():
     from nexus_core import release
 
     assert release.DEFAULT_CREATOR == "Sanjay"
+
+
+def test_launcher_starts_applications_without_kstart():
+    # "kstart --application X.desktop" hangs in Plasma 6.6 ('No such service ""') and started
+    # nothing: Terminal and Files never opened from the launcher or the rail.
+    launcher = (REPO_ROOT / "desktop/plasmoids/org.nexusos.launcher/contents/ui/main.qml").read_text()
+    code = "\n".join(line for line in launcher.splitlines() if not line.strip().startswith("//"))
+    assert "kstart" not in code
+    assert 'setsid -f kioclient exec "$f"' in code and 'setsid -f gtk-launch "$d"' in code
