@@ -28,6 +28,7 @@ from PIL import Image
 
 QMP, OUT, SCENARIO = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 PHASE = sys.argv[4] if len(sys.argv) > 4 else "install"
+LUKS_PASSPHRASE = "Nexus-Disk-Test-2026"  # noqa: S105 - throwaway test VM disk, not a real credential
 USER_FULL, USER_LOGIN, HOST, PASSWORD = "Nexus Tester", "tester", "nexus-test", "Nexus-Test-Only-2026"  # test VM only
 step = 0
 
@@ -324,6 +325,20 @@ def install() -> None:
         img = screenshot("erase-plan")
         texts = " ".join(w.text for w in ocr(img))
         check("swap" in texts and "/boot" in texts, "erase: standard plan with /boot, swap and /")
+    elif SCENARIO == "encrypted":  # automatic LVM, encrypted
+        click("Encrypt my data", timeout=60, name="encrypt")
+        img = screenshot()
+        pos = find(img, "Passphrase")
+        if not pos:
+            raise TimeoutError("passphrase field not found")
+        move_click(pos[0] + 140, pos[1], img)  # the field right of its label
+        type_text(LUKS_PASSPHRASE)
+        key("tab")
+        type_text(LUKS_PASSPHRASE)
+        wait_for("will be deleted", 120, "encrypted-planned")
+        img = screenshot("encrypted-plan")
+        texts = " ".join(w.text for w in ocr(img))
+        check("encrypted" in texts, "encrypted: the plan says the volume group is encrypted")
     elif SCENARIO == "auto-lvm":  # the default: automatic, LVM
         wait_for("will be deleted", 120, "auto-lvm-planned")
         img = screenshot("auto-lvm-plan")
@@ -365,6 +380,15 @@ def install() -> None:
 
 
 def firstboot() -> None:
+    if SCENARIO == "encrypted":  # the boot splash asks for the disk passphrase first
+        try:
+            wait_for("passphrase|Passphrase|Please enter", 60 * 60, "boot-passphrase")
+        except TimeoutError as exc:
+            check(False, f"{SCENARIO}: no passphrase prompt at start ({exc})")
+            return
+        time.sleep(3)
+        type_text(LUKS_PASSPHRASE + "\n")
+        check(True, f"{SCENARIO}: the start asks for the disk passphrase")
     # The boot splash also shows "Nexus" (NexusOS): wait for the full user name, which only the
     # login screen shows (its grey "Password" placeholder is too faint for OCR).
     try:
