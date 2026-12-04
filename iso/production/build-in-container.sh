@@ -105,7 +105,10 @@ full_rootfs() {
 quick_rootfs() {   # restore the saved base system, then reinstall the NexusOS packages
     rm -rf "$ROOTFS"
     mkdir -p "$ROOTFS"
-    tar --zstd -xpf "$BASE_FILE" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' --acls
+    # SELinux labels of a build host (RHEL, Fedora) are not part of an Ubuntu system and cannot be
+    # set in the build container: older saved bases may carry them, leave them out
+    tar --zstd -xpf "$BASE_FILE" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' \
+        --xattrs-exclude='security.selinux' --acls
     mkdir -p "$ROOTFS/tmp/nexus-localrepo"
     cp "$WORK"/localrepo/* "$ROOTFS/tmp/nexus-localrepo/"
     {
@@ -151,7 +154,8 @@ else
     full_rootfs
     if [ -n "${QUICK:-}" ] && [ -d /base ]; then
         log "saving the base system for quick rebuilds ($BASE_KEY)"
-        tar --zstd -cpf "$BASE_FILE.tmp" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' --acls --one-file-system .
+        tar --zstd -cpf "$BASE_FILE.tmp" -C "$ROOTFS" --numeric-owner --xattrs --xattrs-include='*' \
+            --xattrs-exclude='security.selinux' --acls --one-file-system .
         mv "$BASE_FILE.tmp" "$BASE_FILE"
         find /base -maxdepth 1 -name 'rootfs-*.tar.zst' ! -name "$(basename "$BASE_FILE")" -delete
         echo "   $(du -h "$BASE_FILE" | cut -f1) in build/rootfs-cache/"
@@ -233,7 +237,7 @@ log "squashfs (zstd)"
 # Keep /proc, /sys, /dev and /run as EMPTY directories: casper mounts onto them at boot
 # (excluding the directories themselves makes init fail: "mounting /dev on /root/dev failed").
 mksquashfs "$ROOTFS" "$ISO/casper/filesystem.squashfs" -comp zstd -Xcompression-level "${SQUASHFS_LEVEL:-15}" -b 1M -noappend -quiet \
-    -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'boot/efi/*'
+    -xattrs-exclude '^security\.selinux$' -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'boot/efi/*'
 echo "   $(du -h "$ISO/casper/filesystem.squashfs" | cut -f1) filesystem.squashfs"
 
 # ---------------------------------------------------------------------------- boot loaders
