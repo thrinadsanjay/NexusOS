@@ -1,0 +1,837 @@
+#!/usr/bin/python3 -I
+"""NexusOS installer storage engine: disk discovery, automatic and custom layouts, apply.
+
+    nexusos-storage scan                                   # disks, partitions, volume groups (JSON)
+    nexusos-storage auto --mode lvm --disk /dev/sda        # automatic plan (JSON), changes nothing
+    nexusos-storage check plan.json                        # resolve and validate a plan (JSON)
+    nexusos-storage apply plan.json --yes                  # create it (installer only)
+
+The installer's storage screens build a *plan*: a list of mount points ("items"), each a new
+standard partition, a new LVM logical volume or an existing partition/volume that is reused.
+`check` resolves the plan against the disks (where each partition goes, the volume group size,
+free space) and reports problems; nothing is written before the installer runs `apply`, after
+the user confirmed the installation. `apply` prints the partition list the later installer steps
+(mount, fstab, bootloader) read.
+
+Plan (JSON):
+    {"version": 1, "firmware": "efi" | "bios",
+     "disks": ["/dev/sda"],              # disks new partitions go to (first one: boot loader)
+     "wipe": ["/dev/sda"],               # disks whose whole content is discarded
+     "delete": ["/dev/sdb3", "/dev/data/old"],   # existing partitions / logical volumes to remove
+     "delete_vgs": ["data"],             # existing volume groups to remove (with their volumes)
+     "vg": {"name": "nexus", "existing": false, "free_percent": 10},
+     "items": [{"mount": "/boot/efi" | "/boot" | "/" | "swap" | "/home" | ...,
+                "type": "partition" | "lvm",  # new items
+                "size_mib": 1024 | null,        # null: the rest (of the disk / of the volume group)
+                "fs": "vfat" | "ext4" | "xfs" | "btrfs" | "swap",
+                "name": "home",                 # logical volume name (lvm)
+                "label": "",
+                "existing": "/dev/sdb1",        # reuse an existing partition/volume instead
+                "format": true}]}               # reuse: reformat (true) or keep the data (false)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+MIB = 1024 * 1024
+EFI_MIB = 1024
+BOOT_MIB = 2048
+BIOSBOOT_MIB = 1
+SWAP_MAX_MIB = 16 * 1024
+MIN_ROOT_MIB = 12 * 1024
+HOME_MIN_ROOT_MIB = 20 * 1024  # below this the automatic LVM layout puts everything in /
+EXTENT_MIB = 4
+
+FILESYSTEMS = ("ext4", "xfs", "btrfs", "vfat", "swap")
+GPT_TYPES = {
+    "esp": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+    "biosboot": "21686148-6449-6E6F-744E-656564454649",
+    "linux": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",
+    "swap": "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F",
+    "lvm": "E6D6D379-F507-44C2-A23C-238F2A3DF928",
+}
+MBR_TYPES = {"linux": "83", "swap": "82", "lvm": "8e", "esp": "ef"}
+# Calamares' names for file systems (globalstorage "partitions")
+CALAMARES_FS = {"vfat": "fat32", "swap": "linuxswap", "ext4": "ext4", "xfs": "xfs", "btrfs": "btrfs"}
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.-]{0,62}$")
+MOUNT_RE = re.compile(r"^/[A-Za-z0-9._/-]*$")
+RESERVED_MOUNTS = {"/proc", "/sys", "/dev", "/run"}
+
+
+class StorageError(Exception):
+    pass
+
+
+# ============================================================================ sizes and plans
+def swap_for_ram(ram_mib: int) -> int:
+    """Swap the size of the memory (at most 16 GiB, at least 1 GiB), whole GiB."""
+    gib = max(1, min(-(-ram_mib // 1024), SWAP_MAX_MIB // 1024))
+    return gib * 1024
+
+
+def _extents(mib: int) -> int:
+    return mib - mib % EXTENT_MIB
+
+
+def boot_items(firmware: str) -> list[dict]:
+    items = []
+    if firmware == "efi":
+        items.append(
+            {"mount": "/boot/efi", "type": "partition", "size_mib": EFI_MIB, "fs": "vfat", "label": "NEXUS-EFI"}
+        )
+    items.append({"mount": "/boot", "type": "partition", "size_mib": BOOT_MIB, "fs": "ext4", "label": "nexus-boot"})
+    return items
+
+
+def auto_plan(scan: dict, mode: str, disk: str, fs: str = "ext4", swap_mib: int | None = None) -> dict:
+    """Automatic layout on a whole disk (erased).
+
+    standard:  [EFI 1 GiB] /boot 2 GiB, swap = RAM, / the rest
+    lvm:       [EFI 1 GiB] /boot 2 GiB, a physical volume on the rest with the volume group "nexus"
+               (all of it): swap = RAM; of the rest 10 % stay free in the group, / gets 60 % and
+               /home 40 % of the remaining 90 % (small disks: everything to /).
+    """
+    if mode not in ("standard", "lvm"):
+        raise StorageError(f"unknown mode {mode!r}")
+    if fs not in ("ext4", "xfs", "btrfs"):
+        raise StorageError("the root file system must be ext4, xfs or btrfs")
+    firmware = scan["firmware"]
+    swap = swap_for_ram(scan["ram_mib"]) if swap_mib is None else swap_mib
+    items = boot_items(firmware)
+    plan = {
+        "version": 1,
+        "firmware": firmware,
+        "mode": mode,
+        "disks": [disk],
+        "wipe": [disk],
+        "delete": [],
+        "delete_vgs": [],
+        "vg": {"name": "nexus", "existing": False, "free_percent": 10 if mode == "lvm" else 0},
+        "items": items,
+    }
+    if mode == "standard":
+        if swap:
+            items.append({"mount": "swap", "type": "partition", "size_mib": swap, "fs": "swap", "label": "nexus-swap"})
+        items.append({"mount": "/", "type": "partition", "size_mib": None, "fs": fs, "label": "nexus-root"})
+        return plan
+    # LVM: size the volumes from the volume group the disk will give (a placeholder volume makes
+    # resolve() create the physical volume and report the group size)
+    probe = {**plan, "items": [*items, {"mount": "/", "type": "lvm", "size_mib": None, "fs": fs, "name": "root"}]}
+    layout = resolve(probe, scan)
+    if layout["vg"] is None or layout["vg"]["size_mib"] <= 0:
+        raise StorageError("; ".join(layout["errors"]) or f"no room for LVM on {disk}")
+    vg_mib = layout["vg"]["size_mib"]
+    if vg_mib - swap < MIN_ROOT_MIB:
+        raise StorageError(f"{disk} is too small for NexusOS with LVM ({_disk(scan, disk)['size_mib'] // 1024} GiB)")
+    if swap:
+        items.append({"mount": "swap", "type": "lvm", "size_mib": swap, "fs": "swap", "name": "swap"})
+    rest = vg_mib - swap
+    usable = rest * 90 // 100
+    root, home = _extents(usable * 60 // 100), _extents(usable * 40 // 100)
+    if root < HOME_MIN_ROOT_MIB:
+        root, home = _extents(usable), 0
+    items.append({"mount": "/", "type": "lvm", "size_mib": root, "fs": fs, "name": "root"})
+    if home:
+        items.append({"mount": "/home", "type": "lvm", "size_mib": home, "fs": fs, "name": "home"})
+    return plan
+
+
+# ============================================================================ resolving a plan
+def _disk(scan: dict, path: str) -> dict:
+    for d in scan["disks"]:
+        if d["path"] == path:
+            return d
+    raise StorageError(f"{path}: no such disk")
+
+
+def _existing(scan: dict, path: str) -> dict | None:
+    for d in scan["disks"]:
+        for p in d["partitions"]:
+            if p["path"] == path:
+                return {**p, "kind": "partition", "disk": d["path"]}
+    for vg in scan["vgs"]:
+        for lv in vg["lvs"]:
+            if lv["path"] == path or f"/dev/mapper/{vg['name']}-{lv['name']}" == path:
+                return {**lv, "kind": "lv", "vg": vg["name"]}
+    return None
+
+
+def free_regions(disk: dict, wiped: bool, deleted: set[str]) -> list[list[int]]:
+    """Free [start, end) regions in MiB, 1 MiB aligned, after the planned deletions."""
+    end = disk["size_mib"] - 1  # backup GPT
+    if wiped or disk["table"] == "none":
+        return [[1, end]] if end > 1 else []
+    used = sorted(
+        (p["start_mib"], p["start_mib"] + p["size_mib"]) for p in disk["partitions"] if p["path"] not in deleted
+    )
+    regions, cursor = [], 1
+    for start, stop in used:
+        if start - cursor >= 1:
+            regions.append([cursor, start])
+        cursor = max(cursor, stop)
+    if end - cursor >= 1:
+        regions.append([cursor, end])
+    return regions
+
+
+def resolve(plan: dict, scan: dict) -> dict:
+    """Place the plan on the disks; return the layout with errors and warnings (never raises
+    for plan problems: the screens show them)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    firmware = plan.get("firmware") or scan["firmware"]
+    disks = list(plan.get("disks") or [])
+    wipe = set(plan.get("wipe") or [])
+    delete = set(plan.get("delete") or [])
+    delete_vgs = set(plan.get("delete_vgs") or [])
+    items = plan.get("items") or []
+    vg_cfg = {"name": "nexus", "existing": False, "free_percent": 0, **(plan.get("vg") or {})}
+
+    if not disks:
+        errors.append("Select at least one disk.")
+        return {"errors": errors, "warnings": warnings, "disks": {}, "vg": None, "lvs": [], "items": []}
+    for d in disks:
+        try:
+            info = _disk(scan, d)
+        except StorageError as exc:
+            errors.append(str(exc))
+            continue
+        if info.get("live"):
+            errors.append(f"{d} holds the live system and cannot be used.")
+        if info.get("ro"):
+            errors.append(f"{d} is read-only.")
+    if errors:
+        return {"errors": errors, "warnings": warnings, "disks": {}, "vg": None, "lvs": [], "items": []}
+
+    # everything on wiped disks goes, with the volume groups living there
+    for vg in scan["vgs"]:
+        pv_disks = {pv["disk"] for pv in vg["pvs"]}
+        if pv_disks & wipe:
+            if pv_disks - wipe:
+                errors.append(
+                    f"Volume group {vg['name']} also uses {', '.join(sorted(pv_disks - wipe))}: "
+                    "select those disks too or remove the group first."
+                )
+            delete_vgs.add(vg["name"])
+    for vg in scan["vgs"]:
+        if vg["name"] in delete_vgs:
+            delete.update(lv["path"] for lv in vg["lvs"])
+            delete.update(pv["path"] for pv in vg["pvs"] if pv["disk"] not in wipe)
+    for d in scan["disks"]:
+        if d["path"] in wipe:
+            delete.update(p["path"] for p in d["partitions"])
+
+    # deletions must be possible: a physical volume only goes with its group
+    for vg in scan["vgs"]:
+        if vg["name"] in delete_vgs:
+            continue
+        for pv in vg["pvs"]:
+            if pv["path"] in delete:
+                errors.append(f"{pv['path']} belongs to volume group {vg['name']}: remove the group first.")
+    for d in scan["disks"]:
+        for p in d["partitions"]:
+            if (p["path"] in delete or d["path"] in wipe) and p.get("mounted"):
+                errors.append(f"{p['path']} is in use ({p['mounted']}).")
+
+    # mount points
+    seen: dict[str, int] = {}
+    for n, it in enumerate(items):
+        mount = it.get("mount", "")
+        if mount != "swap":
+            if (
+                not MOUNT_RE.match(mount or "")
+                or mount in RESERVED_MOUNTS
+                or "//" in mount
+                or (mount.endswith("/") and mount != "/")
+            ):
+                errors.append(f"Invalid mount point {mount!r}.")
+            elif mount in seen:
+                errors.append(f"Mount point {mount} is used twice.")
+            seen[mount] = n
+        fs = it.get("fs")
+        if it.get("existing"):
+            ex = _existing(scan, it["existing"])
+            if ex is None:
+                errors.append(f"{it['existing']} does not exist.")
+                continue
+            if it["existing"] in delete:
+                errors.append(f"{it['existing']} is assigned {mount} but also deleted.")
+            if it.get("format") and fs not in FILESYSTEMS:
+                errors.append(f"{mount}: choose a file system to format {it['existing']}.")
+            if not it.get("format") and not ex.get("fstype"):
+                errors.append(f"{it['existing']} has no file system: format it to use it as {mount}.")
+            if mount in ("/", "/boot", "/boot/efi") and not it.get("format"):
+                warnings.append(f"{mount} on {it['existing']} keeps its old data; usually it is reformatted.")
+        else:
+            if it.get("type") not in ("partition", "lvm"):
+                errors.append(f"{mount}: device type must be a standard partition or LVM.")
+            if fs not in FILESYSTEMS:
+                errors.append(f"{mount}: unknown file system {fs!r}.")
+            if (mount == "swap") != (fs == "swap"):
+                errors.append(f"{mount}: swap needs the swap file system and the mount point 'swap'.")
+            if mount == "/boot/efi" and (fs != "vfat" or it.get("type") != "partition"):
+                errors.append("/boot/efi must be a standard partition with the vfat (FAT32) file system.")
+            if mount == "/boot" and it.get("type") == "lvm":
+                errors.append("/boot must be a standard partition (the boot loader cannot read LVM here).")
+            size = it.get("size_mib")
+            if size is not None and (not isinstance(size, int) or size < 1):
+                errors.append(f"{mount}: invalid size.")
+            if it.get("type") == "lvm" and it.get("name") and not NAME_RE.match(it["name"]):
+                errors.append(f"{mount}: invalid logical volume name {it['name']!r}.")
+    if "/" not in seen:
+        errors.append("A root file system (/) is required.")
+    if firmware == "efi" and "/boot/efi" not in seen:
+        errors.append("UEFI systems need an EFI system partition mounted at /boot/efi.")
+
+    # ------------------------------------------------------------ standard partitions
+    layout_disks: dict[str, dict] = {}
+    regions: dict[str, list[list[int]]] = {}
+    for d in disks:
+        info = _disk(scan, d)
+        wiped = d in wipe or info["table"] == "none"
+        table = "gpt" if wiped else info["table"]
+        layout_disks[d] = {
+            "path": d,
+            "size_mib": info["size_mib"],
+            "wipe": d in wipe,
+            "table": table,
+            "new_table": wiped,
+            "delete": sorted(p["path"] for p in info["partitions"] if p["path"] in delete),
+            "new": [],
+        }
+        regions[d] = free_regions(info, wiped, delete)
+
+    def place(disk: str | None, size: int | None, entry: dict) -> bool:
+        order = [disk] if disk else disks
+        for d in order:
+            regs = regions.get(d, [])
+            if size is None:
+                if not regs:
+                    continue
+                reg = max(regs, key=lambda r: r[1] - r[0])
+                if reg[1] - reg[0] < 1:
+                    continue
+                entry.update(start_mib=reg[0], size_mib=reg[1] - reg[0], disk=d)
+                regs.remove(reg)
+                layout_disks[d]["new"].append(entry)
+                return True
+            for reg in regs:
+                if reg[1] - reg[0] >= size:
+                    entry.update(start_mib=reg[0], size_mib=size, disk=d)
+                    reg[0] += size
+                    layout_disks[d]["new"].append(entry)
+                    return True
+        return False
+
+    boot_disk = disks[0]
+    if firmware == "bios" and layout_disks[boot_disk]["table"] == "gpt":
+        has_biosboot = any(
+            p.get("ptype") == "biosboot" for p in _disk(scan, boot_disk)["partitions"] if p["path"] not in delete
+        )
+        if not has_biosboot and not place(
+            boot_disk, BIOSBOOT_MIB, {"role": "biosboot", "fs": None, "mount": None, "label": "biosboot"}
+        ):
+            errors.append(f"No room on {boot_disk} for the 1 MiB BIOS boot partition.")
+    fixed = [it for it in items if not it.get("existing") and it.get("type") == "partition" and it.get("size_mib")]
+    fill = [it for it in items if not it.get("existing") and it.get("type") == "partition" and not it.get("size_mib")]
+    for it in fixed + fill:
+        role = "esp" if it.get("mount") == "/boot/efi" else "swap" if it.get("fs") == "swap" else "linux"
+        entry = {
+            "role": role,
+            "fs": it["fs"],
+            "mount": it["mount"],
+            "label": it.get("label") or "",
+            "item": items.index(it),
+        }
+        disk = boot_disk if role == "esp" else it.get("disk")
+        if not place(disk, it.get("size_mib"), entry):
+            need = f"{it['size_mib'] // 1024} GiB" if it.get("size_mib") else "space"
+            errors.append(f"No free {need} for {it['mount']} on the selected disks.")
+
+    # ------------------------------------------------------------ LVM
+    lvm_items = [it for it in items if not it.get("existing") and it.get("type") == "lvm"]
+    vg_layout = None
+    lvs: list[dict] = []
+    if lvm_items:
+        name = vg_cfg["name"]
+        if not NAME_RE.match(name or ""):
+            errors.append(f"Invalid volume group name {name!r}.")
+        existing_vg = next((v for v in scan["vgs"] if v["name"] == name and name not in delete_vgs), None)
+        if vg_cfg.get("existing"):
+            if existing_vg is None:
+                errors.append(f"Volume group {name} does not exist.")
+                size, used_existing = 0, 0
+            else:
+                size = existing_vg["size_mib"]
+                used_existing = sum(lv["size_mib"] for lv in existing_vg["lvs"] if lv["path"] not in delete)
+            pvs: list[dict] = []
+        else:
+            if existing_vg is not None:
+                errors.append(f"A volume group named {name} already exists: choose another name or remove it.")
+            pvs = []
+            for d in disks:  # each selected disk gives its largest free region to the group
+                entry = {"role": "lvm", "fs": "lvm2_pv", "mount": None, "label": f"{name}-pv"}
+                if regions.get(d) and max(r[1] - r[0] for r in regions[d]) >= 64:
+                    place(d, None, entry)
+                    pvs.append(entry)
+            size = sum(_extents(pv["size_mib"]) - EXTENT_MIB for pv in pvs)  # metadata area
+            used_existing = 0
+            if not pvs:
+                errors.append("No free space for the LVM volume group on the selected disks.")
+        reserve = _extents(max(0, size - used_existing) * int(vg_cfg.get("free_percent") or 0) // 100)
+        room = size - used_existing
+        fixed_lv = sum(_extents(it["size_mib"]) for it in lvm_items if it.get("size_mib"))
+        fill_lv = [it for it in lvm_items if not it.get("size_mib")]
+        rest = room - fixed_lv - reserve
+        if fill_lv:
+            share = _extents(max(0, rest) // len(fill_lv))
+        used = 0
+        for it in lvm_items:
+            mib = _extents(it["size_mib"]) if it.get("size_mib") else share
+            lv_name = it.get("name") or _lv_name(it["mount"])
+            lvs.append(
+                {
+                    "vg": name,
+                    "name": lv_name,
+                    "size_mib": mib,
+                    "fs": it["fs"],
+                    "mount": it["mount"],
+                    "label": it.get("label") or "",
+                    "item": items.index(it),
+                }
+            )
+            used += mib
+        names = [lv["name"] for lv in lvs]
+        if len(set(names)) != len(names):
+            errors.append("Two logical volumes have the same name.")
+        if existing_vg is not None and vg_cfg.get("existing"):
+            taken = {lv["name"] for lv in existing_vg["lvs"] if lv["path"] not in delete}
+            for n in names:
+                if n in taken:
+                    errors.append(f"Volume group {name} already has a volume named {n}.")
+        free = room - used
+        if free < 0:
+            errors.append(f"The logical volumes need {-free // 1024 + 1} GiB more than volume group {name} has.")
+        if any(lv["size_mib"] < EXTENT_MIB for lv in lvs):
+            errors.append("A logical volume would be empty: give it a size or free more space.")
+        vg_layout = {
+            "name": name,
+            "existing": bool(vg_cfg.get("existing")),
+            "size_mib": size,
+            "used_mib": used + used_existing,
+            "free_mib": max(free, 0),
+            "pvs": pvs,
+        }
+
+    root_item = next((it for it in items if it.get("mount") == "/"), None)
+    root_mib = None
+    if root_item:
+        for lv in lvs:
+            if lv["mount"] == "/":
+                root_mib = lv["size_mib"]
+        for d in layout_disks.values():
+            for p in d["new"]:
+                if p.get("mount") == "/":
+                    root_mib = p["size_mib"]
+        if root_mib is not None and root_mib < MIN_ROOT_MIB:
+            errors.append(f"/ needs at least {MIN_ROOT_MIB // 1024} GiB.")
+    for d, info in layout_disks.items():
+        if info["table"] == "dos":
+            primaries = sum(1 for p in _disk(scan, d)["partitions"] if p["path"] not in delete) + len(info["new"])
+            if primaries > 4:
+                errors.append(f"{d} has an MBR partition table with room for 4 partitions: erase the disk to use GPT.")
+    free_disk = {d: sum(r[1] - r[0] for r in regions[d]) for d in disks}
+    return {
+        "errors": errors,
+        "warnings": warnings,
+        "firmware": firmware,
+        "disks": layout_disks,
+        "vg": vg_layout,
+        "lvs": lvs,
+        "delete": sorted(delete),
+        "delete_vgs": sorted(delete_vgs),
+        "free_disk_mib": free_disk,
+        "total_mib": sum(_disk(scan, d)["size_mib"] for d in disks),
+    }
+
+
+def _lv_name(mount: str) -> str:
+    if mount == "/":
+        return "root"
+    if mount == "swap":
+        return "swap"
+    return re.sub(r"[^A-Za-z0-9_]+", "_", mount.strip("/")) or "data"
+
+
+# ============================================================================ scanning
+def _run_json(cmd: list[str]) -> dict:
+    out = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+    return json.loads(out or "{}")
+
+
+def _live_disk() -> str | None:
+    try:
+        src = subprocess.run(["findmnt", "-n", "-o", "SOURCE", "/cdrom"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+    if not src:
+        return None
+    try:
+        pk = subprocess.run(["lsblk", "-no", "PKNAME", src], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+    return f"/dev/{pk.splitlines()[0]}" if pk else src
+
+
+def ram_mib() -> int:
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) // 1024
+    return 4096
+
+
+def scan() -> dict:
+    """Disks, their partitions and the LVM volume groups (sizes in MiB)."""
+    blk = _run_json(
+        [
+            "lsblk",
+            "--json",
+            "--bytes",
+            "-o",
+            "NAME,PATH,TYPE,SIZE,MODEL,TRAN,RM,RO,FSTYPE,LABEL,UUID,PARTTYPE,PARTLABEL,PARTUUID,MOUNTPOINTS,PTTYPE",
+        ]
+    )
+    live = _live_disk()
+    disks = []
+    for dev in blk.get("blockdevices", []):
+        if dev.get("type") != "disk" or dev.get("size", 0) < 4 * 1024 * MIB:
+            continue
+        table = {"gpt": "gpt", "dos": "dos"}.get(dev.get("pttype") or "", "none")
+        parts = []
+        if table != "none":
+            try:
+                sf = _run_json(["sfdisk", "--json", dev["path"]])["partitiontable"]
+            except (subprocess.CalledProcessError, KeyError, json.JSONDecodeError):
+                sf = {"sectorsize": 512, "partitions": []}
+            sector = sf.get("sectorsize", 512)
+            info = {c["path"]: c for c in dev.get("children") or []}
+            for p in sf.get("partitions", []):
+                c = info.get(p["node"], {})
+                ptype = (p.get("type") or "").upper()
+                parts.append(
+                    {
+                        "path": p["node"],
+                        "start_mib": p["start"] * sector // MIB,
+                        "size_mib": p["size"] * sector // MIB,
+                        "fstype": c.get("fstype") or "",
+                        "label": c.get("label") or "",
+                        "uuid": c.get("uuid") or "",
+                        "ptype": next((k for k, v in GPT_TYPES.items() if v == ptype), "")
+                        or {"EF": "esp", "8E": "lvm", "82": "swap"}.get(ptype, ""),
+                        "mounted": ",".join(m for m in (c.get("mountpoints") or []) if m) or "",
+                    }
+                )
+        disks.append(
+            {
+                "path": dev["path"],
+                "model": (dev.get("model") or "").strip() or dev["name"],
+                "transport": dev.get("tran") or "",
+                "size_mib": dev["size"] // MIB,
+                "removable": bool(dev.get("rm")),
+                "ro": bool(dev.get("ro")),
+                "table": table,
+                "live": bool(live) and live == dev["path"],
+                "partitions": parts,
+            }
+        )
+    vgs = []
+    if shutil.which("vgs"):
+        try:
+            rep = _run_json(
+                ["vgs", "--reportformat", "json", "--units", "m", "--nosuffix", "-o", "vg_name,vg_size,vg_free"]
+            )
+            pvrep = _run_json(
+                ["pvs", "--reportformat", "json", "--units", "m", "--nosuffix", "-o", "pv_name,vg_name,pv_size"]
+            )
+            lvrep = _run_json(
+                ["lvs", "--reportformat", "json", "--units", "m", "--nosuffix", "-o", "lv_name,vg_name,lv_size,lv_path"]
+            )
+        except (subprocess.CalledProcessError, json.JSONDecodeError):
+            rep = pvrep = lvrep = {"report": [{}]}
+        disk_of = {p["path"]: d["path"] for d in disks for p in d["partitions"]}
+        fsinfo = {}
+        for dev in blk.get("blockdevices", []):
+            for node in _walk(dev):
+                fsinfo[node.get("path")] = node
+        for v in rep["report"][0].get("vg", []):
+            name = v["vg_name"]
+            lvs = []
+            for lv in lvrep["report"][0].get("lv", []):
+                if lv["vg_name"] != name:
+                    continue
+                mapper = f"/dev/mapper/{name.replace('-', '--')}-{lv['lv_name'].replace('-', '--')}"
+                node = fsinfo.get(mapper) or fsinfo.get(lv.get("lv_path")) or {}
+                lvs.append(
+                    {
+                        "name": lv["lv_name"],
+                        "path": lv.get("lv_path") or f"/dev/{name}/{lv['lv_name']}",
+                        "size_mib": int(float(lv["lv_size"])),
+                        "fstype": node.get("fstype") or "",
+                        "label": node.get("label") or "",
+                        "uuid": node.get("uuid") or "",
+                        "mounted": ",".join(m for m in (node.get("mountpoints") or []) if m) or "",
+                    }
+                )
+            pvs = [
+                {"path": p["pv_name"], "disk": disk_of.get(p["pv_name"], ""), "size_mib": int(float(p["pv_size"]))}
+                for p in pvrep["report"][0].get("pv", [])
+                if p["vg_name"] == name
+            ]
+            vgs.append(
+                {
+                    "name": name,
+                    "size_mib": int(float(v["vg_size"])),
+                    "free_mib": int(float(v["vg_free"])),
+                    "pvs": pvs,
+                    "lvs": lvs,
+                }
+            )
+    return {
+        "firmware": "efi" if os.path.isdir("/sys/firmware/efi") else "bios",
+        "ram_mib": ram_mib(),
+        "disks": disks,
+        "vgs": vgs,
+    }
+
+
+def _walk(node: dict):
+    yield node
+    for child in node.get("children") or []:
+        yield from _walk(child)
+
+
+# ============================================================================ apply
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    print("+ " + " ".join(cmd), file=sys.stderr, flush=True)
+    return subprocess.run(cmd, check=True, text=True, **kw)
+
+
+def _capture(cmd: list[str]) -> str:
+    return subprocess.run(cmd, check=False, capture_output=True, text=True).stdout.strip()
+
+
+def mkfs(dev: str, fs: str, label: str = "") -> None:
+    if fs == "swap":
+        run(["mkswap"] + (["-L", label] if label else []) + [dev])
+    elif fs == "vfat":
+        run(["mkfs.vfat", "-F", "32"] + (["-n", label[:11]] if label else []) + [dev])
+    elif fs == "xfs":
+        run(["mkfs.xfs", "-f"] + (["-L", label[:12]] if label else []) + [dev])
+    elif fs == "btrfs":
+        run(["mkfs.btrfs", "-f"] + (["-L", label] if label else []) + [dev])
+    elif fs == "ext4":
+        run(["mkfs.ext4", "-F", "-q"] + (["-L", label] if label else []) + [dev])
+    else:
+        raise StorageError(f"cannot create a {fs} file system")
+
+
+def _release(scan_: dict, layout: dict) -> None:
+    """Swap off and deactivate what lives on the disks about to change."""
+    touched = set(layout["delete"]) | {d for d, info in layout["disks"].items() if info["wipe"]}
+    with open("/proc/swaps") as f:
+        for line in f.read().splitlines()[1:]:
+            dev = line.split()[0]
+            real = os.path.realpath(dev)
+            if any(real.startswith(os.path.realpath(t)) for t in touched) or dev in touched:
+                run(["swapoff", dev])
+    for vg in layout["delete_vgs"]:
+        run(["vgchange", "-an", vg])
+
+
+def apply(plan: dict, scan_: dict) -> dict:
+    """Create the plan on the disks. Returns what the installer stores in globalstorage."""
+    layout = resolve(plan, scan_)
+    if layout["errors"]:
+        raise StorageError("; ".join(layout["errors"]))
+    for tool in ("wipefs", "sfdisk", "udevadm", "blkid", "mkfs.ext4", "mkswap"):
+        if shutil.which(tool) is None:
+            raise StorageError(f"{tool} is missing")
+    _release(scan_, layout)
+    # volume groups and logical volumes that go
+    gone_vgs = set(layout["delete_vgs"])
+    for vg in scan_["vgs"]:  # single volumes removed from groups that stay
+        if vg["name"] in gone_vgs:
+            continue
+        for lv in vg["lvs"]:
+            if lv["path"] in layout["delete"]:
+                run(["lvremove", "-f", "-y", lv["path"]])
+    for vg in layout["delete_vgs"]:
+        run(["vgremove", "-ff", "-y", vg])
+    # disks: new tables or removed partitions
+    for d, info in layout["disks"].items():
+        if info["new_table"]:
+            for p in _disk(scan_, d)["partitions"]:
+                run(["wipefs", "--all", "--force", p["path"]])
+            run(["wipefs", "--all", "--force", d])
+            run(["sfdisk", "--wipe", "always", d], input=f"label: {info['table']}\n")
+        else:
+            for path in info["delete"]:
+                run(["wipefs", "--all", "--force", path])
+                run(["sfdisk", "--delete", d, re.sub(r"^.*?(\d+)$", r"\1", path)])
+        for p in info["new"]:
+            ptype = GPT_TYPES[p["role"]] if info["table"] == "gpt" else MBR_TYPES.get(p["role"], "83")
+            line = f"start={p['start_mib']}MiB, size={p['size_mib']}MiB, type={ptype}"
+            if info["table"] == "gpt" and p.get("label"):
+                line += f", name={p['label']}"
+            if info["table"] == "dos" and p.get("mount") == "/boot":
+                line += ", bootable"
+            run(["sfdisk", "--append", "--wipe-partitions", "always", d], input=line + "\n")
+        run(["udevadm", "settle"])
+        sf = _run_json(["sfdisk", "--json", d])["partitiontable"]
+        sector = sf.get("sectorsize", 512)
+        by_start = {q["start"] * sector // MIB: q["node"] for q in sf.get("partitions", [])}
+        for p in info["new"]:
+            p["device"] = by_start.get(p["start_mib"])
+            if not p["device"]:
+                raise StorageError(f"the new partition at {p['start_mib']} MiB on {d} did not appear")
+    run(["udevadm", "settle"])
+    time.sleep(1)
+    results: list[dict] = []
+    for info in layout["disks"].values():
+        for p in info["new"]:
+            if p["role"] == "biosboot":
+                continue
+            if p["role"] == "lvm":
+                run(["pvcreate", "-ff", "-y", p["device"]])
+                continue
+            mkfs(p["device"], p["fs"], p.get("label", ""))
+            results.append({"device": p["device"], "fs": p["fs"], "mount": p["mount"], "claimed": True})
+    vg = layout["vg"]
+    if vg:
+        if not vg["existing"]:
+            run(["vgcreate", "-y", "-s", f"{EXTENT_MIB}M", vg["name"]] + [pv["device"] for pv in vg["pvs"]])
+        else:
+            run(["vgchange", "-ay", vg["name"]])
+        for lv in layout["lvs"]:
+            run(["lvcreate", "-y", "-W", "y", "-L", f"{lv['size_mib']}M", "-n", lv["name"], vg["name"]])
+            dev = f"/dev/{vg['name']}/{lv['name']}"
+            mkfs(dev, lv["fs"], lv.get("label", ""))
+            results.append({"device": dev, "fs": lv["fs"], "mount": lv["mount"], "claimed": True})
+    for it in plan.get("items") or []:
+        if not it.get("existing"):
+            continue
+        ex = _existing(scan_, it["existing"])
+        if ex and ex["kind"] == "lv":
+            run(["vgchange", "-ay", ex["vg"]])
+        if it.get("format"):
+            mkfs(it["existing"], it["fs"], it.get("label", ""))
+            fs = it["fs"]
+        else:
+            fs = (ex or {}).get("fstype", "")
+            fs = {"vfat": "vfat", "swap": "swap"}.get(fs, fs)
+        results.append(
+            {
+                "device": it["existing"],
+                "fs": fs,
+                "mount": it["mount"],
+                "claimed": bool(it.get("format")) or fs == "swap",
+            }
+        )
+    run(["udevadm", "settle"])
+    return globalstorage(results, layout, plan)
+
+
+def globalstorage(results: list[dict], layout: dict, plan: dict) -> dict:
+    """The keys Calamares' partition module would have set, for mount, fstab and bootloader."""
+    partitions = []
+    for r in results:
+        fs = CALAMARES_FS.get(r["fs"], r["fs"])
+        partitions.append(
+            {
+                "device": r["device"],
+                "mountPoint": "" if r["mount"] == "swap" else r["mount"],
+                "fs": fs,
+                "fsName": fs,
+                "uuid": _capture(["blkid", "-s", "UUID", "-o", "value", r["device"]]),
+                "partuuid": _capture(["blkid", "-s", "PARTUUID", "-o", "value", r["device"]]),
+                "partlabel": "",
+                "parttype": "",
+                "partattrs": 0,
+                "features": {},
+                "claimed": r["claimed"],
+            }
+        )
+    boot_disk = (plan.get("disks") or [""])[0]
+    return {
+        "partitions": partitions,
+        "bootLoader": {"installPath": boot_disk},
+        "firmwareType": layout["firmware"],
+        "efiSystemPartition": "/boot/efi",
+        "partitionChoices": {
+            "install": "manual" if plan.get("mode") not in ("standard", "lvm") else "erase",
+            "swap": "small" if any(r["fs"] == "swap" for r in results) else "none",
+        },
+        "filesystem_use": {CALAMARES_FS.get(r["fs"], r["fs"]): True for r in results},
+    }
+
+
+# ============================================================================ command line
+def in_live_session() -> bool:
+    try:
+        with open("/proc/cmdline") as f:
+            return "boot=casper" in f.read().split()
+    except OSError:
+        return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="NexusOS installer storage engine")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("scan", help="disks, partitions and volume groups as JSON")
+    a = sub.add_parser("auto", help="automatic plan as JSON (changes nothing)")
+    a.add_argument("--mode", choices=["standard", "lvm"], default="standard")
+    a.add_argument("--disk", required=True)
+    a.add_argument("--fs", choices=["ext4", "xfs", "btrfs"], default="ext4")
+    a.add_argument("--swap-mib", type=int, default=None, help="default: like the memory size (max 16 GiB)")
+    c = sub.add_parser("check", help="resolve and validate a plan (changes nothing)")
+    c.add_argument("plan")
+    p = sub.add_parser("apply", help="create the plan on the disks (installer only)")
+    p.add_argument("plan")
+    p.add_argument("--yes", action="store_true")
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "scan":
+            print(json.dumps(scan()))
+        elif args.cmd == "auto":
+            print(json.dumps(auto_plan(scan(), args.mode, args.disk, args.fs, args.swap_mib)))
+        elif args.cmd == "check":
+            with open(args.plan) as f:
+                print(json.dumps(resolve(json.load(f), scan())))
+        else:
+            if not args.yes:
+                raise StorageError("refusing to change disks without --yes")
+            if os.geteuid() != 0 or not in_live_session():
+                raise StorageError("apply runs only as root in the NexusOS live session (the installer)")
+            with open(args.plan) as f:
+                plan = json.load(f)
+            print(json.dumps(apply(plan, scan())))
+        return 0
+    except StorageError as exc:
+        print(f"nexusos-storage: {exc}", file=sys.stderr)
+        return 2
+    except subprocess.CalledProcessError as exc:
+        print(f"nexusos-storage: {' '.join(exc.cmd)} failed ({exc.returncode})", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
