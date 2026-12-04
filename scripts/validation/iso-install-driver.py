@@ -417,7 +417,7 @@ def install() -> None:
         if not anchor or not tree:
             raise TimeoutError("custom page controls not found")
         move_click(find.left + 8, anchor[1], img)  # "+" sits at the left end of that button row
-        wait_for("Add a new mount point", 60, "add-dialog")
+        wait_for("Desired capacity|Add mount point|Add a new mount point", 60, "add-dialog")
         key("ctrl", "a")
         type_text("/var/lib/docker")
         key("tab")
