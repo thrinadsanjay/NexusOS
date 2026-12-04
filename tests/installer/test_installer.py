@@ -318,3 +318,9 @@ def test_new_volume_group_is_registered_before_the_lists_show_it():
 def test_guided_erase_is_named_automatic_installation():
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
     assert "<strong>Automatic installation (erase disk)</strong>" in patch
+
+
+def test_new_volume_group_explains_an_empty_physical_volume_list():
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert "+    if ( availablePVs.isEmpty() )" in patch
+    assert "belongs to the volume group <b>%2</b>." in patch
