@@ -48,8 +48,9 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
             ca-certificates build-essential dpkg-dev debhelper lintian librsvg2-bin optipng plymouth-theme-spinner fonts-inter fonts-jetbrains-mono \
             dh-python python3-all python3-setuptools pybuild-plugin-pyproject git >/dev/null
         useradd --create-home builder
-        cp -a /src /home/builder/nexusos
-        rm -rf /home/builder/nexusos/build
+        # copy the checkout without build/ (ISOs, package caches, test disks: gigabytes)
+        mkdir -p /home/builder/nexusos
+        tar -C /src --exclude=./build -cf - . | tar -C /home/builder/nexusos -xf -
         # A checkout on a Windows drive (WSL /mnt/c, /mnt/e) shows every file as executable;
         # use the modes recorded in git so debhelper does not run config files as scripts.
         python3 /home/builder/nexusos/scripts/package/normalize-modes.py /home/builder/nexusos
