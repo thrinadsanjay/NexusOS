@@ -330,10 +330,11 @@ def install() -> None:
         check(planned, "auto-lvm: the disk is selected and the LVM plan described")
         click("Next", name="auto-lvm-next")
         click("Yes", timeout=120, name="auto-lvm-confirm")  # "Erase /dev/vda and use LVM?"
-        wait_for("nexus-root", 15 * 60, "auto-lvm-created")
+        wait_for("nexus/root|nexus-root", 15 * 60, "auto-lvm-created")  # volume name or label
         img = screenshot("auto-lvm-mounts")
         texts = " ".join(w.text for w in ocr(img))
-        check("nexus-root" in texts and " / " in f" {texts} ", "auto-lvm: the volume group appears with / assigned")
+        shown = ("nexus/root" in texts or "nexus-root" in texts) and " / " in f" {texts} "
+        check(shown, "auto-lvm: the volume group appears with / assigned")
     else:
         choose("Manual partitioning", timeout=600, name="partitions")
         click("Next", name="manual-next")
@@ -343,11 +344,12 @@ def install() -> None:
         wait_for("Root file system|Swap size|Root size", 300, "lvm-dialog")
         click("Erase", name="lvm-confirm")  # the "Erase /dev/... now" checkbox
         click("Create layout", name="lvm-create")
-        wait_for("nexus-root", 15 * 60, "lvm-created")
+        wait_for("nexus/root|nexus-root", 15 * 60, "lvm-created")
         img = screenshot("lvm-mounts")
         texts = " ".join(w.text for w in ocr(img))
         # the page now shows the new volume group: its root volume must already be mounted at /
-        check("nexus-root" in texts and " / " in f" {texts} ", "LVM layout: the volume group appears with / assigned")
+        shown = ("nexus/root" in texts or "nexus-root" in texts) and " / " in f" {texts} "
+        check(shown, "LVM layout: the volume group appears with / assigned")
     click("Next", name="partitions-next")
     # users
     wait_for("your name", 300, "users")
