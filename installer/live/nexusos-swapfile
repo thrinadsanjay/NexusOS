@@ -1,0 +1,21 @@
+#!/bin/sh
+# nexusos-swapfile ROOT MIB — create the installed system's swap file (installer step).
+# Encrypted standard layouts keep swap as a file inside the encrypted root (no second passphrase
+# at boot); the storage step stores the size in MiB (0: no swap file). Runs in the live system
+# against the mounted target ROOT. Calamares expands every $name in its commands, so this logic
+# lives here and the installer passes only ${ROOT} and ${gs[nexusSwapFileMib]}.
+set -eu
+root=${1:?usage: nexusos-swapfile ROOT MIB}
+mib=${2:-0}
+case "$mib" in ""|0|*[!0-9]*) exit 0 ;; esac
+[ -d "$root/etc" ] || { echo "nexusos-swapfile: $root is not a system root" >&2; exit 1; }
+file="$root/swapfile"
+if [ "$(findmnt -no FSTYPE --target "$root")" = btrfs ]; then
+    btrfs filesystem mkswapfile --size "${mib}m" "$file"
+else
+    fallocate -l "${mib}M" "$file"
+    chmod 600 "$file"
+    mkswap "$file" >/dev/null
+fi
+grep -qs '^/swapfile[[:space:]]' "$root/etc/fstab" || echo "/swapfile none swap defaults 0 0" >> "$root/etc/fstab"
+echo "nexusos-swapfile: ${mib} MiB swap file created"

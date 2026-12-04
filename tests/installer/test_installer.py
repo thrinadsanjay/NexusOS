@@ -373,8 +373,9 @@ def test_encryption_passphrase_reaches_the_engine_on_stdin_only():
     assert "nexusStoragePlan" in view  # the plan in globalstorage has no passphrase
     page = (mod / "DestinationPage.cpp").read_text()
     assert "QLineEdit::Password" in page and "size() >= 8" in page
-    finalize = _yaml(CAL / "modules" / "shellprocess_nexusos_finalize.conf")["script"]
-    assert any("${gs[nexusSwapFileMib]}" in step["command"] for step in finalize)
+    swap = _yaml(CAL / "modules" / "shellprocess_nexusos_swapfile.conf")
+    assert swap["dontChroot"] is True
+    assert swap["script"][0]["command"] == "/usr/libexec/nexusos/nexusos-swapfile ${ROOT} ${gs[nexusSwapFileMib]}"
 
 
 def test_welcome_page_is_the_nexusos_qml_page():
@@ -404,12 +405,15 @@ def test_shellprocess_commands_use_only_calamares_variables():
     # name it does not know ("Missing variables"): shell variables must be written as $name.
     import re
 
+    # Calamares expands both ${name} and a bare $name: no shell variables at all ($( ) is fine).
     allowed = re.compile(r"^(ROOT|USER|LANG|gs\[[A-Za-z0-9_.]+\])$")
     for conf in sorted((CAL / "modules").glob("shellprocess*.conf")):
         for step in _yaml(conf)["script"]:
             command = step["command"] if isinstance(step, dict) else step
             for name in re.findall(r"\$\{([^}]*)\}", command):
                 assert allowed.match(name), f"{conf.name}: ${{{name}}} is not a Calamares variable"
+            for name in re.findall(r"\$([A-Za-z_][A-Za-z0-9_]*)", command):
+                assert allowed.match(name), f"{conf.name}: ${name} would be expanded by Calamares"
     # gs values are substituted only when they are text or integers, not JSON floating point
     engine = (ROOT / "installer" / "storage" / "nexusos-storage").read_text()
     assert '"nexusSwapFileMib": str(int(' in engine
