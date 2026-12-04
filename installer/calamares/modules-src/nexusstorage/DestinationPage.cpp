@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QRadioButton>
 #include <QScrollArea>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -42,7 +43,17 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     : QWidget( parent )
     , m_model( model )
 {
-    auto* outer = new QVBoxLayout( this );
+    // The page scrolls vertically: with the encryption fields shown it is taller than the
+    // installer window, and Qt squeezed it instead (the disk cards overlapped the headings and
+    // the layout preview shrank to one row). The status line stays visible below.
+    auto* page = new QVBoxLayout( this );
+    page->setContentsMargins( 0, 0, 0, 0 );
+    auto* pageScroll = new QScrollArea( this );
+    pageScroll->setWidgetResizable( true );
+    pageScroll->setFrameShape( QFrame::NoFrame );
+    pageScroll->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
+    auto* content = new QWidget( pageScroll );
+    auto* outer = new QVBoxLayout( content );
     outer->setSpacing( 12 );
 
     outer->addWidget( heading( tr( "Installation destination" ), this ) );
@@ -124,10 +135,13 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     outer->addWidget( m_passphraseBox );
 
     outer->addStretch();
+    pageScroll->setWidget( content );
+    page->addWidget( pageScroll, 1 );
     m_status = new QLabel( this );
     m_status->setWordWrap( true );
     m_status->setTextFormat( Qt::RichText );
-    outer->addWidget( m_status );
+    m_status->setContentsMargins( 0, 6, 0, 0 );
+    page->addWidget( m_status );
 
     auto changed = [ this ]
     {
@@ -148,10 +162,21 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     connect( m_encrypt,
              &QCheckBox::toggled,
              this,
-             [ this, changed ]( bool on )
+             [ this, changed, pageScroll ]( bool on )
              {
                  m_passphraseBox->setVisible( on );
                  changed();
+                 if ( on )
+                 {
+                     // show the new fields (after the layout has grown) and type into the first
+                     QTimer::singleShot( 0,
+                                         this,
+                                         [ this, pageScroll ]
+                                         {
+                                             pageScroll->ensureWidgetVisible( m_passphraseBox );
+                                             m_passphrase->setFocus();
+                                         } );
+                 }
              } );
     auto passphraseChanged = [ this ]
     {

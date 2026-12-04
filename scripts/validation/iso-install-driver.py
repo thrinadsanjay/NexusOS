@@ -352,14 +352,15 @@ def install() -> None:
         check("swap" in texts and "/boot" in texts, "erase: standard plan with /boot, swap and /")
     elif SCENARIO == "encrypted":  # automatic LVM, encrypted
         click("Encrypt my data", timeout=60, name="encrypt")
-        img = screenshot()
-        pos = find(img, "Passphrase")
-        if not pos:
-            raise TimeoutError("passphrase field not found")
-        move_click(pos[0] + 140, pos[1], img)  # the field right of its label
-        type_text(LUKS_PASSPHRASE)
-        key("tab")
-        type_text(LUKS_PASSPHRASE)
+        time.sleep(3)  # the fields appear, the page scrolls to them and focuses the first
+        for label in ("Passphrase", "Confirm"):
+            img = screenshot()
+            pos = find(img, label)
+            if not pos:
+                raise TimeoutError(f"{label} field not found")
+            move_click(pos[0] + 140, pos[1], img)  # the field right of its label
+            type_text(LUKS_PASSPHRASE)
+            time.sleep(1)
         wait_for("will be deleted", 120, "encrypted-planned")
         img = screenshot("encrypted-plan")
         texts = " ".join(w.text for w in ocr(img))
