@@ -500,3 +500,10 @@ def test_apply_encrypted_needs_a_passphrase(monkeypatch):
     monkeypatch.setattr(st, "run", lambda *a, **k: pytest.fail("must not touch disks"))
     with pytest.raises(st.StorageError, match="passphrase"):
         st.apply(plan, s, None)
+
+
+def test_tool_output_never_reaches_the_json_result(capfd):
+    # pvcreate/mkfs print to stdout; the installer reads the result from stdout as JSON
+    st.run(["sh", "-c", "echo tool-chatter"])
+    captured = capfd.readouterr()
+    assert "tool-chatter" not in captured.out and "tool-chatter" in captured.err

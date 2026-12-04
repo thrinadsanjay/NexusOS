@@ -650,6 +650,8 @@ def _walk(node: dict):
 # ============================================================================ apply
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     print("+ " + " ".join(cmd), file=sys.stderr, flush=True)
+    # the tools' own messages go to the log (stderr): stdout carries only the JSON result
+    kw.setdefault("stdout", 2)  # file descriptor 2 (stderr), also when sys.stderr is replaced
     return subprocess.run(cmd, check=True, text=True, **kw)
 
 
