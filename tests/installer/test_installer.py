@@ -363,3 +363,15 @@ def test_bootloader_follows_the_storage_step():
     assert '+requiredModules: [ "nexusstorage" ]' in patch
     execs = _yaml(CAL / "settings.conf")["sequence"][1]["exec"]
     assert execs.index("nexusstorage") < execs.index("bootloader")
+
+
+def test_encryption_passphrase_reaches_the_engine_on_stdin_only():
+    mod = CAL / "modules-src" / "nexusstorage"
+    job = (mod / "NexusStorageJob.cpp").read_text()
+    assert '"--passphrase-stdin"' in job and "process.write( m_passphrase.toUtf8()" in job
+    view = (mod / "NexusStorageViewStep.cpp").read_text()
+    assert "nexusStoragePlan" in view  # the plan in globalstorage has no passphrase
+    page = (mod / "DestinationPage.cpp").read_text()
+    assert "QLineEdit::Password" in page and "size() >= 8" in page
+    finalize = _yaml(CAL / "modules" / "shellprocess_nexusos_finalize.conf")["script"]
+    assert any("${gs[nexusSwapFileMib]}" in step["command"] for step in finalize)

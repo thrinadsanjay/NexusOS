@@ -91,13 +91,18 @@ def boot_items(firmware: str) -> list[dict]:
     return items
 
 
-def auto_plan(scan: dict, mode: str, disk: str | list[str], fs: str = "ext4", swap_mib: int | None = None) -> dict:
+def auto_plan(
+    scan: dict, mode: str, disk: str | list[str], fs: str = "ext4", swap_mib: int | None = None, encrypt: bool = False
+) -> dict:
     """Automatic layout on a whole disk (erased).
 
     standard:  [EFI 1 GiB] /boot 2 GiB, swap = RAM, / the rest
     lvm:       [EFI 1 GiB] /boot 2 GiB, a physical volume on the rest with the volume group "nexus"
                (all of it): swap = RAM; of the rest 10 % stay free in the group, / gets 60 % and
                /home 40 % of the remaining 90 % (small disks: everything to /).
+    encrypt:   LVM: the physical volumes are LUKS2 (one passphrase for /, /home and swap);
+               standard: / is LUKS2 and swap is a swap file in it (no second passphrase).
+               /boot and the EFI partition stay unencrypted (the boot loader reads them).
     """
     disks = [disk] if isinstance(disk, str) else list(disk)
     if not disks:
@@ -119,10 +124,12 @@ def auto_plan(scan: dict, mode: str, disk: str | list[str], fs: str = "ext4", sw
         "delete": [],
         "delete_vgs": [],
         "vg": {"name": "nexus", "existing": False, "free_percent": 10 if mode == "lvm" else 0},
+        "encrypt": bool(encrypt),
+        "swapfile_mib": swap if (encrypt and mode == "standard") else 0,
         "items": items,
     }
     if mode == "standard":
-        if swap:
+        if swap and not encrypt:
             items.append({"mount": "swap", "type": "partition", "size_mib": swap, "fs": "swap", "label": "nexus-swap"})
         items.append({"mount": "/", "type": "partition", "size_mib": None, "fs": fs, "label": "nexus-root"})
         return plan
@@ -199,6 +206,8 @@ def resolve(plan: dict, scan: dict) -> dict:
     delete_vgs = set(plan.get("delete_vgs") or [])
     items = plan.get("items") or []
     vg_cfg = {"name": "nexus", "existing": False, "free_percent": 0, **(plan.get("vg") or {})}
+    encrypt = bool(plan.get("encrypt"))
+    swapfile = plan.get("swapfile_mib") or 0
 
     if not disks:
         errors.append("Select at least one disk.")
@@ -271,6 +280,8 @@ def resolve(plan: dict, scan: dict) -> dict:
                 errors.append(f"{it['existing']} is assigned {mount} but also deleted.")
             if it.get("format") and fs not in FILESYSTEMS:
                 errors.append(f"{mount}: choose a file system to format {it['existing']}.")
+            if (ex.get("fstype") or "").startswith("crypto_LUKS"):
+                errors.append(f"{it['existing']} is encrypted: reusing encrypted partitions is not supported yet.")
             if not it.get("format") and not ex.get("fstype"):
                 errors.append(f"{it['existing']} has no file system: format it to use it as {mount}.")
             if mount in ("/", "/boot", "/boot/efi") and not it.get("format"):
@@ -286,6 +297,11 @@ def resolve(plan: dict, scan: dict) -> dict:
                 errors.append("/boot/efi must be a standard partition with the vfat (FAT32) file system.")
             if mount == "/boot" and it.get("type") == "lvm":
                 errors.append("/boot must be a standard partition (the boot loader cannot read LVM here).")
+            if encrypt and fs == "swap" and it.get("type") == "partition":
+                errors.append(
+                    "With encryption, swap must be a logical volume (LVM); a swap partition would need "
+                    "a second passphrase at every start."
+                )
             size = it.get("size_mib")
             if size is not None and (not isinstance(size, int) or size < 1):
                 errors.append(f"{mount}: invalid size.")
@@ -293,6 +309,10 @@ def resolve(plan: dict, scan: dict) -> dict:
                 errors.append(f"{mount}: invalid logical volume name {it['name']!r}.")
     if "/" not in seen:
         errors.append("A root file system (/) is required.")
+    if not isinstance(swapfile, int) or swapfile < 0:
+        errors.append("Invalid swap file size.")
+    if encrypt and "/boot" not in seen:
+        errors.append("With encryption, /boot must be a separate partition (it stays unencrypted).")
     if firmware == "efi" and "/boot/efi" not in seen:
         errors.append("UEFI systems need an EFI system partition mounted at /boot/efi.")
 
@@ -355,6 +375,7 @@ def resolve(plan: dict, scan: dict) -> dict:
             "mount": it["mount"],
             "label": it.get("label") or "",
             "item": items.index(it),
+            "encrypt": encrypt and it.get("mount") not in ("/boot", "/boot/efi") and role == "linux",
         }
         disk = boot_disk if role == "esp" else it.get("disk")
         if not place(disk, it.get("size_mib"), entry):
@@ -383,7 +404,7 @@ def resolve(plan: dict, scan: dict) -> dict:
                 errors.append(f"A volume group named {name} already exists: choose another name or remove it.")
             pvs = []
             for d in disks:  # each selected disk gives its largest free region to the group
-                entry = {"role": "lvm", "fs": "lvm2_pv", "mount": None, "label": f"{name}-pv"}
+                entry = {"role": "lvm", "fs": "lvm2_pv", "mount": None, "label": f"{name}-pv", "encrypt": encrypt}
                 if regions.get(d) and max(r[1] - r[0] for r in regions[d]) >= 64:
                     place(d, None, entry)
                     pvs.append(entry)
@@ -465,6 +486,8 @@ def resolve(plan: dict, scan: dict) -> dict:
         "delete_vgs": sorted(delete_vgs),
         "free_disk_mib": free_disk,
         "total_mib": sum(_disk(scan, d)["size_mib"] for d in disks),
+        "encrypt": encrypt,
+        "swapfile_mib": swapfile if isinstance(swapfile, int) else 0,
     }
 
 
@@ -662,11 +685,27 @@ def _release(scan_: dict, layout: dict) -> None:
         run(["vgchange", "-an", vg])
 
 
-def apply(plan: dict, scan_: dict) -> dict:
+def luks(dev: str, passphrase: str) -> dict:
+    """LUKS2 on *dev*, opened as luks-<uuid> (the name Calamares uses). The passphrase goes to
+    cryptsetup on standard input only: never in a file or on a command line."""
+    run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file=-", dev], input=passphrase)
+    uuid = _capture(["cryptsetup", "luksUUID", dev])
+    if not uuid:
+        raise StorageError(f"no LUKS UUID on {dev}")
+    name = f"luks-{uuid}"
+    run(["cryptsetup", "open", "--key-file=-", dev, name], input=passphrase)
+    return {"mapper": name, "uuid": uuid, "target": f"/dev/mapper/{name}"}
+
+
+def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
     """Create the plan on the disks. Returns what the installer stores in globalstorage."""
     layout = resolve(plan, scan_)
     if layout["errors"]:
         raise StorageError("; ".join(layout["errors"]))
+    if layout["encrypt"] and not passphrase:
+        raise StorageError("encryption needs a passphrase (on standard input)")
+    if layout["encrypt"] and shutil.which("cryptsetup") is None:
+        raise StorageError("cryptsetup is missing")
     for tool in ("wipefs", "sfdisk", "udevadm", "blkid", "mkfs.ext4", "mkswap"):
         if shutil.which(tool) is None:
             raise StorageError(f"{tool} is missing")
@@ -715,15 +754,25 @@ def apply(plan: dict, scan_: dict) -> dict:
         for p in info["new"]:
             if p["role"] == "biosboot":
                 continue
+            crypt = luks(p["device"], passphrase or "") if p.get("encrypt") else None
+            target = crypt["target"] if crypt else p["device"]
             if p["role"] == "lvm":
-                run(["pvcreate", "-ff", "-y", p["device"]])
+                run(["pvcreate", "-ff", "-y", target])
+                p["target"] = target
+                if crypt:  # crypttab entry for the encrypted physical volume (not mounted itself)
+                    results.append(
+                        {"device": p["device"], "fs": "lvm2_pv", "mount": "", "claimed": False, "luks": crypt}
+                    )
                 continue
-            mkfs(p["device"], p["fs"], p.get("label", ""))
-            results.append({"device": p["device"], "fs": p["fs"], "mount": p["mount"], "claimed": True})
+            mkfs(target, p["fs"], p.get("label", ""))
+            results.append({"device": p["device"], "fs": p["fs"], "mount": p["mount"], "claimed": True, "luks": crypt})
     vg = layout["vg"]
     if vg:
         if not vg["existing"]:
-            run(["vgcreate", "-y", "-s", f"{EXTENT_MIB}M", vg["name"]] + [pv["device"] for pv in vg["pvs"]])
+            run(
+                ["vgcreate", "-y", "-s", f"{EXTENT_MIB}M", vg["name"]]
+                + [pv.get("target", pv["device"]) for pv in vg["pvs"]]
+            )
         else:
             run(["vgchange", "-ay", vg["name"]])
         for lv in layout["lvs"]:
@@ -752,29 +801,35 @@ def apply(plan: dict, scan_: dict) -> dict:
             }
         )
     run(["udevadm", "settle"])
-    return globalstorage(results, layout, plan)
+    return globalstorage(results, layout, plan, passphrase)
 
 
-def globalstorage(results: list[dict], layout: dict, plan: dict) -> dict:
-    """The keys Calamares' partition module would have set, for mount, fstab and bootloader."""
+def globalstorage(results: list[dict], layout: dict, plan: dict, passphrase: str | None = None) -> dict:
+    """The keys Calamares' partition module would have set, for mount, fstab and bootloader.
+
+    Encrypted devices carry luksMapperName/luksUuid/luksPassphrase like Calamares' own: fstab
+    writes /etc/crypttab from them (passphrase asked at boot), mount uses the opened mapping.
+    """
     partitions = []
     for r in results:
         fs = CALAMARES_FS.get(r["fs"], r["fs"])
-        partitions.append(
-            {
-                "device": r["device"],
-                "mountPoint": "" if r["mount"] == "swap" else r["mount"],
-                "fs": fs,
-                "fsName": fs,
-                "uuid": _capture(["blkid", "-s", "UUID", "-o", "value", r["device"]]),
-                "partuuid": _capture(["blkid", "-s", "PARTUUID", "-o", "value", r["device"]]),
-                "partlabel": "",
-                "parttype": "",
-                "partattrs": 0,
-                "features": {},
-                "claimed": r["claimed"],
-            }
-        )
+        crypt = r.get("luks")
+        entry = {
+            "device": r["device"],
+            "mountPoint": "" if r["mount"] == "swap" else r["mount"],
+            "fs": fs,
+            "fsName": "luks2" if crypt else fs,
+            "uuid": _capture(["blkid", "-s", "UUID", "-o", "value", crypt["target"] if crypt else r["device"]]),
+            "partuuid": _capture(["blkid", "-s", "PARTUUID", "-o", "value", r["device"]]),
+            "partlabel": "",
+            "parttype": "",
+            "partattrs": 0,
+            "features": {},
+            "claimed": r["claimed"],
+        }
+        if crypt:
+            entry.update(luksMapperName=crypt["mapper"], luksUuid=crypt["uuid"], luksPassphrase=passphrase or "")
+        partitions.append(entry)
     boot_disk = (plan.get("disks") or [""])[0]
     return {
         "partitions": partitions,
@@ -785,7 +840,10 @@ def globalstorage(results: list[dict], layout: dict, plan: dict) -> dict:
             "install": "manual" if plan.get("mode") not in ("standard", "lvm") else "erase",
             "swap": "small" if any(r["fs"] == "swap" for r in results) else "none",
         },
-        "filesystem_use": {CALAMARES_FS.get(r["fs"], r["fs"]): True for r in results},
+        "filesystem_use": {CALAMARES_FS.get(r["fs"], r["fs"]): True for r in results}
+        | ({"luks2": True} if layout.get("encrypt") else {}),
+        # a swap file in the (encrypted) root, created by the installer's finishing step
+        "nexusSwapFileMib": layout.get("swapfile_mib") or 0,
     }
 
 
@@ -808,12 +866,14 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--fs", choices=["ext4", "xfs", "btrfs"], default="ext4")
     a.add_argument("--swap-mib", type=int, default=None, help="default: like the memory size (max 16 GiB)")
     a.add_argument("--scan", help="use this saved scan (JSON) instead of scanning again")
+    a.add_argument("--encrypt", action="store_true", help="LUKS2 encryption")
     c = sub.add_parser("check", help="resolve and validate a plan (changes nothing)")
     c.add_argument("plan")
     c.add_argument("--scan", help="use this saved scan (JSON) instead of scanning again")
     p = sub.add_parser("apply", help="create the plan on the disks (installer only)")
     p.add_argument("plan")
     p.add_argument("--yes", action="store_true")
+    p.add_argument("--passphrase-stdin", action="store_true", help="read the encryption passphrase from stdin")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "scan":
@@ -825,7 +885,7 @@ def main(argv: list[str] | None = None) -> int:
                     found = json.load(f)
             else:
                 found = scan()
-            print(json.dumps(auto_plan(found, args.mode, disks, args.fs, args.swap_mib)))
+            print(json.dumps(auto_plan(found, args.mode, disks, args.fs, args.swap_mib, args.encrypt)))
         elif args.cmd == "check":
             with open(args.plan) as f:
                 plan = json.load(f)
@@ -842,7 +902,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise StorageError("apply runs only as root in the NexusOS live session (the installer)")
             with open(args.plan) as f:
                 plan = json.load(f)
-            print(json.dumps(apply(plan, scan())))
+            passphrase = sys.stdin.readline().rstrip("\n") if args.passphrase_stdin else None
+            print(json.dumps(apply(plan, scan(), passphrase)))
         return 0
     except StorageError as exc:
         print(f"nexusos-storage: {exc}", file=sys.stderr)

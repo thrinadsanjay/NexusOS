@@ -11,7 +11,8 @@ class NexusStorageJob : public Calamares::Job
 {
     Q_OBJECT
 public:
-    explicit NexusStorageJob( const QJsonObject& plan, QObject* parent = nullptr );
+    /// @p passphrase: for an encrypted plan; handed to the engine on standard input only.
+    NexusStorageJob( const QJsonObject& plan, const QString& passphrase, QObject* parent = nullptr );
 
     QString prettyName() const override;
     QString prettyStatusMessage() const override;
@@ -19,6 +20,7 @@ public:
 
 private:
     QJsonObject m_plan;
+    QString m_passphrase;
 };
 
 #endif

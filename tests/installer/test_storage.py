@@ -412,3 +412,91 @@ def test_cli_check_with_a_saved_scan(tmp_path, capsys):
     (tmp_path / "plan.json").write_text(json.dumps(st.auto_plan(s, "standard", "/dev/sda")))
     assert st.main(["check", str(tmp_path / "plan.json"), "--scan", str(tmp_path / "scan.json")]) == 0
     assert json.loads(capsys.readouterr().out)["errors"] == []
+
+
+# ---------------------------------------------------------------------------- encryption
+def test_encrypted_lvm_plan():
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "lvm", "/dev/sda", encrypt=True)
+    assert plan["encrypt"] is True and plan["swapfile_mib"] == 0
+    layout = st.resolve(plan, s)
+    assert layout["errors"] == [] and layout["encrypt"] is True
+    roles = {p["role"]: p for p in layout["disks"]["/dev/sda"]["new"]}
+    assert roles["lvm"]["encrypt"] is True
+    assert roles["esp"]["encrypt"] is False and roles["linux"]["encrypt"] is False  # /boot/efi, /boot
+    assert any(it["mount"] == "swap" and it["type"] == "lvm" for it in plan["items"])
+
+
+def test_encrypted_standard_plan_uses_a_swap_file():
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "standard", "/dev/sda", encrypt=True)
+    assert "swap" not in items_by_mount(plan) and plan["swapfile_mib"] == 8 * GIB
+    layout = st.resolve(plan, s)
+    assert layout["errors"] == [] and layout["swapfile_mib"] == 8 * GIB
+    root = next(p for p in layout["disks"]["/dev/sda"]["new"] if p["mount"] == "/")
+    assert root["encrypt"] is True
+
+
+def test_encryption_refuses_a_swap_partition_and_needs_a_separate_boot():
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "standard", "/dev/sda")  # has a swap partition
+    plan["encrypt"] = True
+    assert any("swap must be a logical volume" in e for e in st.resolve(plan, s)["errors"])
+    plan = st.auto_plan(s, "lvm", "/dev/sda", encrypt=True)
+    plan["items"] = [it for it in plan["items"] if it["mount"] != "/boot"]
+    assert any("/boot must be a separate partition" in e for e in st.resolve(plan, s)["errors"])
+
+
+def _apply(monkeypatch, tmp_path, plan, s, passphrase):
+    rec = Recorder(s)
+    monkeypatch.setattr(st, "run", rec.run)
+    monkeypatch.setattr(st, "_run_json", rec.run_json)
+    monkeypatch.setattr(st, "_capture", lambda cmd: "uuid-" + cmd[-1].rsplit("/", 1)[-1])
+    monkeypatch.setattr(st.shutil, "which", lambda name: "/usr/sbin/" + name)
+    monkeypatch.setattr(st.time, "sleep", lambda _s: None)
+    swaps = tmp_path / "swaps"
+    swaps.write_text("Filename Type Size Used Priority\n")
+    real_open = open
+    monkeypatch.setattr("builtins.open", lambda f, *a, **k: real_open(swaps if f == "/proc/swaps" else f, *a, **k))
+    return rec, st.apply(plan, s, passphrase)
+
+
+def test_apply_encrypted_lvm(monkeypatch, tmp_path):
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "lvm", "/dev/sda", encrypt=True)
+    secret = "correct horse battery"
+    rec, gs = _apply(monkeypatch, tmp_path, plan, s, secret)
+    flat = [" ".join(c) for c in rec.calls]
+    assert "cryptsetup luksFormat --type luks2 --batch-mode --key-file=- /dev/sda3" in flat
+    assert "cryptsetup open --key-file=- /dev/sda3 luks-uuid-sda3" in flat
+    assert "pvcreate -ff -y /dev/mapper/luks-uuid-sda3" in flat
+    assert "vgcreate -y -s 4M nexus /dev/mapper/luks-uuid-sda3" in flat
+    # the passphrase only ever goes to standard input
+    assert all(secret not in c for c in flat)
+    assert [rec.inputs[i] for i, c in enumerate(rec.calls) if c[0] == "cryptsetup" and c[1] != "luksUUID"] == [
+        secret
+    ] * 2
+    pv = next(p for p in gs["partitions"] if p["device"] == "/dev/sda3")
+    assert pv["luksMapperName"] == "luks-uuid-sda3" and pv["luksUuid"] == "uuid-sda3"
+    assert pv["mountPoint"] == "" and pv["claimed"] is False and pv["fsName"] == "luks2"
+    boot = next(p for p in gs["partitions"] if p["mountPoint"] == "/boot")
+    assert "luksMapperName" not in boot
+    assert gs["filesystem_use"]["luks2"] is True and gs["nexusSwapFileMib"] == 0
+
+
+def test_apply_encrypted_standard(monkeypatch, tmp_path):
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "standard", "/dev/sda", encrypt=True)
+    rec, gs = _apply(monkeypatch, tmp_path, plan, s, "secret-passphrase")
+    root = next(p for p in gs["partitions"] if p["mountPoint"] == "/")
+    assert root["device"] == "/dev/sda3" and root["luksMapperName"] == "luks-uuid-sda3" and root["claimed"] is True
+    assert "mkfs.ext4 -F -q -L nexus-root /dev/mapper/luks-uuid-sda3" in [" ".join(c) for c in rec.calls]
+    assert gs["nexusSwapFileMib"] == 8 * GIB and gs["partitionChoices"]["swap"] == "none"
+
+
+def test_apply_encrypted_needs_a_passphrase(monkeypatch):
+    s = scan(disk(size_gib=100))
+    plan = st.auto_plan(s, "lvm", "/dev/sda", encrypt=True)
+    monkeypatch.setattr(st, "run", lambda *a, **k: pytest.fail("must not touch disks"))
+    with pytest.raises(st.StorageError, match="passphrase"):
+        st.apply(plan, s, None)

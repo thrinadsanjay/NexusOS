@@ -6,6 +6,8 @@
 #include <QWidget>
 
 class QButtonGroup;
+class QCheckBox;
+class QLineEdit;
 class QComboBox;
 class QHBoxLayout;
 class QLabel;
@@ -22,6 +24,10 @@ public:
 
     QStringList selectedDisks() const;
     bool customChosen() const;
+    bool encryptChosen() const;
+    /// The passphrase is usable (long enough, both fields match); always true without encryption.
+    bool passphraseOk() const;
+    QString passphrase() const;
     /// Rebuilds the disk cards after a scan.
     void refreshDisks();
     /// Builds the automatic plan for the current choices (automatic mode).
@@ -46,6 +52,11 @@ private:
     QComboBox* m_swap = nullptr;
     QLabel* m_preview = nullptr;
     QLabel* m_customHint = nullptr;
+    QCheckBox* m_encrypt = nullptr;
+    QWidget* m_passphraseBox = nullptr;
+    QLineEdit* m_passphrase = nullptr;
+    QLineEdit* m_confirm = nullptr;
+    QLabel* m_passphraseHint = nullptr;
     QLabel* m_status = nullptr;
     QString m_autoError;
 };

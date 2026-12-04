@@ -4,6 +4,8 @@
 #include "StorageModel.h"
 
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QLineEdit>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -103,6 +105,24 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     m_customHint->setContentsMargins( 28, 0, 0, 0 );
     outer->addWidget( m_customHint );
 
+    outer->addWidget( heading( tr( "Encryption" ), this ) );
+    m_encrypt = new QCheckBox( tr( "Encrypt my data (LUKS2): you type the passphrase at every start" ), this );
+    outer->addWidget( m_encrypt );
+    m_passphraseBox = new QWidget( this );
+    auto* pform = new QFormLayout( m_passphraseBox );
+    pform->setContentsMargins( 28, 0, 0, 0 );
+    m_passphrase = new QLineEdit( m_passphraseBox );
+    m_passphrase->setEchoMode( QLineEdit::Password );
+    m_confirm = new QLineEdit( m_passphraseBox );
+    m_confirm->setEchoMode( QLineEdit::Password );
+    pform->addRow( tr( "Passphrase:" ), m_passphrase );
+    pform->addRow( tr( "Confirm:" ), m_confirm );
+    m_passphraseHint = new QLabel( m_passphraseBox );
+    m_passphraseHint->setWordWrap( true );
+    pform->addRow( m_passphraseHint );
+    m_passphraseBox->setVisible( false );
+    outer->addWidget( m_passphraseBox );
+
     outer->addStretch();
     m_status = new QLabel( this );
     m_status->setWordWrap( true );
@@ -125,6 +145,37 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     connect( m_fs, qOverload< int >( &QComboBox::currentIndexChanged ), this, changed );
     connect( m_swap, qOverload< int >( &QComboBox::currentIndexChanged ), this, changed );
     connect( m_model, &StorageModel::checked, this, &DestinationPage::updateStatus );
+    connect( m_encrypt,
+             &QCheckBox::toggled,
+             this,
+             [ this, changed ]( bool on )
+             {
+                 m_passphraseBox->setVisible( on );
+                 changed();
+             } );
+    auto passphraseChanged = [ this ]
+    {
+        const QString p = m_passphrase->text();
+        QString hint;
+        if ( p.size() < 8 )
+        {
+            hint = tr( "At least 8 characters; a few unrelated words make a strong, memorable passphrase." );
+        }
+        else if ( m_confirm->text() != p )
+        {
+            hint = tr( "The passphrases do not match." );
+        }
+        else
+        {
+            hint = tr( "Keep it safe: without the passphrase the data cannot be recovered." );
+        }
+        m_passphraseHint->setText( hint );
+        updateStatus();
+        Q_EMIT choicesChanged();
+    };
+    connect( m_passphrase, &QLineEdit::textChanged, this, passphraseChanged );
+    connect( m_confirm, &QLineEdit::textChanged, this, passphraseChanged );
+    passphraseChanged();
     m_customHint->setEnabled( false );
 }
 
@@ -265,6 +316,24 @@ DestinationPage::customChosen() const
     return m_custom->isChecked();
 }
 
+bool
+DestinationPage::encryptChosen() const
+{
+    return m_encrypt->isChecked();
+}
+
+bool
+DestinationPage::passphraseOk() const
+{
+    return !encryptChosen() || ( m_passphrase->text().size() >= 8 && m_passphrase->text() == m_confirm->text() );
+}
+
+QString
+DestinationPage::passphrase() const
+{
+    return encryptChosen() ? m_passphrase->text() : QString();
+}
+
 void
 DestinationPage::updateAutomaticPlan()
 {
@@ -279,7 +348,7 @@ DestinationPage::updateAutomaticPlan()
     const QString mode = m_layout->currentData().toString();
     const QStringList useDisks = mode == QStringLiteral( "lvm" ) ? disks : QStringList { disks.first() };
     QJsonObject plan = m_model->automaticPlan( mode, useDisks, m_fs->currentData().toString(),
-                                               m_swap->currentData().toInt(), &m_autoError );
+                                               m_swap->currentData().toInt(), encryptChosen(), &m_autoError );
     if ( plan.isEmpty() )
     {
         m_preview->setText( QStringLiteral( "<span style='color:#C0392B'>%1</span>" ).arg( m_autoError.toHtmlEscaped() ) );
@@ -306,6 +375,13 @@ DestinationPage::updateAutomaticPlan()
     {
         extra = tr( "About 10 % of the volume group stays free for snapshots or more volumes later." );
     }
+    if ( encryptChosen() )
+    {
+        extra += ( extra.isEmpty() ? QString() : QStringLiteral( " " ) )
+            + ( mode == QStringLiteral( "lvm" )
+                    ? tr( "The volume group is encrypted (one passphrase for /, /home and swap); /boot is not." )
+                    : tr( "/ is encrypted and swap is a file in it; /boot is not." ) );
+    }
     if ( disks.size() > 1 && mode == QStringLiteral( "standard" ) )
     {
         extra = tr( "Standard partitions use only %1; select LVM to use all selected disks." ).arg( disks.first() );
@@ -329,6 +405,10 @@ DestinationPage::updateStatus()
     else if ( disks.isEmpty() )
     {
         text = tr( "Select at least one disk." );
+    }
+    else if ( !passphraseOk() )
+    {
+        text = tr( "Enter the encryption passphrase twice (at least 8 characters)." );
     }
     else if ( m_custom->isChecked() )
     {

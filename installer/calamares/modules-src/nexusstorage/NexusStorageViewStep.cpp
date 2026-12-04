@@ -87,7 +87,7 @@ NexusStorageViewStep::next()
     if ( m_widget->currentWidget() == m_destination && m_destination->customChosen() )
     {
         m_widget->setCurrentWidget( m_custom );
-        m_custom->enter( m_destination->selectedDisks() );
+        m_custom->enter( m_destination->selectedDisks(), m_destination->encryptChosen() );
         updateNext();
     }
 }
@@ -105,6 +105,10 @@ NexusStorageViewStep::back()
 bool
 NexusStorageViewStep::isNextEnabled() const
 {
+    if ( !m_destination->passphraseOk() )
+    {
+        return false;
+    }
     if ( m_widget->currentWidget() == m_destination && m_destination->customChosen() )
     {
         return !m_destination->selectedDisks().isEmpty() && m_model->scanError().isEmpty();
@@ -152,7 +156,7 @@ Calamares::JobList
 NexusStorageViewStep::jobs() const
 {
     Calamares::JobList list;
-    list.append( Calamares::job_ptr( new NexusStorageJob( m_model->plan() ) ) );
+    list.append( Calamares::job_ptr( new NexusStorageJob( m_model->plan(), m_destination->passphrase() ) ) );
     return list;
 }
 
@@ -186,6 +190,11 @@ NexusStorageViewStep::prettyStatus() const
         {
             lines << tr( "<b>Delete</b> %1." ).arg( p.toString() );
         }
+    }
+    if ( plan.value( QStringLiteral( "encrypt" ) ).toBool() )
+    {
+        lines << tr( "<b>Encrypted</b> with LUKS2: the passphrase is asked at every start (/boot stays "
+                     "unencrypted)." );
     }
     const QJsonObject vg = layout.value( QStringLiteral( "vg" ) ).toObject();
     if ( !vg.isEmpty() )

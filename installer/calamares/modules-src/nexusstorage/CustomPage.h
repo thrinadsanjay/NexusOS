@@ -26,7 +26,7 @@ public:
     explicit CustomPage( StorageModel* model, QWidget* parent = nullptr );
 
     /// Shown for these disks; starts a new custom plan when the disks changed.
-    void enter( const QStringList& disks );
+    void enter( const QStringList& disks, bool encrypt );
 
 private:
     // plan editing
@@ -59,6 +59,7 @@ private:
 
     StorageModel* m_model;
     QStringList m_disks;
+    bool m_encrypt = false;
     bool m_loading = false;
     int m_currentItem = -1;
     QString m_currentExisting;

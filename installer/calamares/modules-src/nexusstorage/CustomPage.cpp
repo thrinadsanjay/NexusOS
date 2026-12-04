@@ -403,8 +403,9 @@ CustomPage::setPlan( const QJsonObject& plan, int selectItem, const QString& sel
 
 // ==================================================================== entering the page
 void
-CustomPage::enter( const QStringList& disks )
+CustomPage::enter( const QStringList& disks, bool encrypt )
 {
+    m_encrypt = encrypt;
     const QJsonObject current = plan();
     QStringList planned;
     for ( const auto& v : current.value( QStringLiteral( "disks" ) ).toArray() )
@@ -415,7 +416,9 @@ CustomPage::enter( const QStringList& disks )
     m_disks = disks;
     if ( custom && planned == disks )
     {
-        rebuildTree();  // coming back: keep what the user did
+        QJsonObject keep = current;  // coming back: keep what the user did
+        keep[ QStringLiteral( "encrypt" ) ] = encrypt;
+        setPlan( keep, m_currentItem, m_currentExisting );
         return;
     }
     // A new custom plan on these disks: start from the automatic plan (it is all editable) when the
@@ -429,7 +432,7 @@ CustomPage::enter( const QStringList& disks )
     if ( empty )
     {
         QString error;
-        fresh = m_model->automaticPlan( QStringLiteral( "lvm" ), disks, QStringLiteral( "ext4" ), -1, &error );
+        fresh = m_model->automaticPlan( QStringLiteral( "lvm" ), disks, QStringLiteral( "ext4" ), -1, encrypt, &error );
     }
     if ( fresh.isEmpty() )
     {
@@ -447,6 +450,7 @@ CustomPage::enter( const QStringList& disks )
     }
     fresh[ QStringLiteral( "disks" ) ] = QJsonArray::fromStringList( disks );
     fresh[ QStringLiteral( "mode" ) ] = QStringLiteral( "custom" );
+    fresh[ QStringLiteral( "encrypt" ) ] = encrypt;
     setPlan( fresh );
 }
 
@@ -902,7 +906,7 @@ CustomPage::resetAll()
     QJsonObject p = plan();
     p[ QStringLiteral( "mode" ) ] = QString();  // makes enter() start over
     m_model->setPlan( p );
-    enter( m_disks );
+    enter( m_disks, m_encrypt );
 }
 
 void
@@ -921,7 +925,7 @@ CustomPage::createAutomatically( const QString& mode )
     }
     QString error;
     QJsonObject fresh = m_model->automaticPlan( mode, mode == QStringLiteral( "lvm" ) ? m_disks : m_disks.mid( 0, 1 ),
-                                                defaultFs(), -1, &error );
+                                                defaultFs(), -1, m_encrypt, &error );
     if ( fresh.isEmpty() )
     {
         QMessageBox::warning( this, tr( "Create automatically" ), error );
@@ -929,6 +933,7 @@ CustomPage::createAutomatically( const QString& mode )
     }
     fresh[ QStringLiteral( "disks" ) ] = QJsonArray::fromStringList( m_disks );
     fresh[ QStringLiteral( "mode" ) ] = QStringLiteral( "custom" );
+    fresh[ QStringLiteral( "encrypt" ) ] = m_encrypt;
     setPlan( fresh );
 }
 

@@ -13,9 +13,10 @@
 #include <QJsonDocument>
 #include <QProcess>
 
-NexusStorageJob::NexusStorageJob( const QJsonObject& plan, QObject* parent )
+NexusStorageJob::NexusStorageJob( const QJsonObject& plan, const QString& passphrase, QObject* parent )
     : Calamares::Job( parent )
     , m_plan( plan )
+    , m_passphrase( passphrase )
 {
 }
 
@@ -47,7 +48,19 @@ NexusStorageJob::exec()
     cDebug() << "nexusos-storage apply" << planFile;
 
     QProcess process;
-    process.start( StorageModel::tool(), { QStringLiteral( "apply" ), planFile, QStringLiteral( "--yes" ) } );
+    const bool encrypt = m_plan.value( QStringLiteral( "encrypt" ) ).toBool();
+    QStringList args { QStringLiteral( "apply" ), planFile, QStringLiteral( "--yes" ) };
+    if ( encrypt )
+    {
+        args << QStringLiteral( "--passphrase-stdin" );
+    }
+    process.start( StorageModel::tool(), args );
+    if ( encrypt )  // the passphrase never goes into a file or onto a command line
+    {
+        process.waitForStarted();
+        process.write( m_passphrase.toUtf8() + '\n' );
+    }
+    process.closeWriteChannel();
     if ( !process.waitForFinished( 60 * 60 * 1000 ) )
     {
         process.kill();

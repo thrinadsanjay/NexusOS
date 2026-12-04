@@ -44,6 +44,7 @@ public:
                                const QStringList& disks,
                                const QString& fs,
                                int swapMib,
+                               bool encrypt,
                                QString* error ) const;
 
     const QJsonObject& plan() const { return m_plan; }

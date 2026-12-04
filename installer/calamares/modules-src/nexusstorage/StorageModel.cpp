@@ -117,12 +117,17 @@ StorageModel::automaticPlan( const QString& mode,
                              const QStringList& disks,
                              const QString& fs,
                              int swapMib,
+                             bool encrypt,
                              QString* error ) const
 {
     QStringList args { QStringLiteral( "auto" ), QStringLiteral( "--mode" ), mode, QStringLiteral( "--fs" ), fs };
     for ( const QString& d : disks )
     {
         args << QStringLiteral( "--disk" ) << d;
+    }
+    if ( encrypt )
+    {
+        args << QStringLiteral( "--encrypt" );
     }
     if ( swapMib >= 0 )
     {
