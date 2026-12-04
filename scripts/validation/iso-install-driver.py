@@ -94,6 +94,20 @@ def move_click(x: int, y: int, img: Image.Image, double: bool = False) -> None:
     time.sleep(1.5)
 
 
+def scroll_down(x: int, y: int, img: Image.Image, notches: int = 5) -> None:
+    """Turn the mouse wheel over (x, y), for pages taller than the window."""
+    sx, sy = int(x * 32767 / img.width), int(y * 32767 / img.height)
+    qmp.cmd(
+        "input-send-event",
+        events=[{"type": "abs", "data": {"axis": "x", "value": sx}}, {"type": "abs", "data": {"axis": "y", "value": sy}}],
+    )
+    for _ in range(notches):
+        for down in (True, False):
+            qmp.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
+        time.sleep(0.2)
+    time.sleep(1)
+
+
 KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab"}
 
 
@@ -351,6 +365,9 @@ def install() -> None:
         texts = " ".join(w.text for w in ocr(img))
         check("swap" in texts and "/boot" in texts, "erase: standard plan with /boot, swap and /")
     elif SCENARIO == "encrypted":  # automatic LVM, encrypted
+        img = screenshot()
+        if not find(img, "Encrypt my data"):  # below the fold on small windows
+            scroll_down(720, 500, img)
         click("Encrypt my data", timeout=60, name="encrypt")
         time.sleep(3)  # the fields appear, the page scrolls to them and focuses the first
         for label in ("Passphrase", "Confirm"):

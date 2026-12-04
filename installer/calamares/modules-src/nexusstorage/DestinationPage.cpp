@@ -67,7 +67,7 @@ DestinationPage::DestinationPage( StorageModel* model, QWidget* parent )
     scroll->setWidgetResizable( true );
     scroll->setFrameShape( QFrame::NoFrame );
     scroll->setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
-    scroll->setMinimumHeight( 190 );
+    scroll->setFixedHeight( 112 );  // the cards, plus a horizontal scroll bar when many disks
     auto* rowWidget = new QWidget( scroll );
     m_diskRow = new QHBoxLayout( rowWidget );
     m_diskRow->setContentsMargins( 0, 0, 0, 0 );
@@ -261,13 +261,15 @@ DestinationPage::refreshDisks()
         const QJsonObject disk = d.toObject();
         auto* b = new QToolButton( this );
         b->setCheckable( true );
-        b->setToolButtonStyle( Qt::ToolButtonTextUnderIcon );
+        // icon beside the text: compact enough that the whole page (with Encryption) fits the
+        // installer window without scrolling
+        b->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
         b->setIcon( QIcon::fromTheme( disk.value( QStringLiteral( "removable" ) ).toBool()
                                           ? QStringLiteral( "drive-removable-media" )
                                           : QStringLiteral( "drive-harddisk" ) ) );
-        b->setIconSize( QSize( 48, 48 ) );
+        b->setIconSize( QSize( 40, 40 ) );
         b->setText( diskText( disk ) );
-        b->setMinimumSize( 180, 170 );
+        b->setMinimumSize( 220, 92 );
         b->setStyleSheet( QString::fromLatin1( kCardStyle ) );
         b->setProperty( "path", disk.value( QStringLiteral( "path" ) ).toString() );
         const bool live = disk.value( QStringLiteral( "live" ) ).toBool();
