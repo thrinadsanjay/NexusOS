@@ -14,7 +14,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DEB_DIR="$REPO_ROOT/build/debs"
-IMAGE="ubuntu:26.04"
+IMAGE="docker.io/library/ubuntu:26.04"
 while [ $# -gt 0 ]; do
     case "$1" in
         --image) IMAGE="$2"; shift 2 ;;

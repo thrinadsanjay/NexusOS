@@ -51,7 +51,7 @@ else
     if docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
         fail "rootless Docker: the ISO build needs privileged containers (use rootful Docker)"
     fi
-    if docker run --rm --privileged ubuntu:26.04 sh -c 'mkdir -p /t/proc && mount -t proc proc /t/proc && umount /t/proc' >/dev/null 2>&1; then
+    if docker run --rm --privileged docker.io/library/ubuntu:26.04 sh -c 'mkdir -p /t/proc && mount -t proc proc /t/proc && umount /t/proc' >/dev/null 2>&1; then
         ok "Docker runs privileged containers (needed for the ISO build)"
     else
         fail "Docker cannot run privileged containers or pull ubuntu:26.04 (rootless Docker/Podman, CI runner or Kubernetes pod?)"

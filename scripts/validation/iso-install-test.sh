@@ -46,7 +46,7 @@ disk_args=()
 docker run --rm --security-opt label=disable "${kvm_args[@]}" -e SCENARIO="$SCENARIO" -e UEFI="$UEFI" -e KEEP_DISK="$KEEP_DISK" \
     -e FIRSTBOOT_ONLY="${FIRSTBOOT_DISK:+1}" "${disk_args[@]}" \
     -v "$ISO:/test.iso:ro" -v "$OUT:/out" -v "$HERE/iso-install-driver.py:/checks/driver.py:ro" \
-    ubuntu:26.04 bash -euo pipefail -c '
+    docker.io/library/ubuntu:26.04 bash -euo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq && apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf \
     python3 python3-pil tesseract-ocr tesseract-ocr-eng >/dev/null

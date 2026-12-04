@@ -10,7 +10,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-IMAGE="ubuntu:26.04"
+IMAGE="docker.io/library/ubuntu:26.04"
 OUT_DIR="$REPO_ROOT/build/debs"
 packages=()
 
