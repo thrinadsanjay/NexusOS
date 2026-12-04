@@ -384,14 +384,17 @@ def install() -> None:
             scroll_down(720, 500, img)
         click("Encrypt my data", timeout=60, name="encrypt")
         time.sleep(3)  # the fields appear, the page scrolls to them and focuses the first
-        for label in ("Passphrase", "Confirm"):
-            img = screenshot()
-            pos = find(img, label)
-            if not pos:
-                raise TimeoutError(f"{label} field not found")
-            move_click(pos[0] + 140, pos[1], img)  # the field right of its label
-            type_text(LUKS_PASSPHRASE)
-            time.sleep(1)
+        # The installer puts the cursor in Passphrase ("passphrase" also appears in the checkbox
+        # label, so that word cannot locate the field); Confirm is clicked by its label.
+        type_text(LUKS_PASSPHRASE)
+        time.sleep(1)
+        img = screenshot()
+        pos = find(img, "Confirm")
+        if not pos:
+            raise TimeoutError("Confirm field not found")
+        move_click(pos[0] + 140, pos[1], img)  # the field right of its label
+        type_text(LUKS_PASSPHRASE)
+        time.sleep(1)
         wait_for("will be deleted", 120, "encrypted-planned")
         img = screenshot("encrypted-plan")
         texts = " ".join(w.text for w in ocr(img))
