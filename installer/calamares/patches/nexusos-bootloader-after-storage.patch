@@ -1,0 +1,15 @@
+Description: the boot loader step follows the NexusOS storage step
+ NexusOS replaces the partition module with its nexusstorage module, which stores the same
+ partition list, boot loader path and firmware type; Calamares refused to start because the
+ bootloader module required "partition" before it.
+Author: NexusOS contributors
+Forwarded: not-needed
+---
+--- a/src/modules/bootloader/module.desc	2026-12-04 11:34:06.631361267 +0000
++++ b/src/modules/bootloader/module.desc	2026-12-04 11:34:06.633084200 +0000
+@@ -7,4 +7,4 @@
+ script:     "main.py"
+ # The partition module sets up the EFI firmware type
+ # global key, which is used to decide how to install.
+-requiredModules: [ "partition" ]
++requiredModules: [ "nexusstorage" ]

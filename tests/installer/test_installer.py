@@ -355,3 +355,11 @@ def test_storage_module_is_built_into_calamares():
     assert '"apply"' in job and '"--yes"' in job
     model = (mod / "StorageModel.cpp").read_text()
     assert '"apply"' not in model  # the screens only scan, plan and check
+
+
+def test_bootloader_follows_the_storage_step():
+    # bootloader's module.desc required "partition" before it: Calamares would not start
+    patch = (CAL / "patches" / "nexusos-bootloader-after-storage.patch").read_text()
+    assert '+requiredModules: [ "nexusstorage" ]' in patch
+    execs = _yaml(CAL / "settings.conf")["sequence"][1]["exec"]
+    assert execs.index("nexusstorage") < execs.index("bootloader")
