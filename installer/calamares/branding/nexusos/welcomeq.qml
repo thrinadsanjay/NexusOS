@@ -30,6 +30,20 @@ Page {
     readonly property bool warnings: !checking && reqs.satisfiedMandatory && !reqs.satisfiedRequirements
     readonly property color stateColor: checking ? muted : (blocked ? red : (warnings ? amber : teal))
 
+    // Short labels for passed checks (Calamares' own texts are sentence fragments such as
+    // "is plugged in to a power source")
+    function passed(name, fallback) {
+        switch (name) {
+        case "storage": return qsTr("Enough disk space");
+        case "ram": return qsTr("Enough memory");
+        case "power": return qsTr("Connected to a power source");
+        case "internet": return qsTr("Connected to the Internet");
+        case "root": return qsTr("Running with administrator rights");
+        case "screen": return qsTr("Screen size is fine");
+        }
+        return fallback;
+    }
+
     // What an unmet requirement means for the user, and what to do about it
     function hint(name, mandatory) {
         switch (name) {
@@ -160,14 +174,14 @@ Page {
             Layout.topMargin: 12
             Layout.minimumHeight: 60
             clip: true
-            spacing: 6
+            spacing: 4
             model: page.reqs
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             delegate: Rectangle {
                 width: ListView.view.width
-                implicitHeight: row.implicitHeight + 18
+                implicitHeight: row.implicitHeight + (satisfied ? 8 : 16)
                 radius: 8
                 color: satisfied ? "transparent" : Qt.rgba(1, 1, 1, 0.03)
                 border.color: satisfied ? "transparent" : page.line
@@ -190,7 +204,7 @@ Page {
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: satisfied ? details : negatedText
+                            text: satisfied ? page.passed(name, details) : negatedText
                             color: satisfied ? page.muted : page.text
                             font.pixelSize: 14
                             font.weight: satisfied ? Font.Normal : Font.Medium
