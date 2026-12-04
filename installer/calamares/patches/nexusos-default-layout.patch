@@ -32,7 +32,7 @@ Author: NexusOS contributors
 Forwarded: not-needed
 ---
 --- a/src/modules/partition/core/PartitionLayout.cpp	2026-12-04 08:30:03.810687482 +0000
-+++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-04 08:30:03.816510802 +0000
++++ b/src/modules/partition/core/PartitionLayout.cpp	2026-12-04 09:11:22.781389048 +0000
 @@ -24,6 +24,7 @@
  #include "utils/Variant.h"
  
@@ -71,7 +71,7 @@ Forwarded: not-needed
                                                              currentSector + sectors - 1,
                                                              luksFsType,
 --- a/src/modules/partition/core/PartitionCoreModule.h	2026-12-04 08:30:03.827190239 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-04 08:30:03.829489364 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.h	2026-12-04 09:11:22.782834839 +0000
 @@ -98,6 +98,16 @@
       */
      void init();
@@ -98,7 +98,7 @@ Forwarded: not-needed
      void updateIsDirty();
      void scanForEfiSystemPartitions();
 --- a/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-04 08:30:04.030687495 +0000
-+++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-04 08:30:04.032602389 +0000
++++ b/src/modules/partition/core/PartitionCoreModule.cpp	2026-12-04 09:11:22.792004251 +0000
 @@ -444,10 +444,60 @@
  
      DeviceInfo* deviceInfo = new DeviceInfo( device );
@@ -162,7 +162,7 @@ Forwarded: not-needed
  }
  
 --- a/src/modules/partition/gui/PartitionPage.h	2026-12-04 08:30:04.154687502 +0000
-+++ b/src/modules/partition/gui/PartitionPage.h	2026-12-04 08:30:04.158687502 +0000
++++ b/src/modules/partition/gui/PartitionPage.h	2026-12-04 09:11:22.796715113 +0000
 @@ -41,6 +41,12 @@
      int selectedDeviceIndex();
      void selectDeviceByIndex( int index );
@@ -192,7 +192,7 @@ Forwarded: not-needed
      void onNewPartitionTableClicked();
      void onNewVolumeGroupClicked();
 --- a/src/modules/partition/gui/PartitionPage.cpp	2026-12-04 08:30:04.172368168 +0000
-+++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-04 08:30:04.174113995 +0000
++++ b/src/modules/partition/gui/PartitionPage.cpp	2026-12-04 09:11:22.801734163 +0000
 @@ -20,6 +20,7 @@
  #include "core/DeviceModel.h"
  #include "core/KPMHelpers.h"
@@ -529,7 +529,7 @@ Forwarded: not-needed
          = new CreateVolumeGroupDialog( vgName, selectedPVs, availablePVs, peSize, this );
  
 --- a/src/modules/partition/gui/ChoicePage.h	2026-12-04 08:30:04.181892007 +0000
-+++ b/src/modules/partition/gui/ChoicePage.h	2026-12-04 08:30:04.183507614 +0000
++++ b/src/modules/partition/gui/ChoicePage.h	2026-12-04 09:11:22.806871897 +0000
 @@ -88,6 +88,11 @@
      int lastSelectedDeviceIndex();
      void setLastSelectedDeviceIndex( int index );
@@ -551,18 +551,19 @@ Forwarded: not-needed
      int m_osproberEntriesCount = -1;
      QString m_osproberOneEntryName;
 --- a/src/modules/partition/gui/ChoicePage.cpp	2026-12-04 08:30:04.322687512 +0000
-+++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-04 08:30:04.325601551 +0000
-@@ -51,6 +51,9 @@
++++ b/src/modules/partition/gui/ChoicePage.cpp	2026-12-04 09:11:22.811963058 +0000
+@@ -51,6 +51,10 @@
  #include <QButtonGroup>
  #include <QComboBox>
  #include <QDir>
 +#include <QFile>
 +#include <QFileInfo>
 +#include <QRegularExpression>
++#include <QSignalBlocker>
  #include <QFutureWatcher>
  #include <QLabel>
  #include <QListView>
-@@ -168,6 +171,115 @@
+@@ -168,6 +172,115 @@
      }
  }
  
@@ -678,7 +679,7 @@ Forwarded: not-needed
  void
  ChoicePage::init( PartitionCoreModule* core )
  {
-@@ -184,8 +296,16 @@
+@@ -184,8 +297,27 @@
               {
                   setModelToComboBox( m_drivesCombo, core->deviceModel() );
                   m_drivesCombo->setCurrentIndex( m_lastSelectedDeviceIndex );
@@ -691,11 +692,22 @@ Forwarded: not-needed
 +    connect( core->deviceModel(),
 +             &QAbstractItemModel::modelReset,
 +             this,
-+             [ this ] { nexusDisksOnly( m_drivesCombo, m_core->deviceModel() ); } );
++             [ this ]
++             {
++                 // quietly: a device added behind this page (LVM layout) must not re-run the
++                 // device choice and reset the installation choice
++                 const QSignalBlocker blocker( m_drivesCombo );
++                 nexusDisksOnly( m_drivesCombo, m_core->deviceModel() );
++                 m_lastSelectedDeviceIndex = m_drivesCombo->currentIndex();
++                 if ( isVisible() )
++                 {
++                     applyDeviceChoice();
++                 }
++             } );
  
      connect( m_drivesCombo, qOverload< int >( &QComboBox::currentIndexChanged ), this, &ChoicePage::applyDeviceChoice );
      connect( m_encryptWidget, &EncryptWidget::stateChanged, this, &ChoicePage::onEncryptWidgetStateChanged );
-@@ -273,6 +393,25 @@
+@@ -273,6 +405,25 @@
          Calamares::defaultPixmap( Calamares::PartitionReplaceOs, Calamares::Original, iconSize ) );
      m_replaceButton->addToGroup( m_grp, InstallChoice::Replace );
  
@@ -721,29 +733,32 @@ Forwarded: not-needed
      // Fill up swap options
      if ( m_config->swapChoices().count() > 1 )
      {
-@@ -1211,9 +1350,42 @@
+@@ -1211,9 +1362,45 @@
      m_beforePartitionBarsView->setSelectionMode( previewSelectionMode );
      m_beforePartitionLabelsView->setSelectionMode( previewSelectionMode );
  
 +    if ( choice == InstallChoice::Erase && nexusLvmChosen() && m_previewAfterLabel )
 +    {
 +        // The LVM layout is created by nexusos-lvm-layout after confirmation (Next): describe it
++        // in the full-width message line instead of drawing partitions
 +        if ( m_previewAfterFrame )
 +        {
 +            m_previewAfterFrame->hide();
 +        }
-+        m_previewAfterLabel->setText(
-+            tr( "After: %1/boot (2 GiB) and the LVM volume group <b>nexus</b> on the rest of the disk, with "
-+                "the root volume (half the group, at least 30 GiB) and swap. The rest of the group stays free "
-+                "for more volumes. The disk is prepared when you click <b>Next</b>, after a confirmation." )
++        m_previewAfterLabel->hide();
++        m_messageLabel->setText(
++            tr( "<b>After:</b> %1/boot (2 GiB) and the LVM volume group <b>nexus</b> on the rest of the disk, "
++                "with the root volume (half the group, at least 30 GiB) and swap. The rest of the group stays "
++                "free for more volumes. The disk is prepared when you click <b>Next</b>, after a confirmation." )
 +                .arg( PartUtils::isEfiSystem() ? tr( "an EFI system partition (1 GiB), " ) : QString() ) );
-+        m_previewAfterLabel->setWordWrap( true );
-+        m_previewAfterLabel->show();
++        m_messageLabel->setWordWrap( true );
++        m_messageLabel->setProperty( "nexusLvm", true );
++        m_messageLabel->show();
 +    }
-+    else if ( m_previewAfterLabel )
++    else if ( m_messageLabel->property( "nexusLvm" ).toBool() )
 +    {
-+        m_previewAfterLabel->setText( tr( "After:", "@label" ) );
-+        m_previewAfterLabel->setWordWrap( false );
++        m_messageLabel->setProperty( "nexusLvm", false );
++        m_messageLabel->hide();
 +    }
 +
      updateNextEnabled();
@@ -764,7 +779,7 @@ Forwarded: not-needed
  void
  ChoicePage::setupEfiSystemPartitionSelector()
  {
-@@ -1363,7 +1535,14 @@
+@@ -1363,7 +1550,14 @@
          }
          if ( ( *it )->isMounted() )
          {
@@ -780,7 +795,7 @@ Forwarded: not-needed
          }
      }
  
-@@ -1737,9 +1916,7 @@
+@@ -1737,9 +1931,7 @@
                                       "You will be able to review and confirm your choices "
                                       "before any change is made to the storage device." ) );
  
@@ -791,7 +806,7 @@ Forwarded: not-needed
  
          m_alongsideButton->setText( tr( "<strong>Install alongside</strong><br/>"
                                          "The installer will shrink a partition to make room for %1." )
-@@ -1764,9 +1941,7 @@
+@@ -1764,9 +1956,7 @@
                                              "The installer will shrink a partition to make room for %1." )
                                              .arg( Calamares::Branding::instance()->shortVersionedName() ) );
  
@@ -802,7 +817,7 @@ Forwarded: not-needed
  
              m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
                                            "Replaces a partition with %1." )
-@@ -1784,9 +1959,7 @@
+@@ -1784,9 +1974,7 @@
                                              "The installer will shrink a partition to make room for %1." )
                                              .arg( Calamares::Branding::instance()->shortVersionedName() ) );
  
@@ -813,7 +828,7 @@ Forwarded: not-needed
  
              m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
                                            "Replaces a partition with %1." )
-@@ -1806,9 +1979,7 @@
+@@ -1806,9 +1994,7 @@
                                          "The installer will shrink a partition to make room for %1." )
                                          .arg( Calamares::Branding::instance()->shortVersionedName() ) );
  
@@ -825,7 +840,7 @@ Forwarded: not-needed
          m_replaceButton->setText( tr( "<strong>Replace a partition</strong><br/>"
                                        "Replaces a partition with %1." )
 --- a/src/modules/partition/PartitionViewStep.h	2026-12-04 08:30:04.334198239 +0000
-+++ b/src/modules/partition/PartitionViewStep.h	2026-12-04 08:30:04.335777976 +0000
++++ b/src/modules/partition/PartitionViewStep.h	2026-12-04 09:11:22.817345136 +0000
 @@ -82,6 +82,9 @@
      Calamares::RequirementsList checkRequirements() override;
  
@@ -837,7 +852,7 @@ Forwarded: not-needed
      void continueLoading();
  
 --- a/src/modules/partition/PartitionViewStep.cpp	2026-12-04 08:30:04.345228473 +0000
-+++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-04 08:30:04.346732102 +0000
++++ b/src/modules/partition/PartitionViewStep.cpp	2026-12-04 09:11:22.822584746 +0000
 @@ -16,6 +16,7 @@
  #include "Config.h"
  #include "core/BootLoaderModel.h"
@@ -882,7 +897,7 @@ Forwarded: not-needed
      }
  }
  
-@@ -444,9 +459,104 @@
+@@ -444,9 +459,105 @@
      return true;
  }
  
@@ -966,7 +981,8 @@ Forwarded: not-needed
 +        m_manualPartitionPage = new PartitionPage( m_core, *m_config );
 +        m_widget->addWidget( m_manualPartitionPage );
 +    }
-+    m_core->revertAllDevices();  // drop the planned erase layout; the disk is prepared for LVM instead
++    // No revert here: reverting replaces the Device objects (and resets the device lists) under
++    // the pages. The planned erase jobs are dropped when the layout tool re-reads the disks.
 +    m_widget->setCurrentWidget( m_manualPartitionPage );
 +    m_manualPartitionPage->selectDeviceByIndex( m_choicePage->lastSelectedDeviceIndex() );
 +    m_manualPartitionPage->nexusApplyLvmLayout( device, fs, 0, nexusSwapGiB( m_config->swapChoice() ) );
@@ -987,7 +1003,7 @@ Forwarded: not-needed
      if ( m_widget->currentWidget() == m_choicePage )
      {
          auto choice = m_config->installChoice();
-@@ -495,6 +605,12 @@
+@@ -495,6 +606,12 @@
      {
          auto* table = device->partitionTable();
          cDebug() << "Found device for bootloader" << device->deviceNode();
@@ -1001,7 +1017,7 @@ Forwarded: not-needed
          {
              // So this is a BIOS system, and the bootloader will be installed on a GPT system
 --- a/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-04 08:30:04.355349800 +0000
-+++ b/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-04 08:30:04.357214042 +0000
++++ b/src/modules/partition/jobs/CreatePartitionTableJob.cpp	2026-12-04 09:11:22.827499238 +0000
 @@ -25,6 +25,8 @@
  #include <kpmcore/util/report.h>
  
