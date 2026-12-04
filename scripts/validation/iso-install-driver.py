@@ -343,7 +343,8 @@ def install() -> None:
         wait_for("will be deleted", 120, "auto-lvm-planned")
         img = screenshot("auto-lvm-plan")
         texts = " ".join(w.text for w in ocr(img))
-        check("/home" in texts and "nexus" in texts, "auto-lvm: LVM plan with / and /home in the volume group")
+        # the preview rows read "... LVM volume in nexus" (the Layout list also mentions /home)
+        check(texts.count("nexus") >= 2, "auto-lvm: LVM plan with the volumes in the volume group nexus")
     else:  # custom: start from the suggested layout, add a mount point
         click("Custom: choose", timeout=60, name="custom-choice")
         click("Next", name="custom-next")
