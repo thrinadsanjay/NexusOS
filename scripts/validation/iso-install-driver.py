@@ -327,7 +327,12 @@ def install() -> None:
     if SCENARIO == "live-apps":
         live_apps()
         return
-    click("Next", name="welcome-next")
+    # the welcome page is dark: OCR may not read the Next button beside it; Alt+N is its shortcut
+    try:
+        click("Next", timeout=30, name="welcome-next")
+    except TimeoutError:
+        print("      Next not read on the welcome page, pressing Alt+N", flush=True)
+        key("alt", "n")
     wait_for("Region", 300, "location")
     click("Next", name="location-next")
     wait_for("Keyboard mode", 300, "keyboard")  # OCR often drops the "l:" of "model:"
