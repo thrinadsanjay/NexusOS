@@ -19,7 +19,7 @@ override_dh_auto_install:
 	install -d $(P)/etc/calamares/modules
 	install -m 0644 calamares/modules/*.conf $(P)/etc/calamares/modules/
 	install -D -m 0644 calamares/branding/nexusos/branding.desc $(BRAND)/branding.desc
-	install -m 0644 calamares/branding/nexusos/show.qml $(BRAND)/show.qml
+	install -m 0644 calamares/branding/nexusos/show.qml calamares/branding/nexusos/welcomeq.qml $(BRAND)/
 	install -m 0644 debian/rendered/logo.png debian/rendered/icon.png debian/rendered/welcome.png $(BRAND)/
 	# Live session launcher, desktop icon helper and log helper
 	install -D -m 0755 live/nexusos-install $(P)/usr/bin/nexusos-install

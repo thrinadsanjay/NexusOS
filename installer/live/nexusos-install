@@ -73,6 +73,16 @@ if [ -n "$log_follow" ]; then
     sleep 2
     kill "$log_follow" 2>/dev/null || true
 fi
+# Give the live user a readable copy of the installer log (after a failure the error dialog
+# points there): ~/nexusos-installer.log, owned by that user. The live session only.
+live_user=${SUDO_USER:-}
+if [ -n "$live_user" ] && [ "$live_user" != root ] && [ -f /root/.cache/calamares/session.log ]; then
+    home=$(getent passwd "$live_user" | cut -d: -f6)
+    if [ -n "$home" ] && [ -d "$home" ]; then
+        install -m 0644 -o "$live_user" -g "$(id -gn "$live_user")" /root/.cache/calamares/session.log \
+            "$home/nexusos-installer.log" 2>/dev/null || true
+    fi
+fi
 if [ "$rc" -ne 0 ]; then
     # The installer stopped abnormally (a crash, or a failure it could not report itself). Point
     # the user to its log, and copy the end of the log to the serial port when there is one (test

@@ -64,7 +64,7 @@ CALAMARES_MODULES = {
     "umount",
     "unpackfs",
     "users",
-    "welcome",
+    "welcomeq",  # QML welcome page: installer/calamares/branding/nexusos/welcomeq.qml
 }
 
 
@@ -375,3 +375,25 @@ def test_encryption_passphrase_reaches_the_engine_on_stdin_only():
     assert "QLineEdit::Password" in page and "size() >= 8" in page
     finalize = _yaml(CAL / "modules" / "shellprocess_nexusos_finalize.conf")["script"]
     assert any("${gs[nexusSwapFileMib]}" in step["command"] for step in finalize)
+
+
+def test_welcome_page_is_the_nexusos_qml_page():
+    # The NexusOS welcome page (requirements as a checklist with plain-language hints) replaces
+    # the stock widget page; welcomeq loads it from the branding directory only.
+    assert "welcomeq" in _yaml(CAL / "settings.conf")["sequence"][0]["show"]
+    conf = _yaml(CAL / "modules" / "welcomeq.conf")
+    assert conf["qmlSearch"] == "branding" and "internet" in conf["requirements"]["check"]
+    qml = (CAL / "branding" / "nexusos" / "welcomeq.qml").read_text()
+    assert "config.requirementsModel" in qml and "config.languagesModel" in qml
+    assert "Welcome to %1" in qml  # the install test waits for "Welcome to"
+    assert "io.calamares.core" not in qml  # not needed; keeps the page loadable on its own
+    rules = (ROOT / "packages" / "calamares-settings-nexusos" / "debian" / "rules").read_text()
+    assert "calamares/branding/nexusos/welcomeq.qml" in rules
+
+
+def test_failure_dialog_always_shows_the_message_and_the_log():
+    patch = (CAL / "patches" / "nexusos-error-dialog.patch").read_text()
+    assert "ui->gridLayout->addWidget( ui->informativeTextLabel" in patch
+    assert "nexusos-installer.log" in patch and "Copy details" in patch
+    launcher = (ROOT / "installer" / "live" / "nexusos-install").read_text()
+    assert '"$home/nexusos-installer.log"' in launcher

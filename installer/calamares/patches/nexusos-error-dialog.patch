@@ -1,0 +1,93 @@
+Description: clearer installation-failed dialog
+ The failure message sat inside the details area, which is hidden when a failure has no
+ details: the dialog then showed only "Installation Failed". Always show the message, say
+ where the installer log is, add a "Copy details" button and use the NexusOS colours.
+Author: NexusOS contributors
+Forwarded: not-needed
+---
+--- a/src/libcalamaresui/widgets/ErrorDialog.cpp	2026-12-04 15:48:38.076812941 +0000
++++ b/src/libcalamaresui/widgets/ErrorDialog.cpp	2026-12-04 15:48:57.226661476 +0000
+@@ -11,8 +11,12 @@
+ #include "ui_ErrorDialog.h"
+ 
+ #include "widgets/TranslationFix.h"
++#include <QApplication>
++#include <QClipboard>
+ #include <QDialogButtonBox>
+ #include <QIcon>
++#include <QLabel>
++#include <QPushButton>
+ 
+ namespace Calamares
+ {
+@@ -22,9 +26,50 @@
+     , ui( new Ui::ErrorDialog )
+ {
+     ui->setupUi( this );
+-    ui->iconLabel->setPixmap( QIcon::fromTheme( "dialog-error" ).pixmap( 64 ) );
++    ui->iconLabel->setPixmap( QIcon::fromTheme( "dialog-error" ).pixmap( 48 ) );
+     ui->detailsWidget->hide();
+     ui->offerWebPasteLabel->hide();
++
++    // NexusOS: the message is always shown. Upstream keeps it inside the details area, which is
++    // hidden when there are no details, so such failures showed only the heading.
++    ui->gridLayout->addWidget( ui->informativeTextLabel, 3, 0, 1, 2 );
++    ui->informativeTextLabel->setWordWrap( true );
++    ui->informativeTextLabel->setTextInteractionFlags( Qt::TextSelectableByMouse );
++    ui->label->setText( tr( "Technical details:" ) );
++    auto* hint = new QLabel( tr( "Nothing more is changed on your disks. The full installer log is "
++                                 "<b>/root/.cache/calamares/session.log</b>; when this window is closed it "
++                                 "is also copied to your home folder as <b>nexusos-installer.log</b> "
++                                 "(open Files or Terminal from the launcher)." ),
++                             this );
++    hint->setObjectName( QStringLiteral( "nexusHint" ) );
++    hint->setWordWrap( true );
++    hint->setTextInteractionFlags( Qt::TextSelectableByMouse );
++    ui->gridLayout->addWidget( hint, 6, 0, 1, 2 );
++    auto* copy = ui->buttonBox->addButton( tr( "Copy details" ), QDialogButtonBox::ActionRole );
++    connect( copy,
++             &QPushButton::clicked,
++             this,
++             [ this ]
++             {
++                 QApplication::clipboard()->setText(
++                     ui->informativeTextLabel->text() + QStringLiteral( "\n\n" ) + ui->detailsBrowser->toPlainText() );
++             } );
++    setMinimumWidth( 620 );
++    // NexusOS colours (desktop, installer sidebar); the dialog has no parent, so it does not
++    // inherit the installer window's style.
++    setStyleSheet( QStringLiteral(
++        "QDialog { background: #0F1F24; }"
++        "QLabel { color: #E8F1F2; font-size: 14px; }"
++        "QLabel#headingLabel { color: #F08A8A; font-size: 19px; }"
++        "QLabel#label { color: #9DB3B7; font-size: 12px; margin-top: 6px; }"
++        "QLabel#nexusHint { color: #9DB3B7; font-size: 12px; background: #12262C; border: 1px solid #1F3A40;"
++        " border-radius: 6px; padding: 8px 10px; }"
++        "QTextBrowser { background: #0B171B; color: #C9D8DA; border: 1px solid #1F3A40; border-radius: 6px;"
++        " font-family: monospace; font-size: 12px; padding: 4px; }"
++        "QPushButton { background: #16323A; color: #E8F1F2; border: 1px solid #2A4C54; border-radius: 6px;"
++        " padding: 6px 18px; min-width: 80px; }"
++        "QPushButton:hover { border-color: #31C6BD; }"
++        "QPushButton:default { background: #1F9E96; border-color: #31C6BD; }" ) );
+ }
+ 
+ ErrorDialog::~ErrorDialog()
+--- a/src/libcalamaresui/ViewManager.cpp	2026-12-04 15:48:38.078809449 +0000
++++ b/src/libcalamaresui/ViewManager.cpp	2026-12-04 15:48:57.226816450 +0000
+@@ -152,11 +152,13 @@
+     cDebug() << Logger::SubEntry << "- message:" << message;
+     cDebug() << Logger::SubEntry << "- details:" << Logger::NoQuote << details;
+ 
+-    QString heading = Calamares::Settings::instance()->isSetupMode() ? tr( "Setup Failed", "@title" )
+-                                                                     : tr( "Installation Failed", "@title" );
++    // NexusOS: say what happened in plain words (was "Installation Failed" in a window titled "Error")
++    QString heading = Calamares::Settings::instance()->isSetupMode()
++        ? tr( "Setup Failed", "@title" )
++        : tr( "The installation could not be completed", "@title" );
+ 
+     ErrorDialog* errorDialog = new ErrorDialog();
+-    errorDialog->setWindowTitle( tr( "Error", "@title" ) );
++    errorDialog->setWindowTitle( tr( "%1 installer", "@title" ).arg( Calamares::Branding::instance()->shortProductName() ) );
+     errorDialog->setHeading( "<strong>" + heading + "</strong>" );
+     errorDialog->setInformativeText( message );
+     errorDialog->setShouldOfferWebPaste( Calamares::Branding::instance()->uploadServer() );
