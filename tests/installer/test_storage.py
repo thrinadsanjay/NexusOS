@@ -481,7 +481,7 @@ def test_apply_encrypted_lvm(monkeypatch, tmp_path):
     assert pv["mountPoint"] == "" and pv["claimed"] is False and pv["fsName"] == "luks2"
     boot = next(p for p in gs["partitions"] if p["mountPoint"] == "/boot")
     assert "luksMapperName" not in boot
-    assert gs["filesystem_use"]["luks2"] is True and gs["nexusSwapFileMib"] == 0
+    assert gs["filesystem_use"]["luks2"] is True and gs["nexusSwapFileMib"] == "0"
 
 
 def test_apply_encrypted_standard(monkeypatch, tmp_path):
@@ -491,7 +491,7 @@ def test_apply_encrypted_standard(monkeypatch, tmp_path):
     root = next(p for p in gs["partitions"] if p["mountPoint"] == "/")
     assert root["device"] == "/dev/sda3" and root["luksMapperName"] == "luks-uuid-sda3" and root["claimed"] is True
     assert "mkfs.ext4 -F -q -L nexus-root /dev/mapper/luks-uuid-sda3" in [" ".join(c) for c in rec.calls]
-    assert gs["nexusSwapFileMib"] == 8 * GIB and gs["partitionChoices"]["swap"] == "none"
+    assert gs["nexusSwapFileMib"] == str(8 * GIB) and gs["partitionChoices"]["swap"] == "none"
 
 
 def test_apply_encrypted_needs_a_passphrase(monkeypatch):

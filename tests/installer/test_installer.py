@@ -397,3 +397,19 @@ def test_failure_dialog_always_shows_the_message_and_the_log():
     assert "nexusos-installer.log" in patch and "Copy details" in patch
     launcher = (ROOT / "installer" / "live" / "nexusos-install").read_text()
     assert '"$home/nexusos-installer.log"' in launcher
+
+
+def test_shellprocess_commands_use_only_calamares_variables():
+    # Calamares replaces every ${...} in a shellprocess command and fails the installation on a
+    # name it does not know ("Missing variables"): shell variables must be written as $name.
+    import re
+
+    allowed = re.compile(r"^(ROOT|USER|LANG|gs\[[A-Za-z0-9_.]+\])$")
+    for conf in sorted((CAL / "modules").glob("shellprocess*.conf")):
+        for step in _yaml(conf)["script"]:
+            command = step["command"] if isinstance(step, dict) else step
+            for name in re.findall(r"\$\{([^}]*)\}", command):
+                assert allowed.match(name), f"{conf.name}: ${{{name}}} is not a Calamares variable"
+    # gs values are substituted only when they are text or integers, not JSON floating point
+    engine = (ROOT / "installer" / "storage" / "nexusos-storage").read_text()
+    assert '"nexusSwapFileMib": str(int(' in engine

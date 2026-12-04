@@ -217,7 +217,7 @@ def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) ->
                     return pos
             time.sleep(10)
             continue
-        if fail and find(img, fail):
+        if fail and any(find(img, f) for f in fail.split("|")):
             screenshot(name + "-failed")
             words = lines_by_position(ocr(img))
             raise InstallFailed(" ".join(w.text for w in words))
@@ -400,7 +400,7 @@ def install() -> None:
     wait_for("overview", 300, "summary")  # "This is an overview of what will happen ..."
     click("Install", timeout=60, name="summary-install")  # Summary's button reads "Install"
     click("Install now", timeout=120, name="confirm")
-    wait_for("All done", 3 * 60 * 60, "finished", fail="Installation Failed")
+    wait_for("All done", 3 * 60 * 60, "finished", fail="Installation Failed|could not be completed")  # old and new dialog
     check(True, f"{SCENARIO}: installation finished")
     click("Done", name="done")
 

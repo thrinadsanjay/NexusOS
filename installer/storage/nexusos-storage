@@ -845,7 +845,9 @@ def globalstorage(results: list[dict], layout: dict, plan: dict, passphrase: str
         "filesystem_use": {CALAMARES_FS.get(r["fs"], r["fs"]): True for r in results}
         | ({"luks2": True} if layout.get("encrypt") else {}),
         # a swap file in the (encrypted) root, created by the installer's finishing step
-        "nexusSwapFileMib": layout.get("swapfile_mib") or 0,
+        # a string: Calamares substitutes only text and integers in commands (JSON numbers
+        # arrive as floating point and were reported as missing variables)
+        "nexusSwapFileMib": str(int(layout.get("swapfile_mib") or 0)),
     }
 
 
