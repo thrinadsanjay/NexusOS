@@ -56,7 +56,7 @@ else
     else
         fail "Docker cannot run privileged containers or pull ubuntu:26.04 (rootless Docker/Podman, CI runner or Kubernetes pod?)"
     fi
-    docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)
+    docker_root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || docker info --format '{{.Store.GraphRoot}}' 2>/dev/null || echo /var/lib/docker)
     free_gb=$(df -P -B1G "$docker_root" 2>/dev/null | awk 'NR==2 {print $4}')
     if [ -z "$free_gb" ]; then warn "could not read free space for $docker_root"
     elif [ "$free_gb" -ge "$NEED_GB" ]; then ok "${free_gb} GB free for Docker ($docker_root)"

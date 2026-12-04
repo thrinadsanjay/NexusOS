@@ -54,7 +54,8 @@ fi
 # The root filesystem, squashfs and ISO are built inside the container (Docker's data
 # directory) and the ISO is written to OUT_DIR: check space before downloading anything.
 NEED_GB=${NEXUSOS_ISO_MIN_FREE_GB:-30}
-docker_root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)"
+# Docker reports DockerRootDir; Podman (as docker) reports its storage under Store.GraphRoot
+docker_root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || docker info --format '{{.Store.GraphRoot}}' 2>/dev/null || echo /var/lib/docker)"
 for dir in "$docker_root" "$OUT_DIR"; do
     free_gb=$(df -P -B1G "$dir" 2>/dev/null | awk 'NR==2 {print $4}')
     if [ -n "$free_gb" ] && [ "$free_gb" -lt "$NEED_GB" ]; then
