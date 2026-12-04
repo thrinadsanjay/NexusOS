@@ -324,3 +324,12 @@ def test_new_volume_group_explains_an_empty_physical_volume_list():
     patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
     assert "+    if ( availablePVs.isEmpty() )" in patch
     assert "belongs to the volume group <b>%2</b>." in patch
+
+
+def test_automatic_installation_offers_lvm():
+    patch = (CAL / "patches" / "nexusos-default-layout.patch").read_text()
+    assert 'tr( "LVM (logical volumes)" )' in patch
+    assert "PartitionViewStep::nexusAutomaticLvm()" in patch
+    # the disk is only touched after an explicit confirmation
+    assert "QMessageBox::Yes | QMessageBox::Cancel" in patch
+    assert "m_manualPartitionPage->nexusApplyLvmLayout( device, fs, 0, nexusSwapGiB" in patch

@@ -8,7 +8,8 @@ installer draws them. Every step saves a screenshot to OUT/NN-name.png.
 
     iso-install-driver.py QMP_SOCKET OUT_DIR SCENARIO
 
-Scenarios: erase (guided "Automatic installation (erase disk)"), lvm (manual partitioning > Default Layout > LVM).
+Scenarios: erase (guided "Automatic installation (erase disk)"), auto-lvm (the same with LVM),
+lvm (manual partitioning > Default Layout > LVM).
 Phase "install" drives the live session and the installer; phase "firstboot" checks that the
 installed system reaches its login screen.
 """
@@ -317,6 +318,22 @@ def install() -> None:
         texts = " ".join(w.text for w in ocr(img))
         check("/dev/vda" in texts and "/dev/nexus" not in texts, "erase: the disk is selected, not an LVM volume group")
         check("nexusos-root" in texts, "erase: the plan has a root partition")
+    elif SCENARIO == "auto-lvm":
+        choose("Automatic installation", timeout=600, name="partitions")
+        time.sleep(5)
+        click("Standard partitions", timeout=60, name="layout-combo")  # Standard / LVM selector
+        click("LVM (logical", timeout=60, name="layout-lvm")
+        time.sleep(5)
+        img = screenshot("auto-lvm-selected")
+        texts = " ".join(w.text for w in ocr(img))
+        planned = "/dev/vda" in texts and "volume group" in texts
+        check(planned, "auto-lvm: the disk is selected and the LVM plan described")
+        click("Next", name="auto-lvm-next")
+        click("Yes", timeout=120, name="auto-lvm-confirm")  # "Erase /dev/vda and use LVM?"
+        wait_for("nexus-root", 15 * 60, "auto-lvm-created")
+        img = screenshot("auto-lvm-mounts")
+        texts = " ".join(w.text for w in ocr(img))
+        check("nexus-root" in texts and " / " in f" {texts} ", "auto-lvm: the volume group appears with / assigned")
     else:
         choose("Manual partitioning", timeout=600, name="partitions")
         click("Next", name="manual-next")
