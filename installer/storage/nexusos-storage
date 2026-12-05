@@ -445,7 +445,10 @@ def resolve(plan: dict, scan: dict) -> dict:
                     errors.append(f"Volume group {name} already has a volume named {n}.")
         free = room - used
         if free < 0:
-            errors.append(f"The logical volumes need {-free // 1024 + 1} GiB more than volume group {name} has.")
+            errors.append(
+                f"The logical volumes need {-free // 1024 + 1} GiB more than volume group {name} has: "
+                "make a volume smaller or remove one."
+            )
         if any(lv["size_mib"] < EXTENT_MIB for lv in lvs):
             errors.append("A logical volume would be empty: give it a size or free more space.")
         vg_layout = {

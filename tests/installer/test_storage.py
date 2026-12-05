@@ -148,7 +148,7 @@ def test_too_large_volumes_are_reported():
     plan = st.auto_plan(s, "lvm", "/dev/sda")
     items_by_mount(plan)["/"]["size_mib"] = 500 * GIB
     errors = st.resolve(plan, s)["errors"]
-    assert any("more than volume group nexus" in e for e in errors)
+    assert any("more than volume group nexus" in e and "make a volume smaller" in e for e in errors)
 
 
 @pytest.mark.parametrize(

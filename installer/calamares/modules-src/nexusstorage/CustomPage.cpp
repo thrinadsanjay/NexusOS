@@ -910,9 +910,46 @@ CustomPage::addMountPoint()
     }
     QJsonObject p = plan();
     QJsonArray list = items();
-    list.append( newItem( mount->currentText().trimmed(), mib, type->currentData().toBool() ) );
+    const QString mountPoint = mount->currentText().trimmed();
+    QJsonObject item = newItem( mountPoint, mib, type->currentData().toBool() );
+
+    // Like Anaconda: a new logical volume gets at most the space that is free in the volume group.
+    // (Not when a volume takes "the remaining space": that one shrinks to make room.)
+    QString notice;
+    const QJsonObject vg = m_model->layout().value( QStringLiteral( "vg" ) ).toObject();
+    bool fillVolume = false;
+    for ( const auto& v : list )
+    {
+        const QJsonObject o = v.toObject();
+        fillVolume = fillVolume
+            || ( o.value( QStringLiteral( "type" ) ).toString() == QStringLiteral( "lvm" )
+                 && o.value( QStringLiteral( "size_mib" ) ).isNull()
+                 && o.value( QStringLiteral( "existing" ) ).toString().isEmpty() );
+    }
+    if ( mib > 0 && !vg.isEmpty() && !fillVolume && item.value( QStringLiteral( "type" ) ).toString() == QStringLiteral( "lvm" ) )
+    {
+        const qint64 free = mibOf( vg.value( QStringLiteral( "free_mib" ) ) );
+        if ( mib > free && free >= 256 )
+        {
+            notice = tr( "Only %1 is free in volume group %2, so %3 gets %1. To give it more, make another volume "
+                         "(for example /) smaller first, then change the size of %3." )
+                         .arg( StorageModel::humanSize( free ), vg.value( QStringLiteral( "name" ) ).toString(), mountPoint );
+            item[ QStringLiteral( "size_mib" ) ] = double( free );
+        }
+        else if ( mib > free )
+        {
+            notice = tr( "Volume group %1 has no free space for %2: make another volume (for example /) smaller first." )
+                         .arg( vg.value( QStringLiteral( "name" ) ).toString(), mountPoint );
+        }
+    }
+    list.append( item );
     p[ QStringLiteral( "items" ) ] = list;
     setPlan( p, int( list.size() ) - 1 );
+    if ( !notice.isEmpty() )
+    {
+        m_status->setText( QStringLiteral( "<span style='color:#B9770E'>ⓘ %1</span><br/>%2" )
+                               .arg( notice.toHtmlEscaped(), m_status->text() ) );
+    }
 }
 
 void
