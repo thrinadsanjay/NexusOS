@@ -450,7 +450,7 @@ def install() -> None:
 def firstboot() -> None:
     if SCENARIO == "encrypted":  # the boot splash asks for the disk passphrase first
         try:
-            wait_for("passphrase|Passphrase|Please enter", 60 * 60, "boot-passphrase")
+            wait_for("unlock|passphrase|Passphrase|Please enter", 60 * 60, "boot-passphrase")
         except TimeoutError as exc:
             check(False, f"{SCENARIO}: no passphrase prompt at start ({exc})")
             return
