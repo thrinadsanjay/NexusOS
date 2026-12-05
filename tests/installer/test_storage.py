@@ -324,6 +324,33 @@ def test_mbr_disk_without_free_slots():
 
 
 # ---------------------------------------------------------------------------- apply (commands only)
+@pytest.fixture(autouse=True)
+def _partitions_appear(monkeypatch):
+    # apply() waits for the device nodes of new partitions; in the tests they "exist" at once
+    monkeypatch.setattr(st, "_node_exists", lambda path: True)
+
+
+def test_new_partitions_are_added_when_the_kernel_kept_the_old_table(monkeypatch):
+    # sfdisk's re-read failed with "Device or resource busy" and /dev/vda3 did not exist, so the
+    # encrypted installation failed in cryptsetup. partx --update adds the partitions.
+    seen = {"partx": 0}
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[0] == "partx":
+            seen["partx"] += 1
+
+    monkeypatch.setattr(st, "run", fake_run)
+    monkeypatch.setattr(st.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(st, "_node_exists", lambda path: seen["partx"] > 0)
+    st._wait_for_partitions("/dev/vda", ["/dev/vda2", "/dev/vda3"])
+    assert ["partx", "--update", "/dev/vda"] in calls and seen["partx"] == 1
+    monkeypatch.setattr(st, "_node_exists", lambda path: path != "/dev/vda3")
+    with pytest.raises(st.StorageError, match="/dev/vda3"):
+        st._wait_for_partitions("/dev/vda", ["/dev/vda2", "/dev/vda3"])
+
+
 class Recorder:
     def __init__(self, scan_):
         self.calls: list[list[str]] = []

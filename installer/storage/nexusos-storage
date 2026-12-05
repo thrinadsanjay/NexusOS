@@ -699,6 +699,31 @@ def luks(dev: str, passphrase: str) -> dict:
     return {"mapper": name, "uuid": uuid, "target": f"/dev/mapper/{name}"}
 
 
+def _node_exists(path: str) -> bool:
+    return os.path.exists(path)
+
+
+def _wait_for_partitions(disk: str, nodes: list[str]) -> None:
+    """Make sure the kernel knows the new partitions before they are used.
+
+    sfdisk's final re-read of the table can fail with "Device or resource busy" (udev is still
+    probing the disk): the kernel then keeps the old table and a new /dev/vda3 does not exist
+    ("cryptsetup: Device /dev/vda3 does not exist"). partx --update adds the partitions one by
+    one, which works on a busy disk; then wait for udev to create the device nodes."""
+    for _attempt in range(20):
+        run(["udevadm", "settle"])
+        if all(_node_exists(n) for n in nodes):
+            return
+        try:
+            run(["partx", "--update", disk])
+        except subprocess.CalledProcessError:
+            pass  # partx reports partitions it could not change (in use); the others are added
+        time.sleep(1)
+    missing = [n for n in nodes if not _node_exists(n)]
+    if missing:
+        raise StorageError(f"the kernel did not pick up the new partitions {', '.join(missing)} on {disk}")
+
+
 def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
     """Create the plan on the disks. Returns what the installer stores in globalstorage."""
     layout = resolve(plan, scan_)
@@ -708,7 +733,7 @@ def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
         raise StorageError("encryption needs a passphrase (on standard input)")
     if layout["encrypt"] and shutil.which("cryptsetup") is None:
         raise StorageError("cryptsetup is missing")
-    for tool in ("wipefs", "sfdisk", "udevadm", "blkid", "mkfs.ext4", "mkswap"):
+    for tool in ("wipefs", "sfdisk", "partx", "udevadm", "blkid", "mkfs.ext4", "mkswap"):
         if shutil.which(tool) is None:
             raise StorageError(f"{tool} is missing")
     _release(scan_, layout)
@@ -749,6 +774,7 @@ def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
             p["device"] = by_start.get(p["start_mib"])
             if not p["device"]:
                 raise StorageError(f"the new partition at {p['start_mib']} MiB on {d} did not appear")
+        _wait_for_partitions(d, [p["device"] for p in info["new"]])
     run(["udevadm", "settle"])
     time.sleep(1)
     results: list[dict] = []
