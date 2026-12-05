@@ -108,7 +108,10 @@ def scroll_down(x: int, y: int, img: Image.Image, notches: int = 5) -> None:
     time.sleep(1)
 
 
-KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab"}
+KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab", "/": "slash", "=": "equal",
+        ";": "semicolon", ",": "comma", "'": "apostrophe"}
+SHIFTED = {"_": "minus", ":": "semicolon", "?": "slash", "!": "1", "@": "2", "#": "3", "$": "4", "&": "7",
+           "*": "8", "(": "9", ")": "0", "|": "backslash", ">": "dot", "<": "comma", "+": "equal"}
 
 
 def key(*names: str) -> None:
@@ -123,6 +126,8 @@ def type_text(text: str) -> None:
             key("shift", ch.lower())
         elif ch.isalnum():
             key(ch)
+        elif ch in SHIFTED:
+            key("shift", SHIFTED[ch])
         else:
             key(KEYS[ch])
 
