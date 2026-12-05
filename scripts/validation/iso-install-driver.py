@@ -235,6 +235,22 @@ def wake_screen() -> None:
         time.sleep(0.2)
 
 
+def dump_journal() -> None:
+    """Diagnostics: log in on a text console and copy this boot's journal to the serial log."""
+    key("ctrl", "alt", "f3")
+    time.sleep(15)
+    type_text(USER_LOGIN + "\n")
+    time.sleep(8)
+    type_text(PASSWORD + "\n")
+    time.sleep(20)
+    type_text("sudo sh -c '(findmnt; journalctl -b --no-pager | tail -n 2000) > /dev/ttyS0'\n")
+    time.sleep(8)
+    type_text(PASSWORD + "\n")
+    time.sleep(90)
+    screenshot("journal-dump")
+    print("      journal of the installed system copied to the firstboot serial log", flush=True)
+
+
 def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) -> tuple[int, int]:
     end = time.time() + timeout
     while time.time() < end:
@@ -316,10 +332,11 @@ def fill_users() -> None:
 fails = 0
 
 
-def check(ok: bool, message: str) -> None:
+def check(ok: bool, message: str) -> bool:
     global fails
     print(("PASS  " if ok else "FAIL  ") + message, flush=True)
     fails += 0 if ok else 1
+    return ok
 
 
 # ---------------------------------------------------------------------------- scenarios
@@ -489,7 +506,11 @@ def firstboot() -> None:
                 return
             print(f"      still on the login screen, typing the password again ({attempt + 2})", flush=True)
     time.sleep(60)  # let the rails' sensors and the update check report real values
-    screenshot("installed-desktop")
+    img = screenshot("installed-desktop")
+    if find(img, USER_FULL):  # the login screen again: the desktop session ended
+        check(False, f"{SCENARIO}: the desktop session ended shortly after login (back at the login screen)")
+        dump_journal()
+        return
     key("meta_l", "alt", "s")  # System Status panel
     time.sleep(8)
     img = screenshot()
@@ -498,7 +519,9 @@ def firstboot() -> None:
         time.sleep(8)
         img = screenshot()
     screenshot("installed-status-panel")
-    check(find(img, "System Resources") is not None, f"{SCENARIO}: status panel opens on the installed system")
+    if not check(find(img, "System Resources") is not None, f"{SCENARIO}: status panel opens on the installed system"):
+        dump_journal()
+        return
     key("esc")
     time.sleep(3)
     img = screenshot()
