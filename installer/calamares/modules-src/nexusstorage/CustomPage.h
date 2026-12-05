@@ -69,6 +69,7 @@ private:
     QLabel* m_available = nullptr;
     QLabel* m_total = nullptr;
     QLabel* m_status = nullptr;
+    QString m_notice;  // a note about the last change (e.g. a size that was reduced to the free space)
     QStackedWidget* m_details = nullptr;
 
     // item page

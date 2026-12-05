@@ -398,6 +398,7 @@ CustomPage::setPlan( const QJsonObject& plan, int selectItem, const QString& sel
 {
     m_currentItem = selectItem;
     m_currentExisting = selectExisting;
+    m_notice.clear();  // a note about the previous change does not apply any more
     m_model->setPlan( plan );
     rebuildTree();
 }
@@ -669,6 +670,10 @@ CustomPage::updateFromCheck()
                                                  StorageModel::humanSize( mibOf( vg.value( QStringLiteral( "size_mib" ) ) ) ) ) );
 
     QStringList lines;
+    if ( !m_notice.isEmpty() )
+    {
+        lines << QStringLiteral( "<span style='color:#B9770E'>ⓘ %1</span>" ).arg( m_notice.toHtmlEscaped() );
+    }
     for ( const QString& e : m_model->errors() )
     {
         lines << QStringLiteral( "<span style='color:#C0392B'>✖ %1</span>" ).arg( e.toHtmlEscaped() );
@@ -677,7 +682,7 @@ CustomPage::updateFromCheck()
     {
         lines << QStringLiteral( "<span style='color:#B9770E'>⚠ %1</span>" ).arg( w.toHtmlEscaped() );
     }
-    if ( lines.isEmpty() && m_model->isValid() )
+    if ( lines.size() == ( m_notice.isEmpty() ? 0 : 1 ) && m_model->isValid() )
     {
         lines << QStringLiteral( "<span style='color:#1F9E96'>✔ %1</span>" )
                      .arg( tr( "The layout is valid. Nothing is written to the disks before you click Install." ) );
@@ -945,11 +950,8 @@ CustomPage::addMountPoint()
     list.append( item );
     p[ QStringLiteral( "items" ) ] = list;
     setPlan( p, int( list.size() ) - 1 );
-    if ( !notice.isEmpty() )
-    {
-        m_status->setText( QStringLiteral( "<span style='color:#B9770E'>ⓘ %1</span><br/>%2" )
-                               .arg( notice.toHtmlEscaped(), m_status->text() ) );
-    }
+    m_notice = notice;  // shown with the check results until the next change
+    updateFromCheck();
 }
 
 void
