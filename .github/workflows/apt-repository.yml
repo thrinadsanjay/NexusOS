@@ -49,7 +49,11 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
+      ready: ${{ steps.channel.outputs.ready }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: packages/nexusos-archive-keyring
       - id: channel
         env:
           INPUT_CHANNEL: ${{ inputs.channel }}
@@ -59,11 +63,20 @@ jobs:
             echo "::error::stable is published only from a version tag (vX.Y.Z)"; exit 1
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          # Until a maintainer creates the archive key nothing is published (testing skips quietly)
+          if [ -s packages/nexusos-archive-keyring/keys/nexusos-archive.asc ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$channel" = stable ]; then
+            echo "::error::no archive key: run scripts/release/create-archive-key.sh (docs/release-process.md)"; exit 1
+          else
+            echo "::notice::the update repository is not set up yet (no archive key): nothing published. See docs/release-process.md, APT repository."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
 
   approve:
     name: Approve the stable release
     needs: channel
-    if: needs.channel.outputs.channel == 'stable'
+    if: needs.channel.outputs.channel == 'stable' && needs.channel.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     # Settings → Environments → nexusos-stable → Required reviewers
     environment: nexusos-stable
@@ -73,7 +86,9 @@ jobs:
   publish:
     name: Build, sign and publish (${{ needs.channel.outputs.channel }})
     needs: [channel, approve]
-    if: always() && needs.channel.result == 'success' && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
+    if: >-
+      always() && needs.channel.result == 'success' && needs.channel.outputs.ready == 'true'
+      && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
