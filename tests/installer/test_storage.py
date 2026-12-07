@@ -385,6 +385,7 @@ def test_apply_lvm_runs_the_expected_commands(monkeypatch, tmp_path):
     monkeypatch.setattr(st, "_capture", lambda cmd: "uuid-" + cmd[-1].rsplit("/", 1)[-1])
     monkeypatch.setattr(st.shutil, "which", lambda name: "/usr/sbin/" + name)
     monkeypatch.setattr(st.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(st, "_mapper_taken", lambda _name: False)
     swaps = tmp_path / "swaps"
     swaps.write_text("Filename Type Size Used Priority\n")
     real_open = open
@@ -495,16 +496,16 @@ def test_apply_encrypted_lvm(monkeypatch, tmp_path):
     rec, gs = _apply(monkeypatch, tmp_path, plan, s, secret)
     flat = [" ".join(c) for c in rec.calls]
     assert "cryptsetup luksFormat --type luks2 --batch-mode --key-file=- /dev/sda3" in flat
-    assert "cryptsetup open --key-file=- /dev/sda3 luks-uuid-sda3" in flat
-    assert "pvcreate -ff -y /dev/mapper/luks-uuid-sda3" in flat
-    assert "vgcreate -y -s 4M nexus /dev/mapper/luks-uuid-sda3" in flat
+    assert "cryptsetup open --key-file=- /dev/sda3 nexusos" in flat
+    assert "pvcreate -ff -y /dev/mapper/nexusos" in flat
+    assert "vgcreate -y -s 4M nexus /dev/mapper/nexusos" in flat
     # the passphrase only ever goes to standard input
     assert all(secret not in c for c in flat)
     assert [rec.inputs[i] for i, c in enumerate(rec.calls) if c[0] == "cryptsetup" and c[1] != "luksUUID"] == [
         secret
     ] * 2
     pv = next(p for p in gs["partitions"] if p["device"] == "/dev/sda3")
-    assert pv["luksMapperName"] == "luks-uuid-sda3" and pv["luksUuid"] == "uuid-sda3"
+    assert pv["luksMapperName"] == "nexusos" and pv["luksUuid"] == "uuid-sda3"
     assert pv["mountPoint"] == "" and pv["claimed"] is False and pv["fsName"] == "luks2"
     boot = next(p for p in gs["partitions"] if p["mountPoint"] == "/boot")
     assert "luksMapperName" not in boot
@@ -516,9 +517,18 @@ def test_apply_encrypted_standard(monkeypatch, tmp_path):
     plan = st.auto_plan(s, "standard", "/dev/sda", encrypt=True)
     rec, gs = _apply(monkeypatch, tmp_path, plan, s, "secret-passphrase")
     root = next(p for p in gs["partitions"] if p["mountPoint"] == "/")
-    assert root["device"] == "/dev/sda3" and root["luksMapperName"] == "luks-uuid-sda3" and root["claimed"] is True
-    assert "mkfs.ext4 -F -q -L nexus-root /dev/mapper/luks-uuid-sda3" in [" ".join(c) for c in rec.calls]
+    assert root["device"] == "/dev/sda3" and root["luksMapperName"] == "nexusos" and root["claimed"] is True
+    assert "mkfs.ext4 -F -q -L nexus-root /dev/mapper/nexusos" in [" ".join(c) for c in rec.calls]
     assert gs["nexusSwapFileMib"] == str(8 * GIB) and gs["partitionChoices"]["swap"] == "none"
+
+
+def test_encrypted_volumes_have_readable_names(monkeypatch):
+    # the boot prompt shows the name: "Please unlock disk nexusos"
+    monkeypatch.setattr(st, "_mapper_taken", lambda _name: False)
+    assert [st.luks_name(i) for i in range(3)] == ["nexusos", "nexusos-2", "nexusos-3"]
+    # a name still open in the live system (an earlier attempt) is skipped
+    monkeypatch.setattr(st, "_mapper_taken", lambda name: name == "nexusos")
+    assert st.luks_name(0) == "nexusos-2"
 
 
 def test_apply_encrypted_needs_a_passphrase(monkeypatch):

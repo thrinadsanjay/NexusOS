@@ -690,14 +690,29 @@ def _release(scan_: dict, layout: dict) -> None:
         run(["vgchange", "-an", vg])
 
 
-def luks(dev: str, passphrase: str) -> dict:
-    """LUKS2 on *dev*, opened as luks-<uuid> (the name Calamares uses). The passphrase goes to
-    cryptsetup on standard input only: never in a file or on a command line."""
+def _mapper_taken(name: str) -> bool:
+    return os.path.exists(f"/dev/mapper/{name}")
+
+
+def luks_name(index: int) -> str:
+    """Readable name for the opened LUKS volume: the boot prompt shows it ("Please unlock disk
+    nexusos"). The first encrypted volume is nexusos, further ones nexusos-2, nexusos-3, ...; a
+    name already open in the live system (an earlier attempt) gets the next free number."""
+    n = index + 1
+    while True:
+        name = "nexusos" if n == 1 else f"nexusos-{n}"
+        if not _mapper_taken(name):
+            return name
+        n += 1
+
+
+def luks(dev: str, passphrase: str, name: str = "nexusos") -> dict:
+    """LUKS2 on *dev*, opened as *name*. The passphrase goes to cryptsetup on standard input
+    only: never in a file or on a command line."""
     run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file=-", dev], input=passphrase)
     uuid = _capture(["cryptsetup", "luksUUID", dev])
     if not uuid:
         raise StorageError(f"no LUKS UUID on {dev}")
-    name = f"luks-{uuid}"
     run(["cryptsetup", "open", "--key-file=-", dev, name], input=passphrase)
     return {"mapper": name, "uuid": uuid, "target": f"/dev/mapper/{name}"}
 
@@ -781,11 +796,15 @@ def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
     run(["udevadm", "settle"])
     time.sleep(1)
     results: list[dict] = []
+    opened = 0
     for info in layout["disks"].values():
         for p in info["new"]:
             if p["role"] == "biosboot":
                 continue
-            crypt = luks(p["device"], passphrase or "") if p.get("encrypt") else None
+            crypt = None
+            if p.get("encrypt"):
+                crypt = luks(p["device"], passphrase or "", luks_name(opened))
+                opened += 1
             target = crypt["target"] if crypt else p["device"]
             if p["role"] == "lvm":
                 run(["pvcreate", "-ff", "-y", target])
