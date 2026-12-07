@@ -282,7 +282,11 @@ def dump_journal() -> None:
 
 def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) -> tuple[int, int]:
     end = time.time() + timeout
-    while time.time() < end:
+    # Always one more look after the deadline: under software emulation a single round of OCR
+    # (three passes per alternative) can take longer than the whole timeout, and a window that
+    # appeared during that round was otherwise never seen (live-apps: Konsole was on screen).
+    while True:
+        last_look = time.time() >= end
         if PHASE == "firstboot":
             wake_screen()
         img = screenshot()
@@ -293,18 +297,19 @@ def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) ->
                     screenshot(name)
                     print(f"      saw '{alternative}'", flush=True)
                     return pos
-            time.sleep(10)
-            continue
-        if fail and any(find(img, f) for f in fail.split("|")):
-            screenshot(name + "-failed")
-            words = lines_by_position(ocr(img))
-            raise InstallFailed(" ".join(w.text for w in words))
-        pos = find(img, phrase)
-        if pos:
-            screenshot(name)
-            print(f"      saw '{phrase}'", flush=True)
-            return pos
-        time.sleep(10)
+        else:
+            if fail and any(find(img, f) for f in fail.split("|")):
+                screenshot(name + "-failed")
+                words = lines_by_position(ocr(img))
+                raise InstallFailed(" ".join(w.text for w in words))
+            pos = find(img, phrase)
+            if pos:
+                screenshot(name)
+                print(f"      saw '{phrase}'", flush=True)
+                return pos
+        if last_look:
+            break
+        time.sleep(max(0.0, min(10.0, end - time.time())))
     screenshot(name + "-timeout")
     raise TimeoutError(f"'{phrase}' did not appear within {timeout:.0f} s")
 
