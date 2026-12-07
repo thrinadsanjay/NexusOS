@@ -11,3 +11,4 @@ configs/shell/ascii-logo.txt          assets/shell/ascii-logo.txt
 configs/shell/nexusos-banner.sh       assets/shell/nexusos-banner.sh
 configs/shell/fastfetch/config.jsonc  assets/shell/fastfetch/config.jsonc
 configs/grub/50-nexusos.cfg           assets/grub/50-nexusos.cfg
+configs/grub/06_nexusos_theme         assets/grub/06_nexusos_theme

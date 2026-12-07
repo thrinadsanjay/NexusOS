@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -119,8 +120,25 @@ def test_encryption_is_offered_and_efi_identity_stays_ubuntu():
     assert part["enableLuksAutomatedPartitioning"] is True and part["luksGeneration"] == "luks2"
     brand = _yaml(CAL / "branding" / "nexusos" / "branding.desc")
     assert brand["strings"]["bootloaderEntryName"] == "Ubuntu"  # Canonical-signed GRUB looks in /EFI/ubuntu
-    grub = (ROOT / "configs" / "grub" / "50-nexusos.cfg").read_text()
-    assert 'GRUB_DISTRIBUTOR="Ubuntu"' in grub
+    cfg = ROOT / "configs" / "grub" / "50-nexusos.cfg"
+    read = 'set -e; . "$1"; printf "%s" "$GRUB_DISTRIBUTOR"'
+    # grub-install reads it in a plain shell: the EFI directory stays /EFI/ubuntu
+    assert subprocess.run(["sh", "-c", read, "sh", str(cfg)], capture_output=True, text=True, check=True).stdout == "Ubuntu"
+    # grub-mkconfig (update-grub) sets $self: the boot menu says NexusOS
+    mkconfig = subprocess.run(["sh", "-c", "self=grub-mkconfig; " + read, "sh", str(cfg)],
+                              capture_output=True, text=True, check=True).stdout
+    assert mkconfig == "NexusOS"
+
+
+def test_boot_menu_colours_and_text_splash_are_nexusos():
+    theme = ROOT / "configs" / "grub" / "06_nexusos_theme"
+    assert os.access(theme, os.X_OK)
+    out = subprocess.run(["sh", str(theme)], capture_output=True, text=True, check=True).stdout
+    assert "menu_color_normal=white/black" in out and "menu_color_highlight=black/cyan" in out
+    text = (ROOT / "boot" / "plymouth" / "nexusos-text" / "nexusos-text.plymouth").read_text()
+    assert "ModuleName=ubuntu-text" in text and "title=NexusOS" in text and "0x2c001e" not in text
+    postinst = (ROOT / "packages" / "plymouth-theme-nexusos" / "debian" / "postinst").read_text()
+    assert "text.plymouth" in postinst and "nexusos-text.plymouth 150" in postinst
 
 
 def test_installed_system_drops_installer_and_live_tools():

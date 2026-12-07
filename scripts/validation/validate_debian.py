@@ -56,9 +56,11 @@ EXPECTED_PATHS = {
         "./usr/share/wallpapers/NexusOS/contents/images/1920x1080.png",
         "./usr/share/nexusos/legal/NOTICE",
         "./etc/default/grub.d/50-nexusos.cfg",
+        "./etc/grub.d/06_nexusos_theme",
     ],
     "plymouth-theme-nexusos": [
         "./usr/share/plymouth/themes/nexusos/nexusos.plymouth",
+        "./usr/share/plymouth/themes/nexusos-text/nexusos-text.plymouth",
         "./usr/share/plymouth/themes/nexusos/watermark.png",
         "./usr/share/plymouth/themes/nexusos/animation-0001.png",
         "./usr/share/plymouth/themes/nexusos/throbber-0036.png",

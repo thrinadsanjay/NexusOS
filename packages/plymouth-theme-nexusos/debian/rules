@@ -18,6 +18,7 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	install -D -m 0644 plymouth/nexusos.plymouth $(THEME)/nexusos.plymouth
+	install -D -m 0644 plymouth/nexusos-text.plymouth $(THEME)-text/nexusos-text.plymouth
 	install -m 0644 debian/rendered/watermark.png $(THEME)/watermark.png
 	install -m 0644 debian/rendered/frames/*.png $(THEME)/
 	# Password/keyboard dialog images from the spinner theme. Copied, not linked: Plymouth's

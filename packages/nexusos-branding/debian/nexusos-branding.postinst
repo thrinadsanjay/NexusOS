@@ -11,6 +11,12 @@ case "$1" in
                 ln -sfn "/usr/share/nexusos/$f" "/etc/$f"
             fi
         done
+        # Boot menu name and colours (/etc/default/grub.d/50-nexusos.cfg, 06_nexusos_theme):
+        # refresh an existing GRUB menu. Image builds and new installs have none yet; the
+        # installer writes it later.
+        if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+            update-grub >/dev/null 2>&1 || true
+        fi
         ;;
 esac
 

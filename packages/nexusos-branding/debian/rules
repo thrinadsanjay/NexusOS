@@ -71,6 +71,7 @@ override_dh_auto_install:
 	install -m 0644 assets/branding/wallpapers/*.svg $(P)/usr/share/backgrounds/nexusos/
 	# GRUB: keep Ubuntu's EFI directory (Secure Boot), see the file header
 	install -D -m 0644 assets/grub/50-nexusos.cfg $(P)/etc/default/grub.d/50-nexusos.cfg
+	install -D -m 0755 assets/grub/06_nexusos_theme $(P)/etc/grub.d/06_nexusos_theme
 	# Legal / attribution
 	install -D -m 0644 NOTICE $(P)/usr/share/nexusos/legal/NOTICE
 

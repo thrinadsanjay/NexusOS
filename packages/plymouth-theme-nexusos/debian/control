@@ -20,6 +20,7 @@ Multi-Arch: foreign
 Depends: ${misc:Depends},
          plymouth,
          plymouth-theme-spinner,
+         plymouth-theme-ubuntu-text,
          fonts-inter
 Description: NexusOS boot splash (Plymouth)
  Plymouth theme for NexusOS Engineering Edition: the NexusOS mark on the brand
@@ -30,4 +31,6 @@ Description: NexusOS boot splash (Plymouth)
  prompts.
  .
  The theme is registered as the default.plymouth alternative with a higher
- priority than Ubuntu's themes; removing the package restores them.
+ priority than Ubuntu's themes; removing the package restores them. A NexusOS
+ text-mode theme (text.plymouth, for machines without a graphical display at
+ boot) uses the ubuntu-text plugin with the NexusOS name and colours.

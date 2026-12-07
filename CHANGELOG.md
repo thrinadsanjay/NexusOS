@@ -8,6 +8,12 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 0.2.0-dev "Command Center"
 
 ### Added
+- **Boot menu and text-mode splash say NexusOS**: `update-grub` names the entries "NexusOS
+  GNU/Linux" while `grub-install` still reads `GRUB_DISTRIBUTOR=Ubuntu`, so the EFI files stay in
+  `/EFI/ubuntu` for the Canonical-signed GRUB (`/etc/default/grub.d/50-nexusos.cfg`).
+  `/etc/grub.d/06_nexusos_theme` gives the menu NexusOS colours. `plymouth-theme-nexusos` adds a
+  `text.plymouth` theme (NexusOS name and colours instead of Ubuntu's purple text splash), used
+  when no graphical display is ready at boot, e.g. in some VirtualBox setups.
 - **Installer and boot branding**: `calamares-settings-nexusos` (NexusOS Calamares branding and
   slides, erase-disk with optional LUKS2, first account in `sudo`/`adm`, Plasma Wayland/SDDM,
   Ubuntu's signed boot chain, installer and live tooling removed from the installed system,
@@ -68,9 +74,10 @@ All notable changes to NexusOS are documented here. The format follows
 ### Changed
 - The image installs neither Plasma Discover nor Flatpak (Software Center for APT, `fwupd` for
   firmware, Flatpak opt-in); Falkon is the default browser until the Firefox snap is seeded.
-- `nexusos-branding` keeps `GRUB_DISTRIBUTOR=Ubuntu` (`/etc/default/grub.d/50-nexusos.cfg`):
-  26.04 derives it from os-release, which would move GRUB to `/EFI/nexusos` while the
-  Canonical-signed GRUB looks in `/EFI/ubuntu` (Secure Boot).
+- `nexusos-branding` keeps `GRUB_DISTRIBUTOR=Ubuntu` for `grub-install`
+  (`/etc/default/grub.d/50-nexusos.cfg`): 26.04 derives it from os-release, which would move
+  GRUB to `/EFI/nexusos` while the Canonical-signed GRUB looks in `/EFI/ubuntu` (Secure Boot).
+  Only the menu entry names (`grub-mkconfig`) use NexusOS.
 - `nexus-center` uses Qt's `generic` platform theme by default (−93 MiB RSS under Plasma);
   `NEXUS_CENTER_PLATFORMTHEME=kde` restores native KDE file dialogs.
 - `nexusos-desktop` recommends the packages that provide the catalogued KCMs (kscreen,
