@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -33,10 +34,15 @@ def test_version_metadata_consistent():
     os_release = validate_branding.parse_os_release(REPO_ROOT / "configs/os-release/os-release")
     release = validate_branding.parse_os_release(REPO_ROOT / "configs/os-release/nexusos-release")
     assert release["NEXUSOS_RELEASE"] == os_release["VERSION_ID"] == "1.0"
-    assert release["NEXUSOS_BUILD"] == os_release["BUILD_ID"] == "0.2.0-dev"
+    assert release["NEXUSOS_BUILD"] == os_release["BUILD_ID"]
     assert release["NEXUSOS_BASE_CODENAME"] == "resolute"
-    cli_init = (REPO_ROOT / "packages/nexus-cli/nexus_cli/__init__.py").read_text()
-    assert '__version__ = "0.2.0"' in cli_init
+    # every place carries the changelog version (scripts/release/set-version.py)
+    import subprocess
+
+    version = (REPO_ROOT / "packages/nexusos-branding/debian/changelog").read_text().split("(")[1].split(")")[0]
+    check = REPO_ROOT / "scripts/release/set-version.py"
+    result = subprocess.run([sys.executable, str(check), version, "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_os_release_does_not_claim_to_be_ubuntu():

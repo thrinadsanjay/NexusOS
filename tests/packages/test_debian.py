@@ -23,7 +23,7 @@ def test_debian_metadata(name):
 
 
 def test_package_versions_aligned():
-    assert set(vd.changelog_versions().values()) == {"0.2.0~dev1"}
+    assert len(set(vd.changelog_versions().values())) == 1  # one version for all NexusOS packages
 
 
 def test_control_fields():

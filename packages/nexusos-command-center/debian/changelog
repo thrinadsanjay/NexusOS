@@ -1,3 +1,9 @@
+nexusos-command-center (1.0.0~rc1) UNRELEASED; urgency=medium
+
+  * NexusOS 1.0.0-rc1 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Mon, 07 Dec 2026 13:36:56 +0000
+
 nexusos-command-center (0.2.0~dev1) UNRELEASED; urgency=medium
 
   * Initial release (NexusOS 0.2.0 development).

@@ -21,7 +21,7 @@ def test_version_json(cli):
     result = cli("version", "--json")
     assert result.exit_code == 0
     data = json.loads(result.output)
-    assert data["cli_version"] == __version__ == "0.2.0"
+    assert data["cli_version"] == __version__
     assert "python_version" in data
 
 

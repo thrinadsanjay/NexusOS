@@ -76,7 +76,7 @@ for i in $(seq 1 50); do [ -S /run/nexusos/agent.sock ] && break; sleep 0.1; don
 chgrp sudo /run/nexusos/agent.sock
 python3 - <<"PY"
 from nexus_core import agent_client as a
-assert a.call("agent.ping")["version"] == "0.2.0"
+import nexus_agent; assert a.call("agent.ping")["version"] == nexus_agent.__version__
 for op, params, code in [("rm -rf /", {}, "unknown-op"), ("apt.install", {"packages": ["bad name"]}, "invalid"),
                          ("apt.install", {"packages": ["hello"], "shell": "x"}, "invalid")]:
     try:
@@ -111,7 +111,7 @@ from nexus_core import agent_client as a, privilege
 def no_prompt(req):
     raise SystemExit("password box must not appear for NOPASSWD")
 privilege.set_password_provider(no_prompt)
-assert a.call("agent.ping")["version"] == "0.2.0"
+import nexus_agent; assert a.call("agent.ping")["version"] == nexus_agent.__version__
 try:
     a.call("service.control", {"unit": "systemd-journald.service", "action": "stop"})
     raise SystemExit("unit outside the allow-list was accepted")

@@ -10,6 +10,7 @@ import threading
 import time
 from pathlib import Path
 
+import nexus_agent
 import pytest
 from nexus_agent import ops, server
 from nexus_agent.auth import Peer
@@ -47,7 +48,7 @@ def agent(tmp_path):
 
 def test_ping_and_unknown_op(agent):
     _, path, _ = agent()
-    assert agent_client.call("agent.ping", socket_path=path)["version"] == "0.2.0"
+    assert agent_client.call("agent.ping", socket_path=path)["version"] == nexus_agent.__version__
     with pytest.raises(agent_client.AgentError) as exc:
         agent_client.call("shell.exec", {"cmd": "id"}, socket_path=path)
     assert exc.value.code == "unknown-op"

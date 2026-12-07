@@ -1,3 +1,9 @@
+nexusos-archive-keyring (1.0.0~rc1) UNRELEASED; urgency=medium
+
+  * NexusOS 1.0.0-rc1 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Mon, 07 Dec 2026 13:36:56 +0000
+
 nexusos-archive-keyring (0.2.0~dev1) UNRELEASED; urgency=medium
 
   * NexusOS update repository on GitHub Pages (stable and testing channels).
