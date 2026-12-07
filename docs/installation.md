@@ -74,9 +74,21 @@ Destroy the VM afterwards (`rm -rf ~/nexusos-vm`).
 
 ## Option C — NexusOS test ISO in a VM
 
+One command runs the whole build (unit tests, the patched installer, the packages, the ISO):
+
 ```bash
-scripts/package/build-in-container.sh   # the 11 NexusOS packages
-iso/production/build.sh                 # build/iso/nexusos-1.0-dev-<date>-amd64.iso
+sudo ln -s "$PWD/scripts/nexusos-build" /usr/local/bin/nexusos-build   # once
+nexusos-build                       # build/iso/nexusos-1.0-dev-<date>-amd64.iso
+nexusos-build --test encrypted      # ... then an install test in a VM (1-3 h without KVM)
+nexusos-build --help                # --full, --only/--skip steps, --keep-disk, --dry-run, ...
+```
+
+The steps it runs, if you prefer them one by one:
+
+```bash
+scripts/package/build-calamares.sh      # Calamares with the NexusOS patches and modules
+scripts/package/build-in-container.sh   # the NexusOS packages
+iso/production/build.sh --quick         # build/iso/nexusos-1.0-dev-<date>-amd64.iso
 ```
 
 Boot it in a VM only (QEMU/KVM with OVMF for UEFI, or virt-manager / GNOME Boxes), with a

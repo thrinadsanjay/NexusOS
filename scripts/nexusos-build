@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# One command for the whole NexusOS test build: unit tests, the patched Calamares, the NexusOS
+# packages and the test ISO, optionally followed by install tests in a VM.
+#
+#   nexusos-build [options]
+#
+#   (no options)        tests → calamares → packages → ISO (quick: reuses the saved base system)
+#   --full              build the ISO from scratch instead of --quick (slower, ~1 h)
+#   --refresh-base      quick build, but renew the saved Ubuntu base system first
+#   --only STEPS        run only these steps, comma-separated: tests,calamares,packages,iso
+#   --skip STEPS        leave out these steps (same names)
+#   --test SCENARIOS    after the ISO, run install tests in a VM, comma-separated:
+#                       auto-lvm, encrypted, custom, erase, reinstall, live-apps (1-3 h each without KVM)
+#   --keep-disk         keep each installed test disk (OUT/install-<scenario>/installed.qcow2)
+#   --keep-old          keep earlier ISOs in the output directory (default: remove them first)
+#   --out DIR           ISO output directory (default: <repo>/build/iso)
+#   --repo DIR          the NexusOS checkout (default: see below)
+#   --doctor            check this machine first (scripts/build-doctor.sh)
+#   --dry-run           print the commands without running them
+#   -h, --help          this help
+#
+# Finding the repository: --repo, else $NEXUSOS_REPO, else the checkout this script lives in
+# (when run from the repository or through a symlink to it), else the current directory or
+# one of its parents, else ~/NexusOS.
+#
+# Install it once:   sudo ln -s "$PWD/scripts/nexusos-build" /usr/local/bin/nexusos-build
+# (a symlink follows repository updates; a copy works too, set NEXUSOS_REPO if the checkout
+# is not ~/NexusOS).
+#
+# Everything heavy runs in containers (Docker): nothing is installed on the host and no host
+# disk is touched. The ISO is a TEST image for virtual machines. A log of every run is kept in
+# <repo>/build/logs/.
+set -euo pipefail
+
+STEPS_ALL=(tests calamares packages iso)
+only="" skip="" scenarios="" out="" repo="${NEXUSOS_REPO:-}"
+full=0 refresh=0 keep_disk=0 keep_old=0 doctor=0 dry=0
+
+usage() { sed -n '2,32p' "$(readlink -f "${BASH_SOURCE[0]}")" | sed 's/^# \{0,1\}//'; }
+die() { printf '\033[31mnexusos-build: %s\033[0m\n' "$*" >&2; exit 2; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --full) full=1 ;;
+        --refresh-base) refresh=1 ;;
+        --only) only="${2:?--only needs a list}"; shift ;;
+        --skip) skip="${2:?--skip needs a list}"; shift ;;
+        --test) scenarios="${2:?--test needs a list}"; shift ;;
+        --keep-disk) keep_disk=1 ;;
+        --keep-old) keep_old=1 ;;
+        --out) out="${2:?--out needs a directory}"; shift ;;
+        --repo) repo="${2:?--repo needs a directory}"; shift ;;
+        --doctor) doctor=1 ;;
+        --dry-run) dry=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option $1 (see nexusos-build --help)" ;;
+    esac
+    shift
+done
+
+# ------------------------------------------------------------------------------- repository
+is_repo() { [ -f "$1/iso/production/build.sh" ] && [ -f "$1/scripts/package/build-in-container.sh" ]; }
+if [ -z "$repo" ]; then
+    here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+    if is_repo "$here"; then
+        repo="$here"
+    else
+        d="$PWD"
+        while [ "$d" != / ] && ! is_repo "$d"; do d="$(dirname "$d")"; done
+        if is_repo "$d"; then repo="$d"; else repo="$HOME/NexusOS"; fi
+    fi
+fi
+is_repo "$repo" || die "no NexusOS checkout at $repo (use --repo DIR or set NEXUSOS_REPO)"
+repo="$(cd "$repo" && pwd)"
+out="$(realpath -m "${out:-$repo/build/iso}")"
+
+# ------------------------------------------------------------------------------- steps
+in_list() { case ",$2," in *",$1,"*) return 0 ;; esac; return 1; }
+for s in ${only//,/ } ${skip//,/ }; do
+    in_list "$s" "$(IFS=,; echo "${STEPS_ALL[*]}")" || die "unknown step '$s' (steps: ${STEPS_ALL[*]})"
+done
+steps=()
+for s in "${STEPS_ALL[@]}"; do
+    if [ -n "$only" ] && ! in_list "$s" "$only"; then continue; fi
+    if [ -n "$skip" ] && in_list "$s" "$skip"; then continue; fi
+    steps+=("$s")
+done
+for sc in ${scenarios//,/ }; do
+    in_list "$sc" "auto-lvm,encrypted,custom,erase,reinstall,live-apps" \
+        || die "unknown test scenario '$sc' (auto-lvm, encrypted, custom, erase, reinstall, live-apps)"
+done
+[ ${#steps[@]} -gt 0 ] || [ -n "$scenarios" ] || die "nothing to do"
+
+# ------------------------------------------------------------------------------- output
+mkdir -p "$repo/build/logs"
+log="$repo/build/logs/nexusos-build-$(date +%Y%m%d-%H%M%S).log"
+if [ "$dry" = 0 ]; then
+    exec > >(tee -a "$log") 2>&1
+fi
+teal() { printf '\033[38;2;49;198;189m%s\033[0m\n' "$*"; }
+started=$(date +%s)
+declare -a summary=()
+
+run() {  # run NAME COMMAND...: one step with its time; stops the build when it fails
+    local name="$1"; shift
+    teal "==> $name"
+    printf '    $ %s\n' "$*"
+    [ "$dry" = 1 ] && { summary+=("dry-run  $name"); return 0; }
+    local t0=$SECONDS
+    if (cd "$repo" && "$@"); then
+        summary+=("$(printf 'ok      %-28s %4d min' "$name" $(((SECONDS - t0 + 59) / 60)))")
+    else
+        local rc=$?
+        summary+=("$(printf 'FAILED  %-28s (exit %d)' "$name" "$rc")")
+        finish 1
+    fi
+}
+
+newest_iso() { find "$out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-; }
+
+finish() {
+    echo
+    teal "==> summary ($(( ($(date +%s) - started + 59) / 60 )) min)"
+    printf '    %s\n' "${summary[@]}"
+    if [ "${1:-0}" = 0 ] && [ "$dry" = 0 ]; then
+        iso=$(newest_iso)
+        [ -n "$iso" ] && printf '    ISO: %s (%s)\n' "$iso" "$(du -h "$iso" | cut -f1)"
+    fi
+    [ "$dry" = 0 ] && printf '    log: %s\n' "$log"
+    exit "${1:-0}"
+}
+
+teal "NexusOS build — $repo (branch $(git -C "$repo" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?'), $(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo '?'))"
+echo "    steps: ${steps[*]:-none}${scenarios:+; install tests: $scenarios}"
+
+needs_docker=0
+for s in "${steps[@]}"; do [ "$s" != tests ] && needs_docker=1; done
+[ -n "$scenarios" ] && needs_docker=1
+if [ "$dry" = 0 ] && [ "$needs_docker" = 1 ] && ! docker info >/dev/null 2>&1; then
+    die "Docker is not running or not usable by $(id -un) (start it: sudo systemctl start docker)"
+fi
+
+[ "$doctor" = 1 ] && run "check this machine" scripts/build-doctor.sh
+
+for step in "${steps[@]}"; do
+    case "$step" in
+        tests)
+            if python3 -c 'import pytest' 2>/dev/null; then
+                run "unit tests" python3 -m pytest -q tests
+            else
+                teal "==> unit tests"
+                echo "    skipped: pytest is not installed (sudo apt install python3-pytest)"
+                summary+=("skipped unit tests (no pytest)")
+            fi
+            ;;
+        calamares) run "installer (Calamares)" scripts/package/build-calamares.sh ;;
+        packages) run "NexusOS packages" scripts/package/build-in-container.sh ;;
+        iso)
+            if [ "$keep_old" = 0 ] && [ "$dry" = 0 ] && ls "$out"/*.iso >/dev/null 2>&1; then
+                echo "    removing the earlier ISO in $out (keep it with --keep-old)"
+                rm -f "$out"/*.iso "$out"/*.iso.sha256 "$out"/*.iso.sha512 "$out"/*.manifest
+            fi
+            args=(--out "$out")
+            if [ "$refresh" = 1 ]; then
+                args+=(--quick --refresh-base)
+            elif [ "$full" = 0 ]; then
+                args+=(--quick)
+            fi
+            run "test ISO" iso/production/build.sh "${args[@]}"
+            ;;
+    esac
+done
+
+if [ -n "$scenarios" ]; then
+    iso=$(newest_iso)
+    [ -n "$iso" ] || [ "$dry" = 1 ] || die "no ISO in $out for the install tests (build one first)"
+    for sc in ${scenarios//,/ }; do
+        targs=("${iso:-$out/nexusos-*.iso}" --scenario "$sc" --out "$out/install-$sc")
+        [ "$keep_disk" = 1 ] && targs+=(--keep-disk)
+        run "install test: $sc" scripts/validation/iso-install-test.sh "${targs[@]}"
+    done
+fi
+
+finish 0

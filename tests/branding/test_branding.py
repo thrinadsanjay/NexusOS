@@ -176,3 +176,26 @@ def test_login_screen_is_the_nexus_sddm_theme():
 def test_lock_screen_matches_the_login_screen():
     rc = (REPO_ROOT / "configs/kde/xdg/kscreenlockerrc").read_text()
     assert "WallpaperPlugin=org.kde.image" in rc and "Image=/usr/share/wallpapers/NexusOS-Aurora/" in rc
+
+
+def test_single_build_command_runs_every_step(tmp_path):
+    import subprocess
+
+    script = REPO_ROOT / "scripts/nexusos-build"
+    link = tmp_path / "nexusos-build"
+    link.symlink_to(script)  # as installed in /usr/local/bin: finds the checkout through the link
+    out = subprocess.run(
+        [str(link), "--dry-run", "--test", "encrypted"], cwd=tmp_path, capture_output=True, text=True, check=True
+    ).stdout
+    order = [
+        "python3 -m pytest -q tests",
+        "scripts/package/build-calamares.sh",
+        "scripts/package/build-in-container.sh",
+        "iso/production/build.sh --out",
+        "scripts/validation/iso-install-test.sh",
+    ]
+    positions = [out.index(cmd) for cmd in order]
+    assert positions == sorted(positions), out
+    assert "--quick" in out and "--scenario encrypted" in out
+    bad = subprocess.run([str(link), "--only", "nonsense"], capture_output=True, text=True)
+    assert bad.returncode == 2 and "unknown step" in bad.stderr
