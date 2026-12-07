@@ -32,7 +32,7 @@ Layer 4  Runtime             APT/dpkg · systemd · Docker · NGINX · libvirt �
 A failure in Docker, Ollama or any application never takes the desktop or the Command
 Center down: each module degrades to a clear empty/error state.
 
-## Status (0.2.0-dev)
+## Status (1.0 release candidate)
 
 **Implemented** = code + automated tests · **Tested** = also verified end-to-end in a
 disposable Ubuntu 26.04 container with the built packages · **Experimental** = needs a
@@ -54,11 +54,38 @@ real Plasma session/hardware · **Planned** · **Unsupported**.
 | Local AI (Ollama models, streaming native chat) | Implemented; real Ollama **Experimental** |
 | Notifications, security overview, activity history | Implemented |
 | Embedded terminal / Dolphin / web UIs inside the window | Planned |
-| Production ISO | Not built (by design at this stage) |
+| Installer ISO (erase/LVM, LUKS2, custom, reinstall; BIOS, UEFI, Secure Boot) | **Tested** end-to-end in QEMU; release checklist: [docs/release-1.0.md](docs/release-1.0.md) |
+| Updates (signed APT repository, `stable` + `testing`) | Implemented; publishing needs the archive key ([release process](docs/release-process.md)) |
 
 Measured (dev container, offscreen): Command Center launch **508 ms**, **131.5 MiB** idle,
 **0.29 %** idle CPU; **149.9 MiB** after opening every module; pages load in 5–39 ms.
 See [docs/performance.md](docs/performance.md).
+
+## Download and install
+
+ISOs are published on the [GitHub releases page](https://github.com/thrinadsanjay/NexusOS/releases)
+with `SHA256SUMS` and its signature `SHA256SUMS.asc`. Verify before you install:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing      # the ISO line must say OK
+gpg --verify SHA256SUMS.asc SHA256SUMS        # NexusOS release key (fingerprint below)
+```
+
+Release key fingerprint: *published with the first release.*
+
+| Requirement | Minimum | Recommended |
+|---|---|---|
+| CPU | amd64, 2 cores | 4 cores, virtualization on |
+| Memory | 4 GB | 8 GB+ |
+| Disk | 25 GB | 50 GB+ |
+| Firmware | BIOS or UEFI (Secure Boot works) | UEFI |
+| VM graphics | 128 MB video memory | VirtualBox: VMSVGA, 128 MB, 3D off |
+
+Write the ISO to a USB stick (Ventoy, balenaEtcher, `dd`) or attach it to a VM, boot it and
+choose **Install NexusOS**. Release notes and known issues:
+[docs/release-notes-1.0.md](docs/release-notes-1.0.md). Step by step and VM settings:
+[docs/installation.md](docs/installation.md). Security problems:
+[SECURITY.md](SECURITY.md).
 
 ## Packages
 
@@ -114,6 +141,7 @@ nexus dev …  nexus cloud status  nexus infra …
 [Security](docs/security.md) · [Performance](docs/performance.md) ·
 [Branding](docs/branding-guide.md) · [Installation & VM testing](docs/installation.md) ·
 [Build](docs/build-guide.md) · [Release](docs/release-process.md) ·
+[Release notes 1.0](docs/release-notes-1.0.md) · [Security policy](SECURITY.md) ·
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License
