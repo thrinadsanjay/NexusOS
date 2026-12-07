@@ -83,6 +83,7 @@ EXPECTED_PATHS = {
         "./etc/calamares/branding/nexusos/logo.png",
         "./usr/bin/nexusos-install",
         "./usr/bin/calamares-logs-helper",
+        "./usr/libexec/nexusos/nexusos-video-check",
         "./usr/share/applications/nexusos-install.desktop",
         "./etc/xdg/autostart/nexusos-live-setup.desktop",
     ],
