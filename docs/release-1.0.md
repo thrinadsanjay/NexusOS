@@ -29,7 +29,7 @@ Automated rows run with `scripts/validation/iso-install-test.sh` (QEMU); manual 
 | BIOS | reinstall over an existing NexusOS (reuse/resize LVs) | automated `reinstall` | ✅ rc1 (standard install over the `nexus` VG + first boot: login, desktop, panel, lock/unlock) |
 | UEFI | erase disk, LVM | automated `auto-lvm --uefi` | ✅ rc1 (install + first boot: login, desktop, panel, lock/unlock) |
 | UEFI + Secure Boot | boots shim → signed GRUB → NexusOS | `iso-boot-smoke.sh` (OVMF secboot) | ⬜ rc1 |
-| BIOS | live session: apps, Command Center, install from desktop | automated `live-apps` | ⬜ rc1 |
+| BIOS | live session: apps, Command Center, install from desktop | automated `live-apps` | ✅ rc1 (installer starts from the desktop icon; Terminal and Files open beside it) |
 | VirtualBox (EFI, VMSVGA 128 MB) | erase + encrypted + custom by hand | manual | ⬜ M |
 | Spare physical machine (optional, disk you can wipe) | erase disk | manual | ⬜ M |
 | Installed system | update from the `testing` channel with `apt upgrade` | manual after §3 | ⬜ M |
