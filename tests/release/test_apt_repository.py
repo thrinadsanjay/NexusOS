@@ -1,0 +1,99 @@
+"""The NexusOS update repository: build versions, keyring package, workflow and secret rules."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+VERSION = ROOT / "scripts" / "release" / "build-version.py"
+KEYRING = ROOT / "packages" / "nexusos-archive-keyring"
+WORKFLOW = ROOT / ".github" / "workflows" / "apt-repository.yml"
+
+sys.path.insert(0, str(VERSION.parent))
+build_version = __import__("build-version")
+
+
+def _copy_changelogs(tmp_path: Path, version: str) -> Path:
+    for name in ("nexusos-defaults", "nexus-cli", "calamares"):
+        log = tmp_path / "packages" / name / "debian" / "changelog"
+        log.parent.mkdir(parents=True)
+        log.write_text(f"{name} ({version}) UNRELEASED; urgency=medium\n\n  * x\n\n -- A <a@b>  date\n")
+    return tmp_path
+
+
+def _version(repo: Path, name: str) -> str:
+    return (repo / "packages" / name / "debian" / "changelog").read_text().split("(")[1].split(")")[0]
+
+
+def test_testing_builds_get_increasing_versions(tmp_path):
+    repo = _copy_changelogs(tmp_path, "0.2.0~dev1")
+    assert build_version.main(["testing", "57", "--repo", str(repo)]) == 0
+    assert _version(repo, "nexusos-defaults") == "0.2.0~dev1.57"
+    assert _version(repo, "calamares") == "0.2.0~dev1"  # rebuilt Ubuntu package: not touched
+    assert build_version.testing_version("0.2.0", 3) == "0.2.0+testing.3"
+
+
+@pytest.mark.skipif(shutil.which("dpkg") is None, reason="dpkg not installed")
+def test_version_order_matches_the_channels():
+    def lt(a: str, b: str) -> bool:
+        return subprocess.run(["dpkg", "--compare-versions", a, "lt", b]).returncode == 0
+
+    # committed < testing builds (in build order) < the release < testing builds after it
+    assert lt("0.2.0~dev1", "0.2.0~dev1.1") and lt("0.2.0~dev1.9", "0.2.0~dev1.10")
+    assert lt("0.2.0~dev1.250", "0.2.0") and lt("0.2.0", "0.2.0+testing.1")
+
+
+def test_stable_requires_the_tag_to_match_every_package(tmp_path, capsys):
+    repo = _copy_changelogs(tmp_path, "0.2.0")
+    assert build_version.main(["stable", "v0.2.0", "--repo", str(repo)]) == 0
+    assert build_version.main(["stable", "v0.3.0", "--repo", str(repo)]) == 1
+    assert "does not match the tag" in capsys.readouterr().err
+    assert _version(repo, "nexusos-defaults") == "0.2.0"  # stable never rewrites versions
+
+
+def test_keyring_package_adds_a_signed_by_source():
+    sources = (KEYRING / "nexusos.sources").read_text()
+    fields = dict(line.split(": ", 1) for line in sources.splitlines() if ": " in line and not line.startswith("#"))
+    assert fields["Suites"] == "stable" and fields["Components"] == "main"
+    assert fields["URIs"].startswith("https://") and fields["URIs"].endswith("/apt")
+    rules = (KEYRING / "debian" / "rules").read_text()
+    assert fields["Signed-By"] == "/usr/share/keyrings/nexusos-archive-keyring.asc"
+    assert "usr/share/keyrings/nexusos-archive-keyring.asc" in rules and "PRIVATE KEY" in rules
+    desktop = (ROOT / "packages" / "nexusos-desktop" / "debian" / "control").read_text()
+    assert "nexusos-archive-keyring" in desktop.split("Recommends:")[1].split("\n\n")[0]
+
+
+def test_no_private_key_is_committed():
+    for path in KEYRING.rglob("*"):
+        if path.is_file():
+            assert "PRIVATE KEY BLOCK" not in path.read_text(errors="ignore"), path
+
+
+def test_workflow_channels_approval_and_secret_scope():
+    wf = yaml.safe_load(WORKFLOW.read_text())
+    on = wf[True] if True in wf else wf["on"]  # YAML 1.1 reads "on" as True
+    assert "v*" in on["push"]["tags"] and "feature/**" in on["push"]["branches"]
+    assert "main" not in on["push"]["branches"]
+    jobs = wf["jobs"]
+    assert jobs["approve"]["environment"] == "nexusos-stable" and "stable" in jobs["approve"]["if"]
+    assert "approve" in jobs["publish"]["needs"]
+    assert wf["permissions"] == {"contents": "read"}
+    assert jobs["publish"]["permissions"]["pages"] == "write"
+    # the signing key reaches exactly one step: the one that signs
+    steps = [s for s in jobs["publish"]["steps"] if "NEXUSOS_ARCHIVE_SIGNING_KEY" in str(s)]
+    assert len(steps) == 1 and "build-apt-repo.sh" in steps[0]["run"]
+    assert wf.get("concurrency", {}).get("cancel-in-progress") is False
+
+
+def test_secret_scan_catches_a_pgp_private_key(tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts" / "validation"))
+    import check_secrets
+
+    sample = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----"
+    assert any(p.search(sample) for p in check_secrets.PATTERNS.values())

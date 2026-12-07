@@ -117,6 +117,10 @@ quick_rootfs() {   # restore the saved base system, then reinstall the NexusOS p
         echo "deb $SECURITY $SUITE-security main restricted universe multiverse"
     } > "$ROOTFS/etc/apt/sources.list"
     echo "deb [trusted=yes] file:/tmp/nexus-localrepo ./" > "$ROOTFS/etc/apt/sources.list.d/nexus-local.list"
+    # The image's packages come from the local repository above; the online NexusOS update
+    # repository (nexusos-archive-keyring) stays out of this build's apt calls.
+    local online="$ROOTFS/etc/apt/sources.list.d/nexusos.sources"
+    [ -e "$online" ] && mv "$online" "$online.nexusos-build"
     [ -d /cache ] && find /cache -maxdepth 1 -name '*.deb' -exec cp -n -t "$ROOTFS/var/cache/apt/archives/" {} + 2>/dev/null
     local names
     names=$(for d in /debs/*.deb; do dpkg-deb -f "$d" Package; done | sort -u | tr '\n' ' ')
@@ -143,6 +147,9 @@ quick_rootfs() {   # restore the saved base system, then reinstall the NexusOS p
     [ -n "$resolv_backup" ] && mv "$resolv_backup" "$ROOTFS/etc/resolv.conf"
     umount_chroot
     rm -rf "$ROOTFS/tmp/nexus-localrepo" "$ROOTFS/etc/apt/sources.list.d/nexus-local.list"
+    if [ -e "$online.nexusos-build" ]; then
+        if [ -e "$online" ]; then rm -f "$online.nexusos-build"; else mv "$online.nexusos-build" "$online"; fi
+    fi
     echo "   reinstalled $(wc -w <<<"$names") NexusOS packages on the saved base system"
 }
 

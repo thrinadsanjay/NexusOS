@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+
+P := debian/nexusos-archive-keyring
+KEY := keys/nexusos-archive.asc
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	@test -s $(KEY) || { echo "$(KEY) is missing: create the archive key first (scripts/release/create-archive-key.sh)" >&2; exit 1; }
+	@grep -q 'BEGIN PGP PUBLIC KEY BLOCK' $(KEY) || { echo "$(KEY) is not an armored public key" >&2; exit 1; }
+	@! grep -q 'PRIVATE KEY' $(KEY) || { echo "$(KEY) contains a PRIVATE key: never package or commit it" >&2; exit 1; }
+
+override_dh_auto_install:
+	# APT reads armored keys from files ending in .asc (Signed-By in the .sources file)
+	install -D -m 0644 $(KEY) $(P)/usr/share/keyrings/nexusos-archive-keyring.asc
+	install -D -m 0644 nexusos.sources $(P)/etc/apt/sources.list.d/nexusos.sources

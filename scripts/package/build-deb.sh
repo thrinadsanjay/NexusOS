@@ -33,7 +33,16 @@ while [ $# -gt 0 ]; do
         *) packages+=("$1"); shift ;;
     esac
 done
-[ ${#packages[@]} -eq 0 ] && packages=("${ALL_PACKAGES[@]}")
+if [ ${#packages[@]} -eq 0 ]; then
+    packages=("${ALL_PACKAGES[@]}")
+    # The update repository's keyring needs the public archive key, created once by a
+    # maintainer (scripts/release/create-archive-key.sh); without it the package is left out.
+    if [ -s "$REPO_ROOT/packages/nexusos-archive-keyring/keys/nexusos-archive.asc" ]; then
+        packages+=(nexusos-archive-keyring)
+    else
+        log "nexusos-archive-keyring left out: no archive key yet (scripts/release/create-archive-key.sh)"
+    fi
+fi
 
 command -v dpkg-buildpackage >/dev/null || die "dpkg-buildpackage not found (apt install dpkg-dev debhelper)"
 [ "$(id -u)" -eq 0 ] && log "warning: running as root is not required; prefer an unprivileged user"

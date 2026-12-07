@@ -1,0 +1,8 @@
+# NexusOS updates (packages from the NexusOS repository on GitHub Pages).
+# Channel: "stable" (versioned releases) or "testing" (every development build).
+# Switch with:  sudo sed -i 's/^Suites: .*/Suites: testing/' /etc/apt/sources.list.d/nexusos.sources
+Types: deb
+URIs: https://thrinadsanjay.github.io/NexusOS/apt
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/nexusos-archive-keyring.asc

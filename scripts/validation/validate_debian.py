@@ -37,13 +37,21 @@ PACKAGES = (
     "nexusos-desktop",
     "plymouth-theme-nexusos",
     "calamares-settings-nexusos",
+    "nexusos-archive-keyring",
 )
+# Built only once the public archive key exists (scripts/release/create-archive-key.sh).
+ARCHIVE_KEY = PACKAGES_DIR / "nexusos-archive-keyring" / "keys" / "nexusos-archive.asc"
+OPTIONAL_UNTIL_KEY = {"nexusos-archive-keyring"}
 # Binary package name when it differs from the source package.
 BINARY = {"nexus-core": "python3-nexus-core"}
 MAINTAINER_SCRIPTS = ("preinst", "postinst", "prerm", "postrm")
 CHANGELOG_RE = re.compile(r"^(?P<name>[a-z0-9.+-]+) \((?P<version>[^)]+)\) (?P<dist>[A-Za-z-]+); urgency=\w+")
 
 EXPECTED_PATHS = {
+    "nexusos-archive-keyring": [
+        "./usr/share/keyrings/nexusos-archive-keyring.asc",
+        "./etc/apt/sources.list.d/nexusos.sources",
+    ],
     "nexusos-branding": [
         "./usr/lib/os-release",
         "./usr/lib/nexusos/release",
@@ -241,6 +249,9 @@ def check_debs(deb_dir: Path) -> list[str]:
         binary = BINARY.get(name, name)
         debs = sorted(deb_dir.glob(f"{binary}_*.deb"))
         if not debs:
+            if name in OPTIONAL_UNTIL_KEY and not ARCHIVE_KEY.exists():
+                print(f"skip {name}: no archive key yet")
+                continue
             errors.append(f"{name}: no .deb in {deb_dir}")
             continue
         deb = debs[-1]

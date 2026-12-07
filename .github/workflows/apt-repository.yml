@@ -1,0 +1,124 @@
+name: APT repository (updates)
+
+# Publishes the NexusOS packages to the signed APT repository on GitHub Pages
+# (https://thrinadsanjay.github.io/NexusOS/apt), which installed systems update from.
+#
+#   testing  every push to develop or a feature branch that changes packaged files
+#   stable   a version tag vX.Y.Z (the changelog versions must match it), after a maintainer
+#            approves the "nexusos-stable" environment
+#
+# Publishing one channel keeps the other (downloaded from the live site and verified).
+# One-time setup: docs/release-process.md, "APT repository".
+
+on:
+  push:
+    branches: [develop, "feature/**"]
+    tags: ["v*"]
+    paths:
+      - "packages/**"
+      - "branding/**"
+      - "boot/**"
+      - "desktop/**"
+      - "configs/**"
+      - "command-center/**"
+      - "applications/**"
+      - "gateway/**"
+      - "installer/**"
+      - "scripts/package/**"
+      - "scripts/release/**"
+      - ".github/workflows/apt-repository.yml"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel to publish (stable needs a vX.Y.Z tag checked out and approval)"
+        type: choice
+        options: [testing, stable]
+        default: testing
+
+permissions:
+  contents: read
+
+# One publication at a time: each one rebuilds the whole site from the live one
+concurrency:
+  group: apt-repository
+  cancel-in-progress: false
+
+jobs:
+  channel:
+    name: Channel
+    runs-on: ubuntu-24.04
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+    steps:
+      - id: channel
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then channel=stable; else channel="${INPUT_CHANNEL:-testing}"; fi
+          if [ "$channel" = stable ] && [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::stable is published only from a version tag (vX.Y.Z)"; exit 1
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+  approve:
+    name: Approve the stable release
+    needs: channel
+    if: needs.channel.outputs.channel == 'stable'
+    runs-on: ubuntu-24.04
+    # Settings → Environments → nexusos-stable → Required reviewers
+    environment: nexusos-stable
+    steps:
+      - run: echo "stable release ${GITHUB_REF_NAME} approved"
+
+  publish:
+    name: Build, sign and publish (${{ needs.channel.outputs.channel }})
+    needs: [channel, approve]
+    if: always() && needs.channel.result == 'success' && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      CHANNEL: ${{ needs.channel.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Archive key present
+        run: |
+          test -s packages/nexusos-archive-keyring/keys/nexusos-archive.asc || {
+            echo "::error::no archive key yet: run scripts/release/create-archive-key.sh (docs/release-process.md)"; exit 1; }
+      - name: Metadata checks and unit tests (before the build versions are set)
+        run: |
+          python3 scripts/validation/validate_debian.py
+          scripts/development/test-in-container.sh -q tests \
+            --deselect tests/packages/test_debian.py::test_built_debs_contain_expected_paths
+      - name: Build versions
+        run: |
+          if [ "$CHANNEL" = stable ]; then
+            python3 scripts/release/build-version.py stable "$GITHUB_REF_NAME"
+          else
+            python3 scripts/release/build-version.py testing "$GITHUB_RUN_NUMBER"
+          fi
+      - name: Build packages in ubuntu:26.04
+        run: NEXUSOS_SKIP_CALAMARES=1 scripts/package/build-in-container.sh --out build/debs
+      - name: Package contents
+        run: scripts/development/test-in-container.sh -q tests/packages/test_debian.py::test_built_debs_contain_expected_paths
+      - name: Install / upgrade / remove test in a fresh ubuntu:26.04 container
+        run: scripts/validation/test-packages-container.sh build/debs
+      - name: Build and sign the repository
+        env:
+          NEXUSOS_ARCHIVE_SIGNING_KEY: ${{ secrets.NEXUSOS_ARCHIVE_SIGNING_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends apt-utils gpg gpg-agent gpgv xz-utils
+          scripts/release/build-apt-repo.sh --suite "$CHANNEL" --debs build/debs --site build/site
+      # GitHub's Pages actions by version tag; pin them to commit SHAs like the other
+      # workflows once verified (Dependabot can do this).
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+      - id: deploy
+        uses: actions/deploy-pages@v4

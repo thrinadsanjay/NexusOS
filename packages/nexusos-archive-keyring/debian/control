@@ -1,0 +1,24 @@
+Source: nexusos-archive-keyring
+Section: misc
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexusos-archive-keyring
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends}
+Description: NexusOS update repository and its signing key
+ Adds the NexusOS APT repository (on GitHub Pages) and the public key that
+ its package lists are signed with, so that the NexusOS packages (Command
+ Center, desktop, themes, branding, tools) update with "apt upgrade" like
+ the rest of the system. Ubuntu packages keep coming from the Ubuntu archive.
+ .
+ The repository has two channels: "stable" (default, versioned releases) and
+ "testing" (every development build). The channel is the Suites line of
+ /etc/apt/sources.list.d/nexusos.sources.

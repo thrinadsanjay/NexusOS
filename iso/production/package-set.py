@@ -23,7 +23,8 @@ LIVE = [
     "os-prober",
     "language-pack-en",
 ]
-NEXUSOS = ["nexusos-desktop", "plymouth-theme-nexusos"]  # pulls theme, branding, Command Center, CLI, agent
+NEXUSOS = ["nexusos-desktop", "plymouth-theme-nexusos"]  # pulls theme, branding, Command Center, CLI, agent,
+# and (recommended) nexusos-archive-keyring: the update repository, once the archive key exists
 
 
 def names(entries) -> list[str]:

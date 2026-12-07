@@ -35,11 +35,65 @@ changelog entries use the `UNRELEASED` distribution; release entries use `resolu
    `.deb`s, `SHA256SUMS`, `SHA256SUMS.asc`, package manifest and SBOM, and publishes
    after a second maintainer verifies the checksums.
 
-CI never publishes releases or uploads ISOs from feature branches; the workflows
-in `.github/workflows` only upload short-lived review artefacts.
+CI never publishes releases or uploads ISOs from feature branches. The one exception is the
+NexusOS APT repository's `testing` channel (below), which every development build updates.
 
-## APT repository (future)
+## APT repository (updates)
 
-NexusOS packages will be served from a signed APT repository (`reprepro` or
-`aptly`) with a dedicated signing key, a `nexusos-archive-keyring` package and
-a deb822 `.sources` file that uses `Signed-By:`.
+Installed NexusOS systems update the NexusOS packages from a signed APT repository on GitHub
+Pages: `https://thrinadsanjay.github.io/NexusOS/apt`. Ubuntu packages (kernel, libraries,
+applications) keep coming from the Ubuntu archive.
+
+| Channel | Published by | Versions | Used by |
+|---|---|---|---|
+| `stable` | a version tag `vX.Y.Z` on any branch, after a maintainer approves the `nexusos-stable` environment | the committed changelog version (must equal the tag) | every installed system (default) |
+| `testing` | every push to `develop` or `feature/**` that changes packaged files | changelog version + build number (`0.2.0~dev1.57`) | systems switched to testing |
+
+What updates through it: the Command Center, `nexus` CLI, management agent, gateway, desktop
+layout, launcher and status panel, themes, wallpapers, login screen, boot splash, GRUB naming
+and default settings. New software arrives by adding it to `nexusos-desktop`'s dependencies.
+Still needs a new ISO: changes to the installer (Calamares) and the live session, which only
+matter for new installations.
+
+### Pieces
+
+- `packages/nexusos-archive-keyring`: the public key (`/usr/share/keyrings/nexusos-archive-keyring.asc`)
+  and `/etc/apt/sources.list.d/nexusos.sources` (deb822, `Signed-By`, `Suites: stable`).
+  `nexusos-desktop` recommends it, so the ISO installs it. It is built only once the key exists.
+- `scripts/release/build-version.py`: build versions for testing, the tag check for stable.
+- `scripts/release/build-apt-repo.sh`: builds the Pages site for one channel. The other channel
+  is downloaded from the live site, its signature and every file's SHA256 are verified, and the
+  build stops rather than drop it. It signs only with the key matching the committed public key.
+- `.github/workflows/apt-repository.yml`: build, test, sign, deploy to Pages. The signing key
+  reaches only the signing step.
+
+### One-time setup (maintainer)
+
+1. **Create the key** on a trusted machine: `scripts/release/create-archive-key.sh`. It writes
+   the public key to `packages/nexusos-archive-keyring/keys/nexusos-archive.asc` (commit it)
+   and the private key to `~/nexusos-archive-signing-key.asc`.
+2. **Secret**: GitHub → Settings → Secrets and variables → Actions → New repository secret
+   `NEXUSOS_ARCHIVE_SIGNING_KEY` = the whole private key file. Back the file up offline
+   (encrypted), then `shred -u` it. Never commit it; `check_secrets.py` rejects PGP private keys.
+3. **Pages**: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+4. **Environments**: Settings → Environments →
+   - `github-pages` → Deployment branches and tags: add `develop`, `feature/**` and `v*`
+     (by default only the default branch may deploy);
+   - create `nexusos-stable` → Required reviewers: the maintainers who approve releases.
+5. Commit the public key and push: the workflow publishes the first testing build. Publish the
+   key fingerprint in the README.
+
+### Using it
+
+- New installations from an ISO built after step 5 use `stable`.
+- Older installations, once: `curl -fLO https://thrinadsanjay.github.io/NexusOS/apt/nexusos-archive-keyring.deb && sudo apt install ./nexusos-archive-keyring.deb`.
+- Switch a system to testing: `sudo sed -i 's/^Suites: .*/Suites: testing/' /etc/apt/sources.list.d/nexusos.sources && sudo apt update && sudo apt upgrade`.
+  Back to stable: the same with `stable`; APT keeps the newer testing versions until stable
+  passes them (or `sudo apt install <package>/stable` to go back now).
+- A stable release: set the version in every changelog (`validate_debian.py` checks they
+  match), merge, tag `vX.Y.Z`, push the tag, approve the `nexusos-stable` deployment.
+
+### Key rotation
+
+The key is valid for 5 years. To rotate: create a new key, ship a keyring package containing
+both public keys, wait until systems have it, then sign with the new key only.
