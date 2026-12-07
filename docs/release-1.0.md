@@ -28,7 +28,7 @@ Automated rows run with `scripts/validation/iso-install-test.sh` (QEMU); manual 
 | BIOS | custom: new mount point with its own size | automated `custom` | ✅ before rc1 |
 | BIOS | reinstall over an existing NexusOS (reuse/resize LVs) | automated `reinstall` | ✅ rc1 (standard install over the `nexus` VG + first boot: login, desktop, panel, lock/unlock) |
 | UEFI | erase disk, LVM | automated `auto-lvm --uefi` | ✅ rc1 (install + first boot: login, desktop, panel, lock/unlock) |
-| UEFI + Secure Boot | boots shim → signed GRUB → NexusOS | `iso-boot-smoke.sh` (OVMF secboot) | ⬜ rc1 |
+| UEFI + Secure Boot | boots shim → signed GRUB → NexusOS | `iso-boot-smoke.sh` (OVMF secboot) | ✅ rc1 (17/18 smoke checks; the login-greeting check was added after rc1 was built: rc2) |
 | BIOS | live session: apps, Command Center, install from desktop | automated `live-apps` | ✅ rc1 (installer starts from the desktop icon; Terminal and Files open beside it) |
 | VirtualBox (EFI, VMSVGA 128 MB) | erase + encrypted + custom by hand | manual | ⬜ M |
 | Spare physical machine (optional, disk you can wipe) | erase disk | manual | ⬜ M |
@@ -36,6 +36,11 @@ Automated rows run with `scripts/validation/iso-install-test.sh` (QEMU); manual 
 
 Every first boot checks: unlock prompt (encrypted), NexusOS login screen, desktop, status
 panel, launcher, lock and unlock.
+
+rc1 results (2026-12-07): every automated row passed; no "Install bootloader" hang in four
+installs (bootloader step 90 s – 2 min). Fixed after rc1, to verify on rc2 with
+`iso-boot-smoke.sh` and one install: NexusOS console/SSH login greeting, the installer's
+video-memory warning (VirtualBox only, check by hand with 16 MB), the versioned ISO name.
 
 ## 3. Updates
 
