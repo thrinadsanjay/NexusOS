@@ -102,6 +102,19 @@ Boot it in a VM only (QEMU/KVM with OVMF for UEFI, or virt-manager / GNOME Boxes
 [`iso/production/README.md`](../iso/production/README.md) for the QEMU command. Never write
 a test ISO to a USB stick that will be used on a machine holding data.
 
+**VirtualBox settings.** With VirtualBox's default 16 MB of video memory the screen stays
+black right after the GRUB menu: the graphics driver cannot fit the display into it. Use:
+
+| Setting | Value |
+|---|---|
+| System → Motherboard | 8 GB RAM (4 GB minimum); **Enable EFI** ticked to test the UEFI boot path |
+| System → Processor | 2 CPUs or more |
+| Display → Screen | **Graphics Controller: VMSVGA**, **Video Memory: 128 MB**, 3D acceleration off |
+| Storage | a **new** virtual disk of 30 GB or more (VDI, dynamically allocated) |
+
+If the screen is still black after GRUB, press `e` in the GRUB menu, replace `quiet splash`
+with `nomodeset` and press Ctrl+X: if it then boots, the VM's display settings are the cause.
+
 Test-ISO checklist (in addition to the VM checklist below):
 
 - [ ] UEFI with Secure Boot (OVMF `secboot` firmware): shim → GRUB menu shows the NexusOS entries
@@ -113,7 +126,8 @@ Test-ISO checklist (in addition to the VM checklist below):
 - [ ] After reboot: SDDM, the account created in the installer is in `sudo` and `adm`
       (`id`), Command Center sidebar shows *Administrator · sudo*, installing a package asks
       for the password in the floating box
-- [ ] `ls /boot/efi/EFI` shows `ubuntu` (Canonical-signed boot chain); GRUB menu says Ubuntu
+- [ ] `ls /boot/efi/EFI` shows `ubuntu` (Canonical-signed boot chain); the GRUB menu says
+      *NexusOS GNU/Linux* (white on black, selected entry in teal)
 - [ ] Installed system has no `calamares`, `casper` or `/etc/apt/sources.list.d/cdrom.sources`
 - [ ] `sudo apt update` uses the Ubuntu archive; `/var/log/installer/` contains the logs
 
