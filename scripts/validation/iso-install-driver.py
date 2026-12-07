@@ -534,7 +534,12 @@ def firstboot() -> None:
     # Lock screen (Meta+L): NexusOS background with the user, and unlocking returns to the desktop
     key("meta_l", "l")
     try:
-        wait_for(USER_FULL, 120, "installed-lock-screen")
+        # Plasma's lock screen first shows only the clock; a key press brings up the password field
+        wait_for("AM|PM|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday", 120, "installed-lock-clock")
+        time.sleep(3)
+        key("shift")
+        wait_for(USER_FULL, 60, "installed-lock-screen")
+        check(True, f"{SCENARIO}: Meta+L shows the lock screen")
     except TimeoutError:
         check(False, f"{SCENARIO}: Meta+L shows the lock screen")
         return
