@@ -147,3 +147,32 @@ def test_launcher_starts_applications_without_kstart():
     code = "\n".join(line for line in launcher.splitlines() if not line.strip().startswith("//"))
     assert "kstart" not in code
     assert 'setsid -f kioclient exec "$f"' in code and 'setsid -f gtk-launch "$d"' in code
+
+
+def test_login_screen_is_the_nexus_sddm_theme():
+    theme = REPO_ROOT / "desktop/sddm/nexus"
+    meta = (theme / "metadata.desktop").read_text()
+    assert "Theme-Id=nexus" in meta and "QtVersion=6" in meta and "MainScript=Main.qml" in meta
+    qml = (theme / "Main.qml").read_text()
+    # only Qt Quick and SDDM's documented context objects: no Plasma/KDE private modules
+    imports = [line.split()[1] for line in qml.splitlines() if line.startswith("import ")]
+    assert all(i.startswith("QtQuick") for i in imports), imports
+    for api in ("sddm.login(", "userModel", "sessionModel", "keyboard.", "onLoginFailed"):
+        assert api in qml, api
+    for icon in ("icons/power.svg", "icons/restart.svg", "icons/sleep.svg", "icons/arrow.svg"):
+        assert icon in qml and (theme / icon).is_file()
+    conf = (REPO_ROOT / "configs/sddm/50-nexusos.conf").read_text()
+    assert "Current=nexus" in conf and "\nInputMethod=\n" in conf  # no on-screen keyboard over the card
+    # the background and logo come from nexusos-branding, rendered from these masters
+    settings = (theme / "theme.conf").read_text()
+    assert "/usr/share/wallpapers/NexusOS-Aurora/contents/images/1920x1080.png" in settings
+    rules = (REPO_ROOT / "packages/nexusos-branding/debian/rules").read_text()
+    assert "aurora:NexusOS-Aurora" in rules and "1920x1080" in rules
+    assert "nexusos-logo-horizontal.svg" in settings and (REPO_ROOT / "branding/logo/nexusos-logo-horizontal.svg").is_file()
+    theme_rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
+    assert "usr/share/sddm/themes/nexus" in theme_rules
+
+
+def test_lock_screen_matches_the_login_screen():
+    rc = (REPO_ROOT / "configs/kde/xdg/kscreenlockerrc").read_text()
+    assert "WallpaperPlugin=org.kde.image" in rc and "Image=/usr/share/wallpapers/NexusOS-Aurora/" in rc

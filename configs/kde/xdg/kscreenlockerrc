@@ -1,9 +1,8 @@
-# NexusOS lock screen ("screen saver"): a slideshow of the NexusOS landscapes.
+# NexusOS lock screen: the Aurora landscape, as on the login screen (SDDM theme "nexus").
 # Users can change it in System Settings > Screen Locking > Appearance.
 [Greeter]
-WallpaperPlugin=org.kde.slideshow
+WallpaperPlugin=org.kde.image
 
-[Greeter][Wallpaper][org.kde.slideshow][General]
-SlidePaths=/usr/share/wallpapers/NexusOS-Aurora/,/usr/share/wallpapers/NexusOS-Summit/,/usr/share/wallpapers/NexusOS-HexGrid/,/usr/share/wallpapers/NexusOS/
-SlideInterval=300
+[Greeter][Wallpaper][org.kde.image][General]
+Image=/usr/share/wallpapers/NexusOS-Aurora/
 FillMode=2

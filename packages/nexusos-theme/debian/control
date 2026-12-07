@@ -26,7 +26,10 @@ Depends: ${misc:Depends},
          qml6-module-org-kde-bluezqt,
          qml6-module-org-kde-plasma-plasma5support,
          qml6-module-org-kde-kcmutils,
-         qml6-module-qtquick-shapes
+         qml6-module-qtquick-shapes,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qt6-svg-plugins
 Recommends: fonts-inter, fonts-jetbrains-mono, konsole, bluedevil, powerdevil, ksystemstats, nexus-cli
 Description: Nexus global theme for KDE Plasma 6
  The NexusOS Engineering Edition look-and-feel package "Nexus":
@@ -37,6 +40,7 @@ Description: Nexus global theme for KDE Plasma 6
   * desktop widgets org.nexusos.launcher and org.nexusos.status
   * Nexus icon theme (Breeze Dark plus NexusOS launcher icons)
   * Nexus Konsole profile and terminal palette
+  * "nexus" SDDM login screen theme
  .
  Installing the package only makes the theme available; it does not change
  any existing user's configuration. Select it in System Settings > Global

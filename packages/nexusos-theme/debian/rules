@@ -3,6 +3,7 @@
 P := debian/nexusos-theme
 LNF := $(P)/usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop
 ICONS := $(P)/usr/share/icons/Nexus
+SDDM := $(P)/usr/share/sddm/themes/nexus
 
 %:
 	dh $@
@@ -10,7 +11,8 @@ ICONS := $(P)/usr/share/icons/Nexus
 override_dh_auto_build:
 	mkdir -p debian/rendered
 	rsvg-convert -w 1920 -h 1080 previews/nexusos-default.svg -o debian/rendered/preview.png
-	optipng -quiet -o2 debian/rendered/preview.png
+	rsvg-convert -w 640 -h 400 previews/nexusos-aurora.svg -o debian/rendered/sddm-preview.png
+	optipng -quiet -o2 debian/rendered/preview.png debian/rendered/sddm-preview.png
 
 override_dh_auto_install:
 	# Look-and-feel package
@@ -36,6 +38,12 @@ override_dh_auto_install:
 	set -e; for name in start-here start-here-kde start-here-kde-plasma distributor-logo; do \
 	  install -D -m 0644 icons/nexus-n.svg $(ICONS)/places/scalable/$$name.svg; \
 	done
+	# Login screen: SDDM greeter theme "nexus" (selected by nexusos-desktop)
+	install -D -m 0644 sddm/nexus/Main.qml $(SDDM)/Main.qml
+	install -m 0644 sddm/nexus/metadata.desktop sddm/nexus/theme.conf $(SDDM)/
+	install -d $(SDDM)/icons
+	install -m 0644 sddm/nexus/icons/*.svg $(SDDM)/icons/
+	install -m 0644 debian/rendered/sddm-preview.png $(SDDM)/preview.png
 	# Konsole
 	install -D -m 0644 konsole/Nexus.profile $(P)/usr/share/konsole/Nexus.profile
 	install -D -m 0644 konsole/Nexus.colorscheme $(P)/usr/share/konsole/Nexus.colorscheme

@@ -529,6 +529,21 @@ def firstboot() -> None:
     time.sleep(8)
     screenshot("installed-launcher")
     key("esc")
+    time.sleep(3)
+    # Lock screen (Meta+L): NexusOS background with the user, and unlocking returns to the desktop
+    key("meta_l", "l")
+    try:
+        wait_for(USER_FULL, 120, "installed-lock-screen")
+    except TimeoutError:
+        check(False, f"{SCENARIO}: Meta+L shows the lock screen")
+        return
+    time.sleep(5)
+    type_text(PASSWORD + "\n")
+    try:
+        wait_for("ENGINEERING EDITION", 120, "installed-unlocked")
+        check(True, f"{SCENARIO}: the screen locks and unlocks with the password")
+    except TimeoutError:
+        check(False, f"{SCENARIO}: unlocking with the password did not return to the desktop")
 
 
 try:

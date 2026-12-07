@@ -1,19 +1,16 @@
 # SDDM (login screen)
 
-Status: **placeholder**.
+* `nexusos-theme` ships the `nexus` greeter theme in `/usr/share/sddm/themes/nexus/`
+  (source: `desktop/sddm/nexus/`). Original NexusOS design: the Aurora landscape, the
+  horizontal logo, a clock, and a login card with the user's picture (or initial), the
+  password field, other users / "Other user…" and Caps Lock / wrong-password messages;
+  session and keyboard-layout choosers and Sleep / Restart / Shut down at the bottom. It uses
+  only SDDM's documented QML API (`sddm`, `userModel`, `sessionModel`, `keyboard`, `config`)
+  and Qt 6 (`QtVersion=6`).
+* `nexusos-desktop` ships `/etc/sddm.conf.d/50-nexusos.conf`: `Current=nexus`, a Wayland
+  greeter, and no on-screen keyboard (SDDM's default `InputMethod=qtvirtualkeyboard` pops a
+  keyboard over the card whenever the password field has focus).
+* The lock screen (`configs/kde/xdg/kscreenlockerrc`) shows the same Aurora landscape.
 
-Shipped now (`nexusos-desktop`):
-* `/etc/sddm.conf.d/50-nexusos.conf` — selects the upstream `breeze` greeter and
-  a Wayland greeter (`DisplayServer=wayland`, supported by SDDM ≥ 0.20).
-
-Not done yet:
-1. A `nexus` SDDM QML theme (`/usr/share/sddm/themes/nexus/`) — background from
-   `branding/wallpapers/nexusos-default.svg`, horizontal logo, glass login card,
-   Inter typography. Must use only SDDM's documented QML API (`sddm`, `userModel`,
-   `sessionModel`, `config`) and Qt 6 (`QtVersion=6` in `metadata.desktop`).
-2. Packaging it in `nexusos-theme` and switching `Current=nexus`.
-3. Testing with `sddm-greeter-qt6 --test-mode --theme <dir>` in a VM.
-
-Why not set the Breeze greeter background now? Breeze reads
-`/usr/share/sddm/themes/breeze/theme.conf.user`, a path managed by the SDDM KCM;
-writing it from a package would fight the KCM. The custom theme avoids that.
+Preview without a VM: `sddm-greeter-qt6 --test-mode --theme desktop/sddm/nexus` (power
+buttons are hidden in test mode).

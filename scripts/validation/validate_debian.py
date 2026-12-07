@@ -84,6 +84,9 @@ EXPECTED_PATHS = {
         "./usr/share/icons/Nexus/index.theme",
         "./usr/share/konsole/Nexus.profile",
         "./usr/share/konsole/Nexus.colorscheme",
+        "./usr/share/sddm/themes/nexus/Main.qml",
+        "./usr/share/sddm/themes/nexus/metadata.desktop",
+        "./usr/share/sddm/themes/nexus/theme.conf",
     ],
     "nexus-cli": [
         "./usr/bin/nexus",
