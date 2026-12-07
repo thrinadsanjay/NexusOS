@@ -1,5 +1,6 @@
 #!/bin/sh
-# Console login banners: Ubuntu's /etc/issue and /etc/issue.net are diverted to *.ubuntu in
+# Console login banners and greeting: Ubuntu's /etc/issue, /etc/issue.net and two
+# /etc/update-motd.d scripts are diverted to *.ubuntu in
 # preinst; point the original paths at the NexusOS banners. Symlinks, not package files, so
 # they are never conffiles (base-files updates go to the diverted Ubuntu copies).
 set -e
@@ -9,6 +10,13 @@ case "$1" in
         for f in issue issue.net; do
             if [ ! -e "/etc/$f" ] || [ -L "/etc/$f" ]; then
                 ln -sfn "/usr/share/nexusos/$f" "/etc/$f"
+            fi
+        done
+        # Login greeting (update-motd): "Welcome to NexusOS …" and NexusOS links instead of
+        # Ubuntu's; the diverted *.ubuntu copies are skipped by run-parts (dot in the name).
+        for f in 00-header 10-help-text; do
+            if [ ! -e "/etc/update-motd.d/$f" ] || [ -L "/etc/update-motd.d/$f" ]; then
+                ln -sfn "/usr/share/nexusos/update-motd.d/$f" "/etc/update-motd.d/$f"
             fi
         done
         # Boot menu name and colours (/etc/default/grub.d/50-nexusos.cfg, 06_nexusos_theme):

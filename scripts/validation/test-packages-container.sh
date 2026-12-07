@@ -54,6 +54,12 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
     pass "Ubuntu os-release preserved at /usr/lib/os-release.ubuntu (dpkg-divert)"
     grep -q "^NexusOS Engineering Edition" /etc/issue && grep -q "^Ubuntu" /etc/issue.ubuntu || fail "console banner /etc/issue"
     pass "console login banner: $(head -c 40 /etc/issue) (Ubuntu original kept as /etc/issue.ubuntu)"
+    greet=$(/etc/update-motd.d/00-header; /etc/update-motd.d/10-help-text)
+    grep -q "^Welcome to NexusOS Engineering Edition 1.0 (" <<<"$greet" && ! grep -qi "ubuntu" <<<"$greet" \
+        || fail "login greeting: $greet"
+    [ -e /etc/update-motd.d/00-header.ubuntu ] && [ -z "$(run-parts --test --lsbsysinit /etc/update-motd.d | grep "\.ubuntu$")" ] \
+        || fail "Ubuntu greeting not kept aside, or run by update-motd"
+    pass "login greeting: $(head -1 <<<"$greet" | cut -c1-48)… (Ubuntu originals kept, not run)"
     grep -q "^DISTRIB_ID=Ubuntu" /etc/lsb-release && pass "/etc/lsb-release untouched (Ubuntu)"
     [ "$(cat /etc/hostname 2>/dev/null || hostname)" != nexusos ] && pass "hostname not changed by package"
 
@@ -98,7 +104,9 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
     [ "$ID" = ubuntu ] || fail "os-release not restored after removal (ID=$ID)"
     [ ! -e /usr/lib/os-release.ubuntu ] || fail "stale os-release.ubuntu"
     grep -q "^Ubuntu" /etc/issue && [ ! -e /etc/issue.ubuntu ] || fail "/etc/issue not restored after removal"
-    [ -z "$(dpkg-divert --list /usr/lib/os-release; dpkg-divert --list /etc/issue; dpkg-divert --list /etc/issue.net)" ] || fail "diversion left behind"
+    [ -z "$(dpkg-divert --list | grep nexusos-branding)" ] || fail "diversion left behind"
+    grep -q DISTRIB_DESCRIPTION /etc/update-motd.d/00-header && [ ! -e /etc/update-motd.d/00-header.ubuntu ] \
+        || fail "Ubuntu login greeting not restored after removal"
     pass "removal restores Ubuntu os-release ($PRETTY_NAME)"
     apt-get purge -y -qq nexusos-branding >/dev/null 2>&1 || true
     [ ! -e /etc/profile.d/nexusos-banner.sh ] || fail "conffile left after purge"

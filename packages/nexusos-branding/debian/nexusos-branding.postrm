@@ -17,6 +17,13 @@ case "$1" in
             fi
             undivert "$f"
         done
+        for f in 00-header 10-help-text; do
+            link=/etc/update-motd.d/$f
+            if [ -L "$link" ] && [ "$(readlink "$link")" = "/usr/share/nexusos/update-motd.d/$f" ]; then
+                unlink "$link"
+            fi
+            undivert "$link"
+        done
         ;;
     purge|upgrade|failed-upgrade|abort-upgrade)
         ;;

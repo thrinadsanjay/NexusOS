@@ -40,6 +40,9 @@ override_dh_auto_install:
 	install -D -m 0644 assets/os-release/issue $(P)/usr/share/nexusos/issue
 	install -D -m 0644 assets/os-release/issue.net $(P)/usr/share/nexusos/issue.net
 	install -D -m 0644 assets/os-release/hostname $(P)/usr/share/nexusos/defaults/hostname
+	# Console/SSH login greeting: /etc/update-motd.d symlinks are created in postinst (Ubuntu originals diverted)
+	install -D -m 0755 assets/motd/00-header $(P)/usr/share/nexusos/update-motd.d/00-header
+	install -D -m 0755 assets/motd/10-help-text $(P)/usr/share/nexusos/update-motd.d/10-help-text
 	# Terminal identity
 	install -D -m 0644 assets/shell/ascii-logo.txt $(P)/usr/share/nexusos/ascii-logo.txt
 	install -D -m 0644 assets/shell/nexusos-banner.sh $(P)/etc/profile.d/nexusos-banner.sh

@@ -13,8 +13,15 @@ SUITE=resolute
 ARCHIVE=${NEXUSOS_ARCHIVE:-http://archive.ubuntu.com/ubuntu}
 SECURITY=${NEXUSOS_SECURITY_ARCHIVE:-http://security.ubuntu.com/ubuntu}
 STAMP=$(date -u +%Y%m%d)
-NAME=${NEXUSOS_ISO_NAME:-nexusos-1.0-dev-$STAMP-amd64}
-VOLID="NexusOS 1.0 dev amd64"
+# ISO name from the build version (scripts/release/set-version.py): a release is
+# nexusos-1.0.0-amd64.iso, anything else carries its build date: nexusos-1.0.0-rc1-<date>-amd64.iso
+BUILD_ID=$(sed -n 's/^NEXUSOS_BUILD="\(.*\)"/\1/p' /repo/configs/os-release/nexusos-release)
+case "${BUILD_ID:-dev}" in
+    *-*|dev) DEFAULT_NAME="nexusos-${BUILD_ID:-dev}-$STAMP-amd64"; VOLID="NexusOS ${BUILD_ID:-dev} amd64" ;;
+    *) DEFAULT_NAME="nexusos-$BUILD_ID-amd64"; VOLID="NexusOS $BUILD_ID amd64" ;;
+esac
+NAME=${NEXUSOS_ISO_NAME:-$DEFAULT_NAME}
+VOLID=${VOLID:0:32}   # ISO 9660 volume label limit
 
 log() { printf '\n== %s\n' "$*"; }
 in_root() { chroot "$ROOTFS" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive "$@"; }

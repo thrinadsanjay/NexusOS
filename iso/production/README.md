@@ -22,7 +22,7 @@ runners or Kubernetes pods without privileged containers, ARM machines.
 
 ```bash
 scripts/package/build-in-container.sh          # build/debs: the 11 NexusOS packages
-iso/production/build.sh                        # build/iso: nexusos-1.0-dev-<date>-amd64.iso (+ .sha256, .manifest)
+iso/production/build.sh                        # build/iso: nexusos-1.0.0-rc1-<date>-amd64.iso (+ .sha256, .manifest)
 ```
 
 Needs Docker with `--privileged` (the build chroots into the new root filesystem and mounts
@@ -76,7 +76,7 @@ modules work unchanged.
 qemu-system-x86_64 -enable-kvm -m 8192 -smp 4 -machine q35 \
   -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
   -drive if=pflash,format=raw,file=ovmf-vars.fd \
-  -cdrom build/iso/nexusos-1.0-dev-*.iso -drive file=nexusos-test.qcow2,if=virtio \
+  -cdrom build/iso/nexusos-*.iso -drive file=nexusos-test.qcow2,if=virtio \
   -vga virtio -display gtk
 # create the virtual disk first: qemu-img create -f qcow2 nexusos-test.qcow2 60G
 # copy the vars template: cp /usr/share/OVMF/OVMF_VARS_4M.fd ovmf-vars.fd

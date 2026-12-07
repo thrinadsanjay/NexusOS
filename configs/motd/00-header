@@ -1,0 +1,6 @@
+#!/bin/sh
+# NexusOS console/SSH login greeting (replaces Ubuntu's 00-header, kept as 00-header.ubuntu).
+# The name comes from os-release, so it always matches the installed release.
+PRETTY_NAME="NexusOS"
+[ -r /etc/os-release ] && . /etc/os-release
+printf "Welcome to %s (%s %s %s)\n" "$PRETTY_NAME" "$(uname -o)" "$(uname -r)" "$(uname -m)"

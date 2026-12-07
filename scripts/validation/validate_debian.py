@@ -58,6 +58,8 @@ EXPECTED_PATHS = {
         "./usr/lib/nexusos/release",
         "./usr/share/nexusos/defaults/hostname",
         "./usr/share/nexusos/ascii-logo.txt",
+        "./usr/share/nexusos/update-motd.d/00-header",
+        "./usr/share/nexusos/update-motd.d/10-help-text",
         "./etc/profile.d/nexusos-banner.sh",
         "./etc/xdg/fastfetch/config.jsonc",
         "./usr/share/icons/hicolor/scalable/apps/nexusos.svg",

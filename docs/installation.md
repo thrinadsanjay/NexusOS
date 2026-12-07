@@ -78,7 +78,7 @@ One command runs the whole build (unit tests, the patched installer, the package
 
 ```bash
 sudo ln -s "$PWD/scripts/nexusos-build" /usr/local/bin/nexusos-build   # once
-nexusos-build                       # build/iso/nexusos-1.0-dev-<date>-amd64.iso
+nexusos-build                       # build/iso/nexusos-1.0.0-rc1-<date>-amd64.iso
 nexusos-build --test encrypted      # ... then an install test in a VM (1-3 h without KVM)
 nexusos-build --help                # --full, --only/--skip steps, --keep-disk, --dry-run, ...
 ```
@@ -94,7 +94,7 @@ The steps it runs, if you prefer them one by one:
 scripts/development/test-in-container.sh  # unit tests (Ubuntu 26.04 container)
 scripts/package/build-calamares.sh      # Calamares with the NexusOS patches and modules
 scripts/package/build-in-container.sh   # the NexusOS packages
-iso/production/build.sh --quick         # build/iso/nexusos-1.0-dev-<date>-amd64.iso
+iso/production/build.sh --quick         # build/iso/nexusos-1.0.0-rc1-<date>-amd64.iso
 ```
 
 Boot it in a VM only (QEMU/KVM with OVMF for UEFI, or virt-manager / GNOME Boxes), with a

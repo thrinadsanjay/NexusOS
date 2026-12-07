@@ -119,6 +119,7 @@ check(
 )
 check(run("test -x /etc/grub.d/06_nexusos_theme && echo yes") == "yes", "NexusOS boot menu colours installed")
 check("NexusOS" in run("head -1 /etc/issue"), "console login banner shows NexusOS")
+check(run("/etc/update-motd.d/00-header").startswith("Welcome to NexusOS"), "console/SSH login greeting shows NexusOS")
 
 
 def screendump(name: str) -> None:

@@ -11,6 +11,10 @@ All notable changes to NexusOS are documented here. The format follows
 - **Release 1.0 preparation**: one version everywhere (`scripts/release/set-version.py`), the
   release checklist (`docs/release-1.0.md`), release notes and known issues, `SECURITY.md`
   (private vulnerability reporting), issue templates, README download/verify/requirements.
+- **Branding and licence audit** (`docs/branding-license-audit-1.0.md`): the console/SSH login
+  greeting now says "Welcome to NexusOS …" with NexusOS links (Ubuntu's diverted, restored on
+  removal); SPDX 2.3 SBOM for an ISO (`scripts/release/iso-sbom.sh`); ISOs are named after the
+  build version (`nexusos-1.0.0-rc1-<date>-amd64.iso`, release `nexusos-1.0.0-amd64.iso`).
 - **Installer video-memory warning**: in VirtualBox and VMware VMs with less than 128 MB of video
   memory (black screen after installation) `nexusos-install` explains the fix before Calamares
   starts; Continue or Cancel (`nexusos-video-check`).

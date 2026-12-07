@@ -1,0 +1,10 @@
+#!/bin/sh
+# NexusOS help links at console/SSH login (replaces Ubuntu's 10-help-text, kept as
+# 10-help-text.ubuntu). NexusOS is based on Ubuntu but is not an Ubuntu product.
+HOME_URL="https://github.com/thrinadsanjay/NexusOS"
+BUG_REPORT_URL="$HOME_URL/issues"
+[ -r /etc/os-release ] && . /etc/os-release
+printf "\n"
+printf " * Documentation:  %s\n" "$HOME_URL"
+printf " * Report a bug:   %s\n" "$BUG_REPORT_URL"
+printf " * Manage it all:  nexus-center (desktop) or nexus help (terminal)\n"

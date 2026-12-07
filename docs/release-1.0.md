@@ -59,8 +59,9 @@ panel, launcher, lock and unlock.
 |---|---|---|
 | ✅ | One version everywhere (`set-version.py --check` in the tests) | — |
 | ⬜ | Public maintainer contact instead of `maintainers@nexusos.invalid` (38 files) | M (choose the address) |
-| 🔄 | No Ubuntu logos or artwork in the image; trademark wording (§ README) | C |
-| 🔄 | License list of everything shipped (SBOM with the ISO manifest) | C |
+| ✅ | No Ubuntu logos or artwork shown; login greeting fixed; trademark wording ([audit](branding-license-audit-1.0.md)) | — |
+| ✅ | Licences of everything shipped: SPDX SBOM (`scripts/release/iso-sbom.sh`) | — |
+| ⬜ | Decide: keep Ubuntu's "new release available" prompt (`Prompt=lts`) or turn it off until NexusOS supports the next base | M |
 | ✅ | `SECURITY.md`; enable GitHub private vulnerability reporting (Settings → Security) | C ✅ / M ⬜ |
 | ⬜ | Release key (offline, separate from the archive key) for `SHA256SUMS.asc`; fingerprint in the README | M |
 
@@ -70,7 +71,8 @@ panel, launcher, lock and unlock.
 2. `scripts/release/set-version.py 1.0.0`, commit, tag `v1.0.0` (signed tag), push the tag.
 3. Approve the `nexusos-stable` deployment: the `stable` channel gets 1.0.0.
 4. On a clean build machine, from the tag: `nexusos-build --full` (no saved base system).
-5. `scripts/build/checksums.sh generate`, sign `SHA256SUMS` with the release key.
+5. `scripts/build/checksums.sh generate`, sign `SHA256SUMS` with the release key;
+   `scripts/release/iso-sbom.sh <iso>` for the SBOM.
 6. GitHub release (draft first): ISO, `SHA256SUMS`, `SHA256SUMS.asc`, package manifest,
    SBOM, release notes (`docs/release-notes-1.0.md`). A second person verifies the checksums,
    then publish.
