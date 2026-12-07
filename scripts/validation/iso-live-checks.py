@@ -113,6 +113,11 @@ check(
     run("readlink -f /usr/share/plymouth/themes/default.plymouth").endswith("nexusos.plymouth"),
     "NexusOS boot splash active",
 )
+check(
+    run("readlink -f /usr/share/plymouth/themes/text.plymouth").endswith("nexusos-text.plymouth"),
+    "NexusOS text-mode boot splash active",
+)
+check(run("test -x /etc/grub.d/06_nexusos_theme && echo yes") == "yes", "NexusOS boot menu colours installed")
 check("NexusOS" in run("head -1 /etc/issue"), "console login banner shows NexusOS")
 
 
