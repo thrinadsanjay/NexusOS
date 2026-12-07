@@ -310,6 +310,85 @@ def test_wiping_a_disk_removes_its_volume_group_but_not_a_shared_one():
     assert layout["errors"] == [] and layout["delete_vgs"] == ["old"]
 
 
+def _previous_install():
+    """A disk with an earlier NexusOS LVM installation: /boot, and group nexus with root, home, swap."""
+    d = disk(
+        "/dev/sda",
+        51,
+        "gpt",
+        [
+            part("/dev/sda1", 1, 1, "", "biosboot"),
+            part("/dev/sda2", 2, 2 * GIB, "ext4"),
+            part("/dev/sda3", 2 * GIB + 2, 48 * GIB, "LVM2_member", "lvm"),
+        ],
+    )
+
+    def lv(name, gib, fs):
+        return {"name": name, "path": f"/dev/nexus/{name}", "size_mib": gib * GIB, "fstype": fs, "label": "",
+                "uuid": "", "mounted": ""}
+
+    vg = {
+        "name": "nexus",
+        "size_mib": 48 * GIB,
+        "free_mib": 4 * GIB,
+        "pvs": [{"path": "/dev/sda3", "disk": "/dev/sda", "size_mib": 48 * GIB}],
+        "lvs": [lv("root", 22, "ext4"), lv("home", 14, "ext4"), lv("swap", 8, "swap")],
+    }
+    return scan(d, firmware="bios", vgs=[vg])
+
+
+def _reuse_plan(*items):
+    return {"disks": ["/dev/sda"], "wipe": [], "delete": [], "firmware": "bios",
+            "vg": {"name": "nexus", "existing": True, "free_percent": 0}, "items": list(items)}
+
+
+def test_reformatted_volume_can_be_resized():
+    s = _previous_install()
+    boot = {"mount": "/boot", "existing": "/dev/sda2", "format": True, "fs": "ext4"}
+    root = {"mount": "/", "existing": "/dev/nexus/root", "format": True, "fs": "ext4", "size_mib": 26 * GIB}
+    layout = st.resolve(_reuse_plan(boot, root), s)
+    assert layout["errors"] == [] and layout["resized"] == {"/dev/nexus/root": 26 * GIB}
+    # 22 + 4 free = 26 GiB fits; 27 does not
+    root["size_mib"] = 27 * GIB
+    assert any("1 GiB more than volume group nexus" in e for e in st.resolve(_reuse_plan(boot, root), s)["errors"])
+    # shrinking root makes room for a new volume in the same group
+    root["size_mib"] = 12 * GIB
+    new = {"mount": "/var/lib/docker", "type": "lvm", "size_mib": 14 * GIB, "fs": "ext4"}
+    layout = st.resolve(_reuse_plan(boot, root, new), s)
+    assert layout["errors"] == [], layout["errors"]
+
+
+def test_only_reformatted_logical_volumes_change_size():
+    s = _previous_install()
+    keep = {"mount": "/home", "existing": "/dev/nexus/home", "format": False, "size_mib": 20 * GIB}
+    assert any("reformat it to change its size" in e for e in st.resolve(_reuse_plan(keep), s)["errors"])
+    partition = {"mount": "/boot", "existing": "/dev/sda2", "format": True, "fs": "ext4", "size_mib": 4 * GIB}
+    assert any("keeps its size" in e for e in st.resolve(_reuse_plan(partition), s)["errors"])
+
+
+def test_apply_shrinks_before_creating_and_grows_after(monkeypatch, tmp_path):
+    s = _previous_install()
+    boot = {"mount": "/boot", "existing": "/dev/sda2", "format": True, "fs": "ext4"}
+    root = {"mount": "/", "existing": "/dev/nexus/root", "format": True, "fs": "ext4", "size_mib": 12 * GIB}
+    home = {"mount": "/home", "existing": "/dev/nexus/home", "format": True, "fs": "ext4", "size_mib": 16 * GIB}
+    new = {"mount": "/var/lib/docker", "type": "lvm", "size_mib": 10 * GIB, "fs": "ext4"}
+    rec, _gs = _apply(monkeypatch, tmp_path, _reuse_plan(boot, root, home, new), s, None)
+    flat = [" ".join(c) for c in rec.calls]
+    shrink = flat.index(f"lvresize -y -f -L {12 * GIB}M /dev/nexus/root")
+    create = next(i for i, c in enumerate(flat) if c.startswith("lvcreate") and "var_lib_docker" in c)
+    grow = flat.index(f"lvresize -y -f -L {16 * GIB}M /dev/nexus/home")
+    mkfs_root = flat.index("mkfs.ext4 -F -q /dev/nexus/root")
+    assert shrink < create < grow < mkfs_root
+
+
+def test_scan_activates_volume_groups(monkeypatch):
+    calls = []
+    monkeypatch.setattr(st.shutil, "which", lambda name: "/usr/sbin/" + name)
+    monkeypatch.setattr(st.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    st._activate_volume_groups()
+    assert ["vgchange", "-ay"] in calls
+
+
 def test_mbr_disk_without_free_slots():
     parts = [part(f"/dev/sda{n}", 1 + (n - 1) * 10 * GIB, 10 * GIB, "ext4") for n in range(1, 5)]
     s = scan(disk("/dev/sda", 100, "dos", parts), firmware="bios")

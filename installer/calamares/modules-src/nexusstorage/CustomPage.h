@@ -57,6 +57,8 @@ private:
     void modifyVolumeGroup();
     void useExisting();
     void toggleDeleteExisting();
+    qint64 existingLvSize( const QString& path ) const;  // -1: not a logical volume
+    qint64 existingPartitionSize( const QString& path ) const;
 
     StorageModel* m_model;
     QStringList m_disks;
@@ -77,6 +79,7 @@ private:
     QComboBox* m_mount = nullptr;
     QDoubleSpinBox* m_size = nullptr;
     QCheckBox* m_rest = nullptr;
+    QLabel* m_sizeNote = nullptr;  // why a reused device's size can or cannot change
     QComboBox* m_type = nullptr;
     QComboBox* m_fs = nullptr;
     QLabel* m_vgLabel = nullptr;

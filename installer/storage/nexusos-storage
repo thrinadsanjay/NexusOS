@@ -27,6 +27,8 @@ Plan (JSON):
                 "name": "home",                 # logical volume name (lvm)
                 "label": "",
                 "existing": "/dev/sdb1",        # reuse an existing partition/volume instead
+                                                # (a reformatted logical volume may get a new
+                                                # size_mib: it is resized before formatting)
                 "format": true}]}               # reuse: reformat (true) or keep the data (false)
 """
 
@@ -286,6 +288,16 @@ def resolve(plan: dict, scan: dict) -> dict:
                 errors.append(f"{it['existing']} has no file system: format it to use it as {mount}.")
             if mount in ("/", "/boot", "/boot/efi") and not it.get("format"):
                 warnings.append(f"{mount} on {it['existing']} keeps its old data; usually it is reformatted.")
+            if it.get("size_mib"):
+                if ex["kind"] != "lv":
+                    errors.append(
+                        f"{it['existing']} is a partition and keeps its size: delete it and add a new mount point "
+                        "for another size."
+                    )
+                elif not it.get("format"):
+                    errors.append(f"{it['existing']}: resizing erases its data; reformat it to change its size.")
+                elif _extents(int(it["size_mib"])) < EXTENT_MIB:
+                    errors.append(f"{mount}: the size of {it['existing']} is too small.")
         else:
             if it.get("type") not in ("partition", "lvm"):
                 errors.append(f"{mount}: device type must be a standard partition or LVM.")
@@ -384,6 +396,26 @@ def resolve(plan: dict, scan: dict) -> dict:
 
     # ------------------------------------------------------------ LVM
     lvm_items = [it for it in items if not it.get("existing") and it.get("type") == "lvm"]
+    # reformatted existing logical volumes with a new size
+    resized = {
+        it["existing"]: _extents(int(it["size_mib"]))
+        for it in items
+        if it.get("existing")
+        and it.get("format")
+        and it.get("size_mib")
+        and (_existing(scan, it["existing"]) or {}).get("kind") == "lv"
+    }
+    for vg in scan["vgs"]:  # groups that only get resized volumes (no new ones) must still fit
+        if vg["name"] in delete_vgs or not any(lv["path"] in resized for lv in vg["lvs"]):
+            continue
+        if lvm_items and vg_cfg.get("existing") and vg_cfg["name"] == vg["name"]:
+            continue  # checked below with the new volumes
+        need = sum(resized.get(lv["path"], lv["size_mib"]) for lv in vg["lvs"] if lv["path"] not in delete)
+        if need > vg["size_mib"]:
+            errors.append(
+                f"The logical volumes need {-(-(need - vg['size_mib']) // 1024)} GiB more than volume group "
+                f"{vg['name']} has: make a volume smaller or remove one."
+            )
     vg_layout = None
     lvs: list[dict] = []
     if lvm_items:
@@ -397,7 +429,9 @@ def resolve(plan: dict, scan: dict) -> dict:
                 size, used_existing = 0, 0
             else:
                 size = existing_vg["size_mib"]
-                used_existing = sum(lv["size_mib"] for lv in existing_vg["lvs"] if lv["path"] not in delete)
+                used_existing = sum(
+                    resized.get(lv["path"], lv["size_mib"]) for lv in existing_vg["lvs"] if lv["path"] not in delete
+                )
             pvs: list[dict] = []
         else:
             if existing_vg is not None:
@@ -446,7 +480,7 @@ def resolve(plan: dict, scan: dict) -> dict:
         free = room - used
         if free < 0:
             errors.append(
-                f"The logical volumes need {-free // 1024 + 1} GiB more than volume group {name} has: "
+                f"The logical volumes need {-(free // 1024)} GiB more than volume group {name} has: "
                 "make a volume smaller or remove one."
             )
         if any(lv["size_mib"] < EXTENT_MIB for lv in lvs):
@@ -491,6 +525,7 @@ def resolve(plan: dict, scan: dict) -> dict:
         "total_mib": sum(_disk(scan, d)["size_mib"] for d in disks),
         "encrypt": encrypt,
         "swapfile_mib": swapfile if isinstance(swapfile, int) else 0,
+        "resized": resized,
     }
 
 
@@ -530,8 +565,20 @@ def ram_mib() -> int:
     return 4096
 
 
+def _activate_volume_groups() -> None:
+    """Activate the volume groups on the disks: the live system leaves them inactive, and the
+    file systems of inactive logical volumes cannot be read (they showed as "no file system",
+    so an existing /home could not be kept). Activation only maps the volumes; nothing on the
+    disks changes. Encrypted (locked) groups stay inactive."""
+    if shutil.which("vgchange"):
+        subprocess.run(["vgchange", "-ay"], capture_output=True, text=True, check=False)
+        if shutil.which("udevadm"):
+            subprocess.run(["udevadm", "settle"], capture_output=True, check=False)
+
+
 def scan() -> dict:
     """Disks, their partitions and the LVM volume groups (sizes in MiB)."""
+    _activate_volume_groups()
     blk = _run_json(
         [
             "lsblk",
@@ -816,6 +863,14 @@ def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
                 continue
             mkfs(target, p["fs"], p.get("label", ""))
             results.append({"device": p["device"], "fs": p["fs"], "mount": p["mount"], "claimed": True, "luks": crypt})
+    # reformatted volumes with a new size: shrink first (room for the new volumes), grow after
+    sizes = {lv["path"]: lv["size_mib"] for g in scan_["vgs"] for lv in g["lvs"]}
+    vg_of = {lv["path"]: g["name"] for g in scan_["vgs"] for lv in g["lvs"]}
+    resized = layout.get("resized") or {}
+    for path, mib in resized.items():
+        run(["vgchange", "-ay", vg_of[path]])
+        if mib < sizes[path]:
+            run(["lvresize", "-y", "-f", "-L", f"{mib}M", path])
     vg = layout["vg"]
     if vg:
         if not vg["existing"]:
@@ -830,6 +885,9 @@ def apply(plan: dict, scan_: dict, passphrase: str | None = None) -> dict:
             dev = f"/dev/{vg['name']}/{lv['name']}"
             mkfs(dev, lv["fs"], lv.get("label", ""))
             results.append({"device": dev, "fs": lv["fs"], "mount": lv["mount"], "claimed": True})
+    for path, mib in resized.items():
+        if mib > sizes[path]:
+            run(["lvresize", "-y", "-f", "-L", f"{mib}M", path])
     for it in plan.get("items") or []:
         if not it.get("existing"):
             continue

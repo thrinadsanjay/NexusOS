@@ -19,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QPalette>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
@@ -195,6 +196,14 @@ CustomPage::CustomPage( StorageModel* model, QWidget* parent )
     sizeLayout->addWidget( m_size, 1 );
     sizeLayout->addWidget( m_rest );
     form->addRow( tr( "Desired capacity:" ), sizeRow );
+    m_sizeNote = new QLabel( m_itemPage );
+    m_sizeNote->setWordWrap( true );
+    {
+        QPalette pal = m_sizeNote->palette();  // a quieter hint colour
+        pal.setColor( QPalette::WindowText, pal.color( QPalette::PlaceholderText ) );
+        m_sizeNote->setPalette( pal );
+    }
+    form->addRow( QString(), m_sizeNote );
     m_type = new QComboBox( m_itemPage );
     m_type->addItem( tr( "LVM (logical volume)" ), QStringLiteral( "lvm" ) );
     m_type->addItem( tr( "Standard partition" ), QStringLiteral( "partition" ) );
@@ -225,7 +234,7 @@ CustomPage::CustomPage( StorageModel* model, QWidget* parent )
     form->addRow( tr( "Device:" ), m_reuseLabel );
     m_reformat = new QCheckBox( tr( "Reformat (erases its data)" ), m_itemPage );
     form->addRow( QString(), m_reformat );
-    m_newOnly = { sizeRow, m_type, form->labelForField( sizeRow ), form->labelForField( m_type ) };
+    m_newOnly = { m_type, form->labelForField( m_type ) };
     m_lvmOnly = { vgRow, m_name, form->labelForField( vgRow ), form->labelForField( m_name ) };
     m_details->addWidget( m_itemPage );
 
@@ -631,7 +640,12 @@ CustomPage::updateFromCheck()
         const int index = row->data( 0, IndexRole ).toInt();
         const QJsonObject it = list.at( index ).toObject();
         qint64 size = m_model->resolvedSize( index );
-        if ( !it.value( QStringLiteral( "existing" ) ).toString().isEmpty() )
+        const qint64 lvSize = existingLvSize( it.value( QStringLiteral( "existing" ) ).toString() );
+        if ( lvSize >= 0 )
+        {
+            size = it.value( QStringLiteral( "size_mib" ) ).isNull() ? lvSize : mibOf( it.value( QStringLiteral( "size_mib" ) ) );
+        }
+        else if ( !it.value( QStringLiteral( "existing" ) ).toString().isEmpty() )
         {
             for ( const QString& d : m_disks )
             {
@@ -713,10 +727,16 @@ CustomPage::showDetails()
         m_currentExisting = row->data( 0, PathRole ).toString();
         const bool deleted = isDeleted( m_currentExisting );
         const int user = itemUsing( m_currentExisting );
+        const bool lv = existingLvSize( m_currentExisting ) >= 0;
         m_existingInfo->setText( tr( "<b>%1</b><br/>%2<br/>%3" )
                                      .arg( m_currentExisting.toHtmlEscaped(),
                                            row->text( 1 ),
-                                           row->text( 2 ).toHtmlEscaped() ) );
+                                           row->text( 2 ).toHtmlEscaped() )
+                                 + ( lv && !deleted && user < 0
+                                         ? QStringLiteral( "<br/><br/>" )
+                                             + tr( "Use it as a mount point to keep its data or reformat it; a "
+                                                   "reformatted volume can also get another size." )
+                                         : QString() ) );
         m_useButton->setVisible( !deleted && user < 0 );
         m_deleteButton->setText( deleted ? tr( "Keep this partition" ) : tr( "Delete this partition" ) );
         // what lives on an erased disk goes with it; a volume in a group is removed with the group
@@ -740,6 +760,42 @@ CustomPage::showDetails()
         m_currentExisting.clear();
         m_details->setCurrentIndex( 0 );
     }
+}
+
+qint64
+CustomPage::existingLvSize( const QString& path ) const
+{
+    if ( path.isEmpty() )
+    {
+        return -1;
+    }
+    for ( const auto& vg : m_model->scan().value( QStringLiteral( "vgs" ) ).toArray() )
+    {
+        for ( const auto& lv : vg.toObject().value( QStringLiteral( "lvs" ) ).toArray() )
+        {
+            if ( lv.toObject().value( QStringLiteral( "path" ) ).toString() == path )
+            {
+                return mibOf( lv.toObject().value( QStringLiteral( "size_mib" ) ) );
+            }
+        }
+    }
+    return -1;
+}
+
+qint64
+CustomPage::existingPartitionSize( const QString& path ) const
+{
+    for ( const auto& d : m_model->scan().value( QStringLiteral( "disks" ) ).toArray() )
+    {
+        for ( const auto& p : d.toObject().value( QStringLiteral( "partitions" ) ).toArray() )
+        {
+            if ( p.toObject().value( QStringLiteral( "path" ) ).toString() == path )
+            {
+                return mibOf( p.toObject().value( QStringLiteral( "size_mib" ) ) );
+            }
+        }
+    }
+    return 0;
 }
 
 QStringList
@@ -779,10 +835,32 @@ CustomPage::loadItem( int index )
     m_mount->setEditText( it.value( QStringLiteral( "mount" ) ).toString() );
     const bool existing = !it.value( QStringLiteral( "existing" ) ).toString().isEmpty();
     const QJsonValue size = it.value( QStringLiteral( "size_mib" ) );
-    m_rest->setChecked( size.isNull() );
-    m_size->setEnabled( !size.isNull() );
-    m_size->setValue( size.isNull() ? qMax< double >( 0.1, double( m_model->resolvedSize( index ) ) / 1024.0 )
-                                    : size.toDouble() / 1024.0 );
+    if ( existing )
+    {
+        // A reused logical volume can get another size when it is reformatted (its data is
+        // erased anyway); a reused partition keeps its size, as in Anaconda.
+        const QString path = it.value( QStringLiteral( "existing" ) ).toString();
+        const qint64 lvSize = existingLvSize( path );
+        const qint64 current = lvSize >= 0 ? lvSize : existingPartitionSize( path );
+        const bool reformat = it.value( QStringLiteral( "format" ) ).toBool();
+        m_rest->setVisible( false );
+        m_size->setEnabled( lvSize >= 0 && reformat );
+        m_size->setValue( qMax< double >( 0.1, ( size.isNull() ? double( current ) : size.toDouble() ) / 1024.0 ) );
+        m_sizeNote->setText( lvSize < 0 ? tr( "A partition keeps its size. For another size, delete it and add a new "
+                                               "mount point." )
+                             : reformat ? QString()
+                                        : tr( "To change the size, tick Reformat (the volume's data is erased)." ) );
+    }
+    else
+    {
+        m_rest->setVisible( true );
+        m_rest->setChecked( size.isNull() );
+        m_size->setEnabled( !size.isNull() );
+        m_size->setValue( size.isNull() ? qMax< double >( 0.1, double( m_model->resolvedSize( index ) ) / 1024.0 )
+                                        : size.toDouble() / 1024.0 );
+        m_sizeNote->clear();
+    }
+    m_sizeNote->setVisible( !m_sizeNote->text().isEmpty() );
     m_type->setCurrentIndex( m_type->findData( it.value( QStringLiteral( "type" ) ).toString( QStringLiteral( "partition" ) ) ) );
     m_fs->setCurrentIndex( m_fs->findData( it.value( QStringLiteral( "fs" ) ).toString() ) );
     m_name->setText( it.value( QStringLiteral( "name" ) ).toString() );
@@ -832,6 +910,16 @@ CustomPage::commitItem()
     else
     {
         it[ QStringLiteral( "format" ) ] = m_reformat->isChecked();
+        const qint64 lvSize = existingLvSize( it.value( QStringLiteral( "existing" ) ).toString() );
+        const qint64 wanted = qRound64( m_size->value() * 1024.0 );
+        if ( lvSize >= 0 && m_reformat->isChecked() && qAbs( wanted - lvSize ) >= 64 )
+        {
+            it[ QStringLiteral( "size_mib" ) ] = double( wanted );  // resized before it is formatted
+        }
+        else
+        {
+            it.remove( QStringLiteral( "size_mib" ) );
+        }
     }
     QString fs = m_fs->currentData().toString();
     if ( mount == QStringLiteral( "swap" ) )  // the mount point decides for the obvious cases
