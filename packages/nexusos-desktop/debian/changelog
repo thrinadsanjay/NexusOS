@@ -1,3 +1,9 @@
+nexusos-desktop (1.0.0~rc2) UNRELEASED; urgency=medium
+
+  * NexusOS 1.0.0-rc2 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Mon, 07 Dec 2026 21:13:59 +0000
+
 nexusos-desktop (1.0.0~rc1) UNRELEASED; urgency=medium
 
   * NexusOS 1.0.0-rc1 release candidate.

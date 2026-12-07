@@ -13,7 +13,7 @@ files and local AI from one place, with no browser or web stack involved.
 
 | | |
 |---|---|
-| Version | `1.0.0-rc1` (product identity `1.0`) |
+| Version | `1.0.0-rc2` (product identity `1.0`) |
 | Base | Ubuntu 26.04 LTS "resolute", amd64, Ubuntu kernel |
 | Desktop | KDE Plasma 6, Wayland, SDDM |
 | Management | Nexus Command Center (Qt 6/QML + Python), `nexus` CLI, polkit-authorized agent |
