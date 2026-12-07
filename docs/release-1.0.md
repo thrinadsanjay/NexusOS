@@ -42,6 +42,11 @@ installs (bootloader step 90 s – 2 min). Fixed after rc1, to verify on rc2 wit
 `iso-boot-smoke.sh` and one install: NexusOS console/SSH login greeting, the installer's
 video-memory warning (VirtualBox only, check by hand with 16 MB), the versioned ISO name.
 
+rc2 results (2026-12-07, `nexusos-1.0.0-rc2-20261207-amd64.iso`): boot smoke 18/18 (BIOS,
+UEFI Secure Boot, live session, NexusOS login greeting); live-apps passes (the installer starts
+from the desktop icon with the new video-memory check in front of it). Still by hand: the
+VirtualBox rows, including the video-memory warning with 16 MB.
+
 ## 3. Updates
 
 | | Item | Owner |
