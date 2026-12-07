@@ -33,6 +33,7 @@
 set -euo pipefail
 
 STEPS_ALL=(tests calamares packages iso)
+DEB_CHECK=tests/packages/test_debian.py::test_built_debs_contain_expected_paths
 only="" skip="" scenarios="" out="" repo="${NEXUSOS_REPO:-}"
 full=0 refresh=0 keep_disk=0 keep_old=0 doctor=0 dry=0
 
@@ -146,7 +147,8 @@ for step in "${steps[@]}"; do
     case "$step" in
         tests)
             if python3 -c 'import pytest' 2>/dev/null; then
-                run "unit tests" python3 -m pytest -q tests
+                # The built-package check runs after the packages step, on the new packages
+                run "unit tests" python3 -m pytest -q tests --deselect "$DEB_CHECK"
             else
                 teal "==> unit tests"
                 echo "    skipped: pytest is not installed (sudo apt install python3-pytest)"
@@ -154,7 +156,12 @@ for step in "${steps[@]}"; do
             fi
             ;;
         calamares) run "installer (Calamares)" scripts/package/build-calamares.sh ;;
-        packages) run "NexusOS packages" scripts/package/build-in-container.sh ;;
+        packages)
+            run "NexusOS packages" scripts/package/build-in-container.sh
+            if [ "$dry" = 1 ] || python3 -c 'import pytest' 2>/dev/null; then
+                run "check the built packages" python3 -m pytest -q "$DEB_CHECK"
+            fi
+            ;;
         iso)
             if [ "$keep_old" = 0 ] && [ "$dry" = 0 ] && ls "$out"/*.iso >/dev/null 2>&1; then
                 echo "    removing the earlier ISO in $out (keep it with --keep-old)"
