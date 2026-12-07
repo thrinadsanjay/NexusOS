@@ -188,9 +188,10 @@ def test_single_build_command_runs_every_step(tmp_path):
         [str(link), "--dry-run", "--test", "encrypted"], cwd=tmp_path, capture_output=True, text=True, check=True
     ).stdout
     order = [
-        "python3 -m pytest -q tests",
+        "scripts/development/test-in-container.sh -q tests --deselect",  # host Python not used
         "scripts/package/build-calamares.sh",
         "scripts/package/build-in-container.sh",
+        "test-in-container.sh -q tests/packages/test_debian.py::test_built_debs",  # the new packages
         "iso/production/build.sh --out",
         "scripts/validation/iso-install-test.sh",
     ]

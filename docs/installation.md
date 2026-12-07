@@ -83,9 +83,15 @@ nexusos-build --test encrypted      # ... then an install test in a VM (1-3 h wi
 nexusos-build --help                # --full, --only/--skip steps, --keep-disk, --dry-run, ...
 ```
 
+Everything runs in Docker containers, the unit tests included, so the build host needs only
+Docker, git and bash; its own Python version does not matter (a RHEL 9 host with Python 3.9
+works). Use a symlink rather than a copy in `/usr/local/bin`, so the command follows updates
+of the checkout.
+
 The steps it runs, if you prefer them one by one:
 
 ```bash
+scripts/development/test-in-container.sh  # unit tests (Ubuntu 26.04 container)
 scripts/package/build-calamares.sh      # Calamares with the NexusOS patches and modules
 scripts/package/build-in-container.sh   # the NexusOS packages
 iso/production/build.sh --quick         # build/iso/nexusos-1.0-dev-<date>-amd64.iso

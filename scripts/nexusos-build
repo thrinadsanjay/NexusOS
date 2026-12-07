@@ -27,7 +27,8 @@
 # (a symlink follows repository updates; a copy works too, set NEXUSOS_REPO if the checkout
 # is not ~/NexusOS).
 #
-# Everything heavy runs in containers (Docker): nothing is installed on the host and no host
+# Everything runs in containers (Docker), the unit tests too: the host needs only Docker, git
+# and bash (any host Python works). Nothing is installed on the host and no host
 # disk is touched. The ISO is a TEST image for virtual machines. A log of every run is kept in
 # <repo>/build/logs/.
 set -euo pipefail
@@ -117,7 +118,10 @@ run() {  # run NAME COMMAND...: one step with its time; stops the build when it 
     fi
 }
 
-newest_iso() { find "$out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-; }
+newest_iso() {
+    [ -d "$out" ] || return 0
+    find "$out" -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-
+}
 
 finish() {
     echo
@@ -134,10 +138,7 @@ finish() {
 teal "NexusOS build — $repo (branch $(git -C "$repo" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?'), $(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo '?'))"
 echo "    steps: ${steps[*]:-none}${scenarios:+; install tests: $scenarios}"
 
-needs_docker=0
-for s in "${steps[@]}"; do [ "$s" != tests ] && needs_docker=1; done
-[ -n "$scenarios" ] && needs_docker=1
-if [ "$dry" = 0 ] && [ "$needs_docker" = 1 ] && ! docker info >/dev/null 2>&1; then
+if [ "$dry" = 0 ] && ! docker info >/dev/null 2>&1; then
     die "Docker is not running or not usable by $(id -un) (start it: sudo systemctl start docker)"
 fi
 
@@ -146,21 +147,14 @@ fi
 for step in "${steps[@]}"; do
     case "$step" in
         tests)
-            if python3 -c 'import pytest' 2>/dev/null; then
-                # The built-package check runs after the packages step, on the new packages
-                run "unit tests" python3 -m pytest -q tests --deselect "$DEB_CHECK"
-            else
-                teal "==> unit tests"
-                echo "    skipped: pytest is not installed (sudo apt install python3-pytest)"
-                summary+=("skipped unit tests (no pytest)")
-            fi
+            # In an Ubuntu 26.04 container: the host needs no Python test libraries. The
+            # built-package check runs after the packages step, on the new packages.
+            run "unit tests" scripts/development/test-in-container.sh -q tests --deselect "$DEB_CHECK"
             ;;
         calamares) run "installer (Calamares)" scripts/package/build-calamares.sh ;;
         packages)
             run "NexusOS packages" scripts/package/build-in-container.sh
-            if [ "$dry" = 1 ] || python3 -c 'import pytest' 2>/dev/null; then
-                run "check the built packages" python3 -m pytest -q "$DEB_CHECK"
-            fi
+            run "check the built packages" scripts/development/test-in-container.sh -q "$DEB_CHECK"
             ;;
         iso)
             if [ "$keep_old" = 0 ] && [ "$dry" = 0 ] && ls "$out"/*.iso >/dev/null 2>&1; then
