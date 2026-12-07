@@ -27,7 +27,7 @@ Automated rows run with `scripts/validation/iso-install-test.sh` (QEMU); manual 
 | BIOS | encrypted (LUKS2) + passphrase at boot | automated `encrypted` | ✅ before rc1 (lock check fixed later) |
 | BIOS | custom: new mount point with its own size | automated `custom` | ✅ before rc1 |
 | BIOS | reinstall over an existing NexusOS (reuse/resize LVs) | automated `reinstall` | ⬜ rc1 |
-| UEFI | erase disk, LVM | automated `auto-lvm --uefi` | ⬜ rc1 |
+| UEFI | erase disk, LVM | automated `auto-lvm --uefi` | ✅ rc1 (install + first boot: login, desktop, panel, lock/unlock) |
 | UEFI + Secure Boot | boots shim → signed GRUB → NexusOS | `iso-boot-smoke.sh` (OVMF secboot) | ⬜ rc1 |
 | BIOS | live session: apps, Command Center, install from desktop | automated `live-apps` | ⬜ rc1 |
 | VirtualBox (EFI, VMSVGA 128 MB) | erase + encrypted + custom by hand | manual | ⬜ M |
