@@ -20,6 +20,14 @@ if ! grep -qw "boot=casper" /proc/cmdline; then
     exit 1
 fi
 
+# Too little video memory in VirtualBox/VMware gives a black screen after installation: warn and
+# let the user continue or stop (nothing has been changed yet). RAM and disk space are checked
+# by the installer's welcome page.
+if ! video_note=$(/usr/libexec/nexusos/nexusos-video-check 2>/dev/null) && [ -n "$video_note" ]; then
+    kdialog --title "NexusOS installer" --warningcontinuecancel "$video_note" 2>/dev/null
+    [ $? -eq 2 ] && exit 0
+fi
+
 # Test VMs (QEMU started with -fw_cfg name=opt/org.nexusos/debug,string=1) get the disk state and
 # the installer log on the serial port. Never on real machines: the flag only exists under QEMU.
 debug_serial=""

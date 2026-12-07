@@ -1,0 +1,46 @@
+#!/bin/bash
+# Warn about too little video memory in VirtualBox and VMware virtual machines.
+#
+# With the VMSVGA/SVGA adapter and less than 128 MB of video memory, the installed system shows
+# a black screen right after the boot menu. Reads only PCI information from sysfs (no root
+# needed, nothing is changed). Other graphics adapters are not judged.
+#
+# Exit 0: nothing to report. Exit 1: prints a warning text (for a dialog) on stdout.
+# NEXUSOS_SYSFS (tests only) replaces /sys.
+set -u
+
+sysfs=${NEXUSOS_SYSFS:-/sys}
+min_mb=128
+
+for dev in "$sysfs"/bus/pci/devices/*; do
+    if [ ! -r "$dev/class" ] || [ ! -r "$dev/vendor" ] || [ ! -r "$dev/resource" ]; then continue; fi
+    case "$(cat "$dev/class")" in 0x03*) ;; *) continue ;; esac   # display controllers only
+    case "$(cat "$dev/vendor")" in
+        0x80ee) product="VirtualBox" ;;          # VBoxVGA / VBoxSVGA
+        0x15ad) product="VirtualBox or VMware" ;; # VMware SVGA II (also VirtualBox VMSVGA)
+        *) continue ;;
+    esac
+    # Video memory = the largest memory region of the adapter (I/O ports have flag 0x100).
+    largest=0
+    while read -r start end flags; do
+        (( start == 0 && end == 0 )) && continue
+        (( flags & 0x200 )) || continue
+        size=$(( end - start + 1 ))
+        (( size > largest )) && largest=$size
+    done < "$dev/resource"
+    (( largest == 0 )) && continue
+    mb=$(( largest / 1024 / 1024 ))
+    if (( mb < min_mb )); then
+        cat <<MSG
+This $product virtual machine has only $mb MB of video memory.
+
+With less than $min_mb MB, NexusOS shows a black screen after the boot menu once it is installed.
+
+To fix it: shut the virtual machine down, open its Display settings, set Video Memory to $min_mb MB (Graphics Controller VMSVGA, 3D acceleration off), and start it again.
+
+You can continue the installation now and change the setting before the first start.
+MSG
+        exit 1
+    fi
+done
+exit 0

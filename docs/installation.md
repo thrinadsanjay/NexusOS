@@ -114,6 +114,8 @@ black right after the GRUB menu: the graphics driver cannot fit the display into
 
 If the screen is still black after GRUB, press `e` in the GRUB menu, replace `quiet splash`
 with `nomodeset` and press Ctrl+X: if it then boots, the VM's display settings are the cause.
+The installer warns about this before it starts (VirtualBox and VMware adapters with less than
+128 MB of video memory); memory below 4 GB and disks below 25 GB are reported on its welcome page.
 
 Test-ISO checklist (in addition to the VM checklist below):
 

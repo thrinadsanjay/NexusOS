@@ -5,9 +5,15 @@ All notable changes to NexusOS are documented here. The format follows
 [Semantic Versioning](https://semver.org/) for repository releases (see
 `docs/release-process.md` for how this maps to the product version `1.0`).
 
-## [Unreleased] — 0.2.0-dev "Command Center"
+## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Release 1.0 preparation**: one version everywhere (`scripts/release/set-version.py`), the
+  release checklist (`docs/release-1.0.md`), release notes and known issues, `SECURITY.md`
+  (private vulnerability reporting), issue templates, README download/verify/requirements.
+- **Installer video-memory warning**: in VirtualBox and VMware VMs with less than 128 MB of video
+  memory (black screen after installation) `nexusos-install` explains the fix before Calamares
+  starts; Continue or Cancel (`nexusos-video-check`).
 - **Updates without a new ISO**: a signed APT repository on GitHub Pages with `stable` (version
   tags, approved by a maintainer) and `testing` (every development build) channels
   (`.github/workflows/apt-repository.yml`, `scripts/release/`). The new `nexusos-archive-keyring`

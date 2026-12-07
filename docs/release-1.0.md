@@ -50,7 +50,7 @@ panel, launcher, lock and unlock.
 
 | | Item | Owner |
 |---|---|---|
-| 🔄 | Welcome page warns about too little video memory, RAM or disk | C |
+| ✅ | Warns about too little video memory (VirtualBox/VMware, before Calamares starts), RAM (< 4 GB) and disk (< 25 GB, blocks) — from rc2 | — |
 | ✅ | Dark installer pages, NexusOS failure dialog, NexusOS login and lock screens | — |
 
 ## 5. Identity, legal, security

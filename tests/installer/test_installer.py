@@ -447,3 +447,51 @@ def test_installer_pages_use_the_nexusos_colours():
     copy = wrapper.index("cp /usr/share/color-schemes/Nexus.colors /root/.config/kdeglobals")
     assert copy < wrapper.index('calamares -D6 "$@"')
     assert "[ ! -e /root/.config/kdeglobals ]" in wrapper  # never overwrites existing settings
+
+
+def _fake_pci(root: Path, slot: str, cls: str, vendor: str, regions: list[tuple[int, int, int]]) -> None:
+    dev = root / "bus" / "pci" / "devices" / slot
+    dev.mkdir(parents=True)
+    (dev / "class").write_text(cls + "\n")
+    (dev / "vendor").write_text(vendor + "\n")
+    lines = [f"0x{s:016x} 0x{e:016x} 0x{f:016x}" for s, e, f in regions] + ["0x0 0x0 0x0"] * 4
+    (dev / "resource").write_text("\n".join(lines) + "\n")
+
+
+def _video_check(sysfs: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [str(ROOT / "installer" / "live" / "nexusos-video-check")],
+        env={**os.environ, "NEXUSOS_SYSFS": str(sysfs)},
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_video_check_warns_about_little_video_memory_in_virtualbox(tmp_path):
+    mb = 1024 * 1024
+    io, mem = 0x40101, 0x14220C  # I/O port region; prefetchable memory region
+    # VirtualBox VMSVGA: I/O ports, 16 MB framebuffer, 2 MB FIFO
+    small = tmp_path / "small"
+    _fake_pci(
+        small,
+        "0000:00:02.0",
+        "0x030000",
+        "0x15ad",
+        [(0xD000, 0xD00F, io), (0xE0000000, 0xE0000000 + 16 * mb - 1, mem), (0xF0000000, 0xF0000000 + 2 * mb - 1, mem)],
+    )
+    r = _video_check(small)
+    assert r.returncode == 1 and "only 16 MB of video memory" in r.stdout and "128 MB" in r.stdout
+    # 128 MB is enough; other adapters (QEMU std VGA with 16 MB) are never judged
+    ok = tmp_path / "ok"
+    _fake_pci(ok, "0000:00:02.0", "0x030000", "0x15ad", [(0xE0000000, 0xE0000000 + 128 * mb - 1, mem)])
+    _fake_pci(ok, "0000:00:03.0", "0x030000", "0x1234", [(0xC0000000, 0xC0000000 + 16 * mb - 1, mem)])
+    _fake_pci(ok, "0000:00:04.0", "0x020000", "0x80ee", [(0xB0000000, 0xB0000000 + mb - 1, mem)])  # not display
+    r = _video_check(ok)
+    assert r.returncode == 0 and r.stdout == ""
+    # the installer shows the warning before Calamares starts, and Cancel stops without changes
+    launcher = (ROOT / "installer" / "live" / "nexusos-install").read_text()
+    assert launcher.index("nexusos-video-check") < launcher.index("calamares -D6")
+    assert "--warningcontinuecancel" in launcher
+    welcome = _yaml(CAL / "modules" / "welcomeq.conf")["requirements"]
+    assert welcome["requiredRam"] >= 4 and welcome["requiredStorage"] >= 25
+    assert {"ram", "storage"} <= set(welcome["check"])

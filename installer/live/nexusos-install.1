@@ -1,4 +1,4 @@
-.TH NEXUSOS-INSTALL 1 "November 2026" "NexusOS 0.2" "NexusOS"
+.TH NEXUSOS-INSTALL 1 "November 2026" "NexusOS 1.0" "NexusOS"
 .SH NAME
 nexusos-install \- start the NexusOS installer from the live session
 .SH SYNOPSIS
@@ -9,6 +9,13 @@ Starts Calamares with the NexusOS settings as root (through sudo; the live accou
 passwordless sudo). It refuses to run outside the live session (kernel parameter
 \fBboot=casper\fR). Calamares writes only to the disk chosen on its partitioning page,
 after the summary has been confirmed.
+.PP
+Before the installer starts, \fB/usr/libexec/nexusos/nexusos-video-check\fR looks at the
+graphics adapter of VirtualBox and VMware virtual machines. With less than 128 MB of video
+memory the installed system shows a black screen after the boot menu, so a warning explains
+how to change the setting; \fBContinue\fR starts the installer anyway, \fBCancel\fR stops
+without changes. Memory and disk space are checked on the installer's welcome page
+(4 GB and 25 GB).
 .SH FILES
 .TP
 .I /etc/calamares/settings.conf
