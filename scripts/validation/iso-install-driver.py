@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 
 QMP, OUT, SCENARIO = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 PHASE = sys.argv[4] if len(sys.argv) > 4 else "install"
@@ -198,7 +198,8 @@ def find(img: Image.Image, phrase: str) -> tuple[int, int] | None:
     """Centre of *phrase* (case-insensitive, whole words in order). Button labels resolve to the
     lowest match on screen, so "Install" means the button, not the sidebar entry."""
     want = [w.lower().strip(".:?") for w in phrase.split()]
-    for source in (img, darkest_channel(img)):  # second pass for coloured text
+    # second pass for coloured text, third for light text on the dark NexusOS pages
+    for source in (img, darkest_channel(img), ImageOps.invert(img.convert("RGB"))):
         found = _find_in(lines_by_position(ocr(source)), want, phrase)
         if found:
             return found

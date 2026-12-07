@@ -66,6 +66,13 @@ if [ -n "$debug_serial" ]; then
     log_follow=$!
 fi
 
+# The NexusOS colours for the installer's own pages: root has no KDE colour settings, so the
+# pages were drawn in the light default scheme around the dark NexusOS sidebar. Root's home is
+# the live system's (in memory): nothing on a disk changes.
+if [ ! -e /root/.config/kdeglobals ] && [ -f /usr/share/color-schemes/Nexus.colors ]; then
+    mkdir -p /root/.config && cp /usr/share/color-schemes/Nexus.colors /root/.config/kdeglobals
+fi
+
 export BROWSER="sudo -H -u ${SUDO_USER:-nexus-live} xdg-open"
 calamares -D6 "$@"
 rc=$?

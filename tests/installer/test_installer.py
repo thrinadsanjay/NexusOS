@@ -417,3 +417,11 @@ def test_shellprocess_commands_use_only_calamares_variables():
     # gs values are substituted only when they are text or integers, not JSON floating point
     engine = (ROOT / "installer" / "storage" / "nexusos-storage").read_text()
     assert '"nexusSwapFileMib": str(int(' in engine
+
+
+def test_installer_pages_use_the_nexusos_colours():
+    # root has no KDE colour settings: the installer copies the Nexus scheme for itself (live only)
+    wrapper = (ROOT / "installer/live/nexusos-install").read_text()
+    copy = wrapper.index("cp /usr/share/color-schemes/Nexus.colors /root/.config/kdeglobals")
+    assert copy < wrapper.index('calamares -D6 "$@"')
+    assert "[ ! -e /root/.config/kdeglobals ]" in wrapper  # never overwrites existing settings
