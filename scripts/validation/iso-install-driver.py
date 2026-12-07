@@ -99,7 +99,10 @@ def scroll_down(x: int, y: int, img: Image.Image, notches: int = 5) -> None:
     sx, sy = int(x * 32767 / img.width), int(y * 32767 / img.height)
     qmp.cmd(
         "input-send-event",
-        events=[{"type": "abs", "data": {"axis": "x", "value": sx}}, {"type": "abs", "data": {"axis": "y", "value": sy}}],
+        events=[
+            {"type": "abs", "data": {"axis": "x", "value": sx}},
+            {"type": "abs", "data": {"axis": "y", "value": sy}},
+        ],
     )
     for _ in range(notches):
         for down in (True, False):
@@ -108,10 +111,35 @@ def scroll_down(x: int, y: int, img: Image.Image, notches: int = 5) -> None:
     time.sleep(1)
 
 
-KEYS = {" ": "spc", "-": "minus", ".": "dot", "\n": "ret", "\t": "tab", "/": "slash", "=": "equal",
-        ";": "semicolon", ",": "comma", "'": "apostrophe"}
-SHIFTED = {"_": "minus", ":": "semicolon", "?": "slash", "!": "1", "@": "2", "#": "3", "$": "4", "&": "7",
-           "*": "8", "(": "9", ")": "0", "|": "backslash", ">": "dot", "<": "comma", "+": "equal"}
+KEYS = {
+    " ": "spc",
+    "-": "minus",
+    ".": "dot",
+    "\n": "ret",
+    "\t": "tab",
+    "/": "slash",
+    "=": "equal",
+    ";": "semicolon",
+    ",": "comma",
+    "'": "apostrophe",
+}
+SHIFTED = {
+    "_": "minus",
+    ":": "semicolon",
+    "?": "slash",
+    "!": "1",
+    "@": "2",
+    "#": "3",
+    "$": "4",
+    "&": "7",
+    "*": "8",
+    "(": "9",
+    ")": "0",
+    "|": "backslash",
+    ">": "dot",
+    "<": "comma",
+    "+": "equal",
+}
 
 
 def key(*names: str) -> None:
@@ -460,7 +488,9 @@ def install() -> None:
     wait_for("overview", 300, "summary")  # "This is an overview of what will happen ..."
     click("Install", timeout=60, name="summary-install")  # Summary's button reads "Install"
     click("Install now", timeout=120, name="confirm")
-    wait_for("All done", 3 * 60 * 60, "finished", fail="Installation Failed|could not be completed")  # old and new dialog
+    wait_for(
+        "All done", 3 * 60 * 60, "finished", fail="Installation Failed|could not be completed"
+    )  # old and new dialog
     check(True, f"{SCENARIO}: installation finished")
     click("Done", name="done")
 

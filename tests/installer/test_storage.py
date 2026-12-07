@@ -324,8 +324,15 @@ def _previous_install():
     )
 
     def lv(name, gib, fs):
-        return {"name": name, "path": f"/dev/nexus/{name}", "size_mib": gib * GIB, "fstype": fs, "label": "",
-                "uuid": "", "mounted": ""}
+        return {
+            "name": name,
+            "path": f"/dev/nexus/{name}",
+            "size_mib": gib * GIB,
+            "fstype": fs,
+            "label": "",
+            "uuid": "",
+            "mounted": "",
+        }
 
     vg = {
         "name": "nexus",
@@ -338,8 +345,14 @@ def _previous_install():
 
 
 def _reuse_plan(*items):
-    return {"disks": ["/dev/sda"], "wipe": [], "delete": [], "firmware": "bios",
-            "vg": {"name": "nexus", "existing": True, "free_percent": 0}, "items": list(items)}
+    return {
+        "disks": ["/dev/sda"],
+        "wipe": [],
+        "delete": [],
+        "firmware": "bios",
+        "vg": {"name": "nexus", "existing": True, "free_percent": 0},
+        "items": list(items),
+    }
 
 
 def test_reformatted_volume_can_be_resized():

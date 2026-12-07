@@ -168,7 +168,10 @@ def test_login_screen_is_the_nexus_sddm_theme():
     assert "/usr/share/wallpapers/NexusOS-Aurora/contents/images/1920x1080.png" in settings
     rules = (REPO_ROOT / "packages/nexusos-branding/debian/rules").read_text()
     assert "aurora:NexusOS-Aurora" in rules and "1920x1080" in rules
-    assert "nexusos-logo-horizontal.svg" in settings and (REPO_ROOT / "branding/logo/nexusos-logo-horizontal.svg").is_file()
+    assert (
+        "nexusos-logo-horizontal.svg" in settings
+        and (REPO_ROOT / "branding/logo/nexusos-logo-horizontal.svg").is_file()
+    )
     theme_rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
     assert "usr/share/sddm/themes/nexus" in theme_rules
 

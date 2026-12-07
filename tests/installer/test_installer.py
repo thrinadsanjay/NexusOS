@@ -123,10 +123,14 @@ def test_encryption_is_offered_and_efi_identity_stays_ubuntu():
     cfg = ROOT / "configs" / "grub" / "50-nexusos.cfg"
     read = 'set -e; . "$1"; printf "%s" "$GRUB_DISTRIBUTOR"'
     # grub-install reads it in a plain shell: the EFI directory stays /EFI/ubuntu
-    assert subprocess.run(["sh", "-c", read, "sh", str(cfg)], capture_output=True, text=True, check=True).stdout == "Ubuntu"
+    assert (
+        subprocess.run(["sh", "-c", read, "sh", str(cfg)], capture_output=True, text=True, check=True).stdout
+        == "Ubuntu"
+    )
     # grub-mkconfig (update-grub) sets $self: the boot menu says NexusOS
-    mkconfig = subprocess.run(["sh", "-c", "self=grub-mkconfig; " + read, "sh", str(cfg)],
-                              capture_output=True, text=True, check=True).stdout
+    mkconfig = subprocess.run(
+        ["sh", "-c", "self=grub-mkconfig; " + read, "sh", str(cfg)], capture_output=True, text=True, check=True
+    ).stdout
     assert mkconfig == "NexusOS"
 
 
