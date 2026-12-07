@@ -41,8 +41,15 @@ NexusOS APT repository's `testing` channel (below), which every development buil
 ## APT repository (updates)
 
 Installed NexusOS systems update the NexusOS packages from a signed APT repository on GitHub
-Pages: `https://thrinadsanjay.github.io/NexusOS/apt`. Ubuntu packages (kernel, libraries,
-applications) keep coming from the Ubuntu archive.
+Pages: `https://thrinadsanjay.github.io/NexusOS/apt`. It carries **only NexusOS's own packages**
+(our changes, tools, scripts and branding). Ubuntu packages (kernel, libraries, applications)
+and Ubuntu's security patches keep coming from the Ubuntu archive, installed automatically by
+`unattended-upgrades` as on Ubuntu. This is enforced twice:
+
+- `build-apt-repo.sh` refuses to publish any package that is not a NexusOS package;
+- `/etc/apt/preferences.d/nexusos.pref` (from `nexusos-archive-keyring`) gives every other
+  package name from the NexusOS repository priority 100, so it can never replace an Ubuntu
+  package, whatever version it claims.
 
 | Channel | Published by | Versions | Used by |
 |---|---|---|---|

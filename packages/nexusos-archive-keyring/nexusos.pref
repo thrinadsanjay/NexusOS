@@ -1,0 +1,10 @@
+# The NexusOS repository provides only NexusOS's own packages. Everything else, Ubuntu's
+# security updates included, always comes from the Ubuntu archive: a package of any other
+# name in the NexusOS repository gets priority 100 and never replaces an Ubuntu package.
+Package: *
+Pin: origin "thrinadsanjay.github.io"
+Pin-Priority: 100
+
+Package: nexusos-* nexus-cli python3-nexus-core plymouth-theme-nexusos calamares-settings-nexusos
+Pin: origin "thrinadsanjay.github.io"
+Pin-Priority: 500

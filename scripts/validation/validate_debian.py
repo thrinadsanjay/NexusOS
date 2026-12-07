@@ -51,6 +51,7 @@ EXPECTED_PATHS = {
     "nexusos-archive-keyring": [
         "./usr/share/keyrings/nexusos-archive-keyring.asc",
         "./etc/apt/sources.list.d/nexusos.sources",
+        "./etc/apt/preferences.d/nexusos.pref",
     ],
     "nexusos-branding": [
         "./usr/lib/os-release",

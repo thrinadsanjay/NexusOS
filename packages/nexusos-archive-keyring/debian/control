@@ -17,7 +17,9 @@ Description: NexusOS update repository and its signing key
  Adds the NexusOS APT repository (on GitHub Pages) and the public key that
  its package lists are signed with, so that the NexusOS packages (Command
  Center, desktop, themes, branding, tools) update with "apt upgrade" like
- the rest of the system. Ubuntu packages keep coming from the Ubuntu archive.
+ the rest of the system. Ubuntu packages, security updates included, keep
+ coming from the Ubuntu archive: an APT pin (/etc/apt/preferences.d/nexusos.pref)
+ accepts only NexusOS's own package names from the NexusOS repository.
  .
  The repository has two channels: "stable" (default, versioned releases) and
  "testing" (every development build). The channel is the Suites line of

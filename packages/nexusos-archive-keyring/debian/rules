@@ -15,3 +15,5 @@ override_dh_auto_install:
 	# APT reads armored keys from files ending in .asc (Signed-By in the .sources file)
 	install -D -m 0644 $(KEY) $(P)/usr/share/keyrings/nexusos-archive-keyring.asc
 	install -D -m 0644 nexusos.sources $(P)/etc/apt/sources.list.d/nexusos.sources
+	# Only NexusOS's own packages from the NexusOS repository; Ubuntu packages from Ubuntu
+	install -D -m 0644 nexusos.pref $(P)/etc/apt/preferences.d/nexusos.pref

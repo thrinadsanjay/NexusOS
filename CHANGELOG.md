@@ -11,7 +11,9 @@ All notable changes to NexusOS are documented here. The format follows
 - **Updates without a new ISO**: a signed APT repository on GitHub Pages with `stable` (version
   tags, approved by a maintainer) and `testing` (every development build) channels
   (`.github/workflows/apt-repository.yml`, `scripts/release/`). The new `nexusos-archive-keyring`
-  package adds it to installed systems with `Signed-By`; `nexusos-desktop` recommends it. Setup:
+  package adds it to installed systems with `Signed-By` and an APT pin: only NexusOS's own
+  packages come from it, Ubuntu packages and security patches always from Ubuntu;
+  `nexusos-desktop` recommends it. Setup:
   `docs/release-process.md`, "APT repository".
 - **Boot menu and text-mode splash say NexusOS**: `update-grub` names the entries "NexusOS
   GNU/Linux" while `grub-install` still reads `GRUB_DISTRIBUTOR=Ubuntu`, so the EFI files stay in

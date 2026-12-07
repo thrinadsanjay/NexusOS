@@ -102,7 +102,13 @@ n=0
 for deb in "$debs"/*.deb; do
     [ -e "$deb" ] || continue
     name="$(dpkg-deb -f "$deb" Package 2>/dev/null || basename "$deb" | cut -d_ -f1)"
-    case "$name" in calamares|calamares-*|libcalamares*) continue ;; esac
+    case "$name" in
+        calamares|calamares-data|libcalamares*) continue ;;  # installer only, and Ubuntu's names
+        # NexusOS's own packages only (the same names as nexusos.pref): Ubuntu packages,
+        # security updates included, come from Ubuntu
+        nexusos-*|nexus-cli|python3-nexus-core|plymouth-theme-nexusos|calamares-settings-nexusos) ;;
+        *) die "$name is not a NexusOS package: the NexusOS repository carries only NexusOS's own packages" ;;
+    esac
     mkdir -p "$apt/pool/$suite/main/$name"
     cp "$deb" "$apt/pool/$suite/main/$name/"
     n=$((n + 1))

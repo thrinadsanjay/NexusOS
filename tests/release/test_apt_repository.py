@@ -97,3 +97,23 @@ def test_secret_scan_catches_a_pgp_private_key(tmp_path):
 
     sample = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----"
     assert any(p.search(sample) for p in check_secrets.PATTERNS.values())
+
+
+def test_nexusos_repository_never_replaces_ubuntu_packages():
+    pref = (KEYRING / "nexusos.pref").read_text()
+    stanzas = [
+        dict(ln.split(": ", 1) for ln in b.splitlines() if ": " in ln and not ln.startswith("#"))
+        for b in pref.split("\n\n")
+    ]
+    host = (KEYRING / "nexusos.sources").read_text().split("URIs: https://")[1].split("/")[0]
+    general = next(st for st in stanzas if st["Package"] == "*")
+    assert general["Pin"] == f'origin "{host}"' and int(general["Pin-Priority"]) < 500
+    own = next(st for st in stanzas if st["Package"] != "*")
+    assert int(own["Pin-Priority"]) == 500 and own["Pin"] == general["Pin"]
+    # every NexusOS binary package is in the pinned list, and the publisher allows the same names
+    names = own["Package"].split()
+    builder = (ROOT / "scripts" / "release" / "build-apt-repo.sh").read_text()
+    for pkg in ("nexusos-desktop", "nexus-cli", "python3-nexus-core", "plymouth-theme-nexusos"):
+        assert pkg in names or any(n.endswith("*") and pkg.startswith(n[:-1]) for n in names)
+    assert "is not a NexusOS package" in builder
+    assert "etc/apt/preferences.d/nexusos.pref" in (KEYRING / "debian" / "rules").read_text()
