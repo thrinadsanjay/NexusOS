@@ -224,6 +224,37 @@ def boot_report(json_output: bool = typer.Option(False, "--json", help="Emit JSO
         console.print(status_text(finding.status) + f" {finding.name}: {detail}")
 
 
+@app.command("repo")
+@handle_errors
+def repo(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:
+    """Check the NexusOS update repository: channel, signing key, signed index, package versions."""
+    from nexus_core import update_repo
+
+    status = update_repo.collect()
+    if json_output:
+        print_json(status)
+    else:
+        for finding in status.findings:
+            detail = finding.detail + (f"\n   [muted]{finding.hint}[/muted]" if finding.hint else "")
+            console.print(status_text(finding.status) + f" {finding.name}: {detail}")
+        if status.packages:
+            table(
+                "NexusOS packages",
+                ["Package", "Installed", "Available", "From"],
+                [
+                    [
+                        p.name,
+                        p.installed or "-",
+                        (f"[accent]{p.candidate}[/accent]" if p.upgradable else (p.candidate or "-")),
+                        p.candidate_origin or "-",
+                    ]
+                    for p in status.packages
+                ],
+            )
+    if any(f.status == "fail" for f in status.findings):
+        raise typer.Exit(1)
+
+
 # ----------------------------------------------------------------------------- v0.2
 @app.command("services")
 @handle_errors

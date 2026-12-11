@@ -108,6 +108,11 @@ matter for new installations.
 - Switch a system to testing: `sudo sed -i 's/^Suites: .*/Suites: testing/' /etc/apt/sources.list.d/nexusos.sources && sudo apt update && sudo apt upgrade`.
   Back to stable: the same with `stable`; APT keeps the newer testing versions until stable
   passes them (or `sudo apt install <package>/stable` to go back now).
+- Check that updates work on a system: `nexus system repo` (`--json` for scripts) shows the
+  channel, the signing key fingerprint, whether the last `apt update` fetched and verified the
+  signed index (and when it was published), and each NexusOS package's installed and available
+  version with where it comes from. `nexus version` and the Command Center window footer show
+  the installed package version and channel, e.g. `1.0.0~rc2.15 (testing)`.
 - A stable release: set the version in every changelog (`validate_debian.py` checks they
   match), merge, tag `vX.Y.Z`, push the tag, approve the `nexusos-stable` deployment.
 

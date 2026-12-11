@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **`nexus system repo`** checks that NexusOS updates work: channel, signing key, whether the
+  last `apt update` fetched and verified the signed index, and each NexusOS package's
+  installed and available version with where it comes from. `nexus version` and the Command
+  Center footer show the installed package version and channel (`1.0.0~rc2.15 (testing)`)
+  instead of the source version.
 - **Side panels get out of the way of maximized windows**: the launcher and status rails
   hide under windows that touch them (Plasma "dodge windows") and slide back in when the
   pointer touches the screen edge. Existing users get the change once at their next login

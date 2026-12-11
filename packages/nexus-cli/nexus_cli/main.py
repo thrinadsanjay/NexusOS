@@ -66,13 +66,17 @@ def main(
 @handle_errors
 def version(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:
     """Show the NexusOS CLI version and platform details."""
+    from nexus_core.update_repo import version_label
+
     os_release = read_os_release()
     release = read_nexusos_release()
+    label = version_label()
     info = VersionInfo(
         cli_version=__version__,
         python_version=platform.python_version(),
         os=os_release,
         nexusos_build=release.get("NEXUSOS_BUILD"),
+        nexusos_packages=label,
         creator=creator(),
     )
     if json_output:
@@ -83,6 +87,8 @@ def version(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")
         f"[muted]OS:[/muted] {os_release.pretty_name}"
         + (f" [muted](build {info.nexusos_build})[/muted]" if info.nexusos_build else "")
     )
+    if label:
+        console.print(f"[muted]NexusOS packages:[/muted] {label}")
     console.print(f"[muted]Python:[/muted] {info.python_version}")
     if info.creator:
         console.print(f"[muted]Crafted by[/muted] [accent]{info.creator}[/accent]")

@@ -25,6 +25,11 @@ System information; read-only health checks (exit 1 on failure); APT upgrade
 preview with confirmation (\fB\-\-refresh\fR, \fB\-\-dry\-run\fR); cleanup preview
 (\fB\-\-apply\fR to clean after per-item confirmation).
 .TP
+.B system repo \fR[\fB\-\-json\fR]
+Check the NexusOS update repository: source file and channel, signing key, whether
+the last \fBapt update\fR fetched and verified its signed index, and for every installed
+NexusOS package the installed and available version and where it comes from.
+.TP
 .B system boot\-report \fR[\fB\-\-json\fR]
 Where the last boot spent its time (\fBsystemd\-analyze\fR time, slowest units,
 critical chain), boot stalls in the kernel log, and an invalid hibernation resume

@@ -233,7 +233,14 @@ class AppController(QObject):
 
     @Property(str, constant=True)
     def version(self) -> str:
-        return __version__
+        # The installed package version and update channel ("1.0.0~rc2.15 (testing)"), so an
+        # update from the NexusOS repository is visible; the source version outside a package.
+        from nexus_core.update_repo import version_label
+
+        try:
+            return version_label() or __version__
+        except Exception:  # never break the window over a version string
+            return __version__
 
     @Property(str, constant=True)
     def creator(self) -> str:
