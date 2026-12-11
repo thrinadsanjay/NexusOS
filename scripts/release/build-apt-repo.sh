@@ -56,6 +56,16 @@ export GNUPGHOME="$work/gnupg"
 mkdir -m 0700 "$GNUPGHOME"
 
 # ---- the signing key: the private half of the committed public key, nothing else
+# Shape checks first, so a wrongly pasted secret gets a clear message (never its content)
+case "$NEXUSOS_ARCHIVE_SIGNING_KEY" in
+    *"BEGIN PGP PRIVATE KEY BLOCK"*"END PGP PRIVATE KEY BLOCK"*) ;;
+    *"BEGIN PGP PUBLIC KEY BLOCK"*)
+        die "NEXUSOS_ARCHIVE_SIGNING_KEY holds the PUBLIC key; it must be the private key file (~/nexusos-archive-signing-key.asc)" ;;
+    *"BEGIN PGP PRIVATE KEY BLOCK"*)
+        die "NEXUSOS_ARCHIVE_SIGNING_KEY is cut off: the END PGP PRIVATE KEY BLOCK line is missing (paste the whole file)" ;;
+    *)
+        die "NEXUSOS_ARCHIVE_SIGNING_KEY is not an armored private key ($(wc -l <<<"$NEXUSOS_ARCHIVE_SIGNING_KEY") lines, no BEGIN PGP PRIVATE KEY BLOCK line): paste the whole content of ~/nexusos-archive-signing-key.asc, not its path" ;;
+esac
 gpg --batch --quiet --import <<<"$NEXUSOS_ARCHIVE_SIGNING_KEY" 2>"$work/import.log" \
     || die "the signing key could not be imported (is gpg-agent installed?): $(tail -1 "$work/import.log")"
 want="$(gpg --batch --with-colons --show-keys "$PUBKEY" | awk -F: '$1=="fpr"{print $10; exit}')"
