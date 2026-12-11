@@ -14,6 +14,9 @@
  *            notification bell. The bell is Plasma's own notifications applet: Plasma shows
  *            notification pop-ups only while that applet exists, so it is kept, as the rail's
  *            notification indicator.
+ * Both rails "dodge windows": they reserve no screen space, so a maximized window fills the whole
+ * screen and the rail slides away under it; touching that screen edge with the pointer brings
+ * it back (desktop/panels/updates/ applies the same to existing users).
  * The centre is the wallpaper. Widgets: org.nexusos.launcher and org.nexusos.status (nexusos-theme),
  * org.kde.plasma.kickoff / notifications (plasma-desktop, plasma-workspace).
  */
@@ -41,7 +44,7 @@ function railPanel(edge) {
     panel.floating = true;
     panel.alignment = "center";
     panel.lengthMode = "fit";
-    panel.hiding = "none";
+    panel.hiding = "dodgewindows";   /* hide under windows, reveal at the screen edge */
     panel.height = 2 * Math.ceil(gridUnit * 3.1 / 2);   // thickness of a vertical panel
     return panel;
 }

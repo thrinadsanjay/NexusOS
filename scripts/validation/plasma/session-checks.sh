@@ -31,13 +31,34 @@ echo "$layout" | grep -q "^PANEL right org.nexusos.status,org.kde.plasma.notific
 echo "$layout" | grep -qE "^PANEL (top|bottom)" && fail "a top or bottom panel exists" || pass "no top or bottom panel"
 echo "$layout" | grep -q "org.kde.plasma.systemtray\|org.kde.plasma.icontasks\|org.kde.plasma.taskmanager" && fail "system tray or taskbar present" || pass "no system tray, no taskbar"
 echo "$layout" | grep -q "^WALLPAPER .*/usr/share/wallpapers/NexusOS" && pass "NexusOS wallpaper" || fail "wallpaper"
+
+# ---- rails dodge windows: new layout, and the one-time update for existing users ----------
+hiding() {
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        'print(panels().map(function(p){ return p.location + ":" + p.hiding }).sort().join(" "))'
+}
+expect "rails hide under maximized windows (layout)" "$(hiding)" "left:dodgewindows right:dodgewindows"
+update=/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js
+if [ -f "$update" ]; then
+    # earlier NexusOS layouts: always visible; the update script must switch both rails over
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        'panels().forEach(function(p){ p.hiding = "none" })' >/dev/null
+    expect "rails before the update (old layout)" "$(hiding)" "left:none right:none"
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$update")" >/dev/null
+    expect "rails after the update script" "$(hiding)" "left:dodgewindows right:dodgewindows"
+else
+    fail "update script missing: $update"
+fi
 if status_json=$(timeout 120 nexus system desktop-status --json 2>/dev/null) && echo "$status_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "services" in d and "alerts" in d'; then
     pass "desktop-status backend answers as the user"
 else
     fail "nexus system desktop-status --json"
 fi
+# lock screen: the Aurora landscape, as on the login screen
 lock=$(kreadconfig6 --file kscreenlockerrc --group Greeter --key WallpaperPlugin)
-expect "lock screen slideshow" "$lock" org.kde.slideshow
+expect "lock screen wallpaper plugin" "$lock" org.kde.image
+lock_image=$(kreadconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.kde.image --group General --key Image)
+expect "lock screen shows the Aurora landscape" "$lock_image" /usr/share/wallpapers/NexusOS-Aurora/
 
 # desktop screenshots: plain, System Status panel open, launcher expanded (activated through
 # the applets' "activate widget" global shortcuts, like a keyboard user would)

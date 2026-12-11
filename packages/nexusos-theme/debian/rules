@@ -21,6 +21,9 @@ override_dh_auto_install:
 	install -D -m 0644 lookandfeel/contents/layouts/org.kde.plasma.desktop-layout.js \
 	  $(LNF)/contents/layouts/org.kde.plasma.desktop-layout.js
 	install -D -m 0644 debian/rendered/preview.png $(LNF)/contents/previews/preview.png
+	# One-time Plasma updates for existing users (layout changes after the first login)
+	install -D -m 0644 shell-updates/nexusos-rails-dodge-windows.js \
+	  $(P)/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js
 	# Desktop widgets: launcher rail and System Status panel
 	set -e; for w in org.nexusos.launcher org.nexusos.status; do \
 	  (cd plasmoids && find $$w -type f) | while read -r f; do \

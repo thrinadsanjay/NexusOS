@@ -209,3 +209,14 @@ def test_single_build_command_runs_every_step(tmp_path):
     assert "--quick" in out and "--scenario encrypted" in out
     bad = subprocess.run([str(link), "--only", "nonsense"], capture_output=True, text=True)
     assert bad.returncode == 2 and "unknown step" in bad.stderr
+
+
+def test_rails_dodge_windows_for_new_and_existing_users():
+    layout = (REPO_ROOT / "desktop/panels/org.kde.plasma.desktop-layout.js").read_text()
+    assert 'panel.hiding = "dodgewindows"' in layout and 'hiding = "none"' not in layout
+    update = (REPO_ROOT / "desktop/panels/updates/nexusos-rails-dodge-windows.js").read_text()
+    # only the NexusOS rails change: other panels a user added keep their own setting
+    assert 'widgets("org.nexusos.launcher")' in update and 'widgets("org.nexusos.status")' in update
+    assert 'panel.hiding = "dodgewindows"' in update
+    rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
+    assert "shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js" in rules

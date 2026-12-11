@@ -1,6 +1,7 @@
 # Repository paths staged into the source package by scripts/package/build-deb.sh.
 desktop/global-theme/org.nexusos.nexus.desktop          lookandfeel
 desktop/panels/org.kde.plasma.desktop-layout.js          lookandfeel/contents/layouts/org.kde.plasma.desktop-layout.js
+desktop/panels/updates                                   shell-updates
 desktop/color-schemes/Nexus.colors                       color-schemes/Nexus.colors
 desktop/icons/Nexus/index.theme                          icons/Nexus/index.theme
 desktop/icons/Nexus/categories                           icons/Nexus/categories

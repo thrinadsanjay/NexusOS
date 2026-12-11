@@ -34,7 +34,7 @@ and no extra daemon.
 
 | Part | Where | What it uses |
 |------|-------|--------------|
-| Layout | `desktop/panels/org.kde.plasma.desktop-layout.js` | two floating vertical panels (`left`, `right`), `lengthMode: fit` |
+| Layout | `desktop/panels/org.kde.plasma.desktop-layout.js` | two floating vertical panels (`left`, `right`), `lengthMode: fit`, `hiding: dodgewindows` (maximized windows use the full screen; the rail returns when the pointer touches its edge) |
 | Launcher rail | `desktop/plasmoids/org.nexusos.launcher` | TaskManager model (running dots, activation), `kstart` (launch), .desktop + `TryExec` (availability) |
 | Application menu | `org.kde.plasma.kickoff` | upstream, NexusOS grid icon |
 | System Status | `desktop/plasmoids/org.nexusos.status` | see data sources |
