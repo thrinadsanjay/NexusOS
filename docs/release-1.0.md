@@ -24,7 +24,7 @@ Automated rows run with `scripts/validation/iso-install-test.sh` (QEMU); manual 
 | Firmware | Scenario | How | Status |
 |---|---|---|---|
 | BIOS | erase disk, LVM (default) | automated `auto-lvm` | ✅ rc1 (install, bootloader < 2 min; first boot covered by the UEFI and reinstall rows) |
-| BIOS | encrypted (LUKS2) + passphrase at boot | automated `encrypted` | ✅ rc1 (passphrase prompt, login, desktop, panel, lock/unlock) |
+| BIOS | encrypted (LUKS2) + passphrase at boot | automated `encrypted` | ✅ rc1 (passphrase prompt, login, desktop, panel, lock/unlock); ✅ rc2 with on-demand NGINX and opt-in apport: `nexus system boot-report` runs, no device waits, resume setting valid; neither nginx nor apport in the slowest units (software emulation: 130 s total) |
 | BIOS | custom: new mount point with its own size | automated `custom` | ✅ before rc1 |
 | BIOS | reinstall over an existing NexusOS (reuse/resize LVs) | automated `reinstall` | ✅ rc1 (standard install over the `nexus` VG + first boot: login, desktop, panel, lock/unlock) |
 | UEFI | erase disk, LVM | automated `auto-lvm --uefi` | ✅ rc1 (install + first boot: login, desktop, panel, lock/unlock) |
