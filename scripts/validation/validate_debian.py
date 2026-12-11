@@ -93,6 +93,7 @@ EXPECTED_PATHS = {
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/metadata.json",
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/defaults",
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/layouts/org.kde.plasma.desktop-layout.js",
+        "./usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js",
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/previews/preview.png",
         "./usr/share/color-schemes/Nexus.colors",
         "./usr/share/icons/Nexus/index.theme",
@@ -110,6 +111,7 @@ EXPECTED_PATHS = {
         "./usr/share/nexusos/skel/.zshrc",
         "./usr/share/nexusos/shell/nexus-aliases.sh",
         "./usr/share/nexusos/shell/nexus-prompt.zsh",
+        "./usr/lib/systemd/system/apport.service.d/nexusos-opt-in.conf",
     ],
     "nexus-core": [
         "./usr/lib/nexusos/nexus-askpass",

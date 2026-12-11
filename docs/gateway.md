@@ -34,7 +34,12 @@ The gateway publishes Nexus applications (and any local service) through the hos
 2. Render approved, enabled routes to `generated.staging/`.
 3. Back up the current `generated/`, swap staging in.
 4. `nginx -t`. **If it fails, the previous tree is restored and NGINX is not reloaded.**
-5. Reload NGINX. If the reload fails, restore and reload the previous configuration.
+5. Reload NGINX (`systemctl reload-or-restart nginx`, which also starts it when it is
+   stopped). If the reload fails, restore and reload the previous configuration.
+   After a successful apply with at least one route, NGINX is enabled at boot
+   (`systemctl enable nginx`). On a fresh NexusOS install it is not started at boot while
+   the gateway has no routes and NGINX serves only Ubuntu's default site, because
+   `nginx.service` waits for the network to be online and delays every boot.
 6. Record `state.json`. `nexus gateway rollback` restores the latest backup (again only
    if it passes `nginx -t`).
 

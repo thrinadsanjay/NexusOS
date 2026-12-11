@@ -3,12 +3,39 @@
 # configuration test passes (the included directory starts empty).
 set -e
 
+# True when NGINX has nothing to serve: no gateway route, no conf.d file but our own
+# include, and no site besides Ubuntu's placeholder "default" site.
+nexusos_nginx_unused() {
+    for f in /etc/nexusos/gateway/routes/*; do
+        [ -e "$f" ] && return 1
+    done
+    for f in /etc/nginx/conf.d/*; do
+        [ -e "$f" ] || continue
+        [ "$(basename "$f")" = nexusos-gateway.conf ] || return 1
+    done
+    for f in /etc/nginx/sites-enabled/*; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        [ "$(basename "$f")" = default ] || return 1
+    done
+    return 0
+}
+
 case "$1" in
     configure)
         for d in routes generated certificates acme; do
             install -d -m 0755 "/etc/nexusos/gateway/$d"
         done
         install -d -m 0700 /etc/nexusos/gateway/backups /etc/nexusos/gateway/ca
+        # NGINX on demand: while the gateway has no routes and NGINX serves nothing but
+        # Ubuntu's default site, do not start it at boot (nginx.service pulls in
+        # network-online.target, which delays every boot). Applying the first route
+        # starts and enables it (systemctl reload-or-restart / enable). Done once, on a
+        # fresh install or the upgrade that introduced it; never touches a configured server.
+        if [ -z "$2" ] || dpkg --compare-versions "$2" lt-nl 1.0.0~rc3; then
+            if nexusos_nginx_unused; then
+                deb-systemd-helper disable nginx.service >/dev/null 2>&1 || true
+            fi
+        fi
         if command -v nginx >/dev/null 2>&1 && nginx -t -q >/dev/null 2>&1; then
             if [ -d /run/systemd/system ]; then
                 deb-systemd-invoke try-reload-or-restart nginx.service >/dev/null 2>&1 || true

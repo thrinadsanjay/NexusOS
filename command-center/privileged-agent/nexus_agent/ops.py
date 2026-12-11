@@ -267,7 +267,8 @@ def _gateway_env() -> gw_apply.GatewayEnv:
     return gw_apply.GatewayEnv(
         gateway_dir=paths.gateway_dir(),
         nginx_test=tuple(os.environ.get("NEXUSOS_NGINX_TEST", "nginx -t -q").split()),
-        nginx_reload=tuple(os.environ.get("NEXUSOS_NGINX_RELOAD", "systemctl reload nginx").split()),
+        nginx_reload=tuple(os.environ.get("NEXUSOS_NGINX_RELOAD", "systemctl reload-or-restart nginx").split()),
+        nginx_enable=tuple(os.environ.get("NEXUSOS_NGINX_ENABLE", "systemctl enable --quiet nginx").split()) or None,
     )
 
 

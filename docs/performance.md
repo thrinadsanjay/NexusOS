@@ -95,6 +95,32 @@ instead of KDE ones. Native dialogs: `NEXUS_CENTER_PLATFORMTHEME=kde nexus-cente
 * The target Ryzen 9 9900X workstation.
 * Long-running sessions (memory growth over hours).
 
+## Boot time
+
+`nexus system boot-report` (`--json` for scripts) shows where the last boot spent its
+time: the `systemd-analyze` phases, the slowest units, the critical chain to the desktop
+target, devices the kernel gave up waiting for, and whether the hibernation resume device
+in `/etc/initramfs-tools/conf.d/resume` exists. Every finding has a hint.
+
+What NexusOS does to keep the boot short:
+
+| Change | Saves |
+|--------|-------|
+| NGINX is not started at boot until the gateway has a route (`nexusos-gateway` postinst; applying the first route starts and enables it) | `nginx.service` pulls in `network-online.target` and with it `NetworkManager-wait-online` (several seconds) |
+| Crash reporting is opt-in: `apport.service` starts only when `/etc/nexusos/apport.enabled` exists (`nexusos-defaults`) | ~5–7 s measured in VirtualBox |
+| The install test records `boot-report` on the first boot and fails on a boot that waits for a missing device | catches a stale resume device (~30 s on every boot) |
+
+Reading the numbers:
+
+- With an **encrypted disk**, the kernel/initramfs time and `dev-mapper-…-root.device`
+  include the time the passphrase prompt waited for you.
+- In **VirtualBox on Windows**, a green turtle in the VM's status bar means Hyper-V (or
+  Virtualization-based security / Memory integrity) is on and VirtualBox runs through the
+  slow Windows Hypervisor Platform: every phase is several times slower. Turn those off on
+  the host, or accept the slowdown. Also: a fixed-size VDI on an SSD, *Use Host I/O Cache*
+  on the SATA controller, *Solid-state Drive* ticked on the disk, and the VM folder excluded
+  from anti-virus scanning.
+
 ## Design rules that keep it light
 
 1. One process; QML pages load on demand through a single `Loader`.

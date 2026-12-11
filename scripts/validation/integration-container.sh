@@ -62,13 +62,14 @@ for f in /usr/bin/nexus-center /usr/bin/nexus /usr/lib/nexusos/nexus-askpass /us
 done
 pass "installed paths present (binaries, polkit policy, socket unit, nginx include)"
 [ -d /etc/nexusos/gateway/routes ] && [ "$(stat -c %a /etc/nexusos/gateway/ca)" = 700 ] && pass "gateway layout created by postinst (ca/ is 0700)"
+[ ! -e /etc/systemd/system/multi-user.target.wants/nginx.service ] && pass "NGINX not started at boot while the gateway has no routes" || fail "nginx.service still enabled at boot on a fresh install"
 
 # ------------------------------------------------------------------ agent (no systemd in containers: start it the way the socket unit would)
 # This section tests the socket transport (SO_PEERCRED + polkit); the sudo transport is tested below.
 export NEXUSOS_ADMIN_TRANSPORT=agent
 useradd -m -G sudo alice
 install -d -m 0755 /run/nexusos
-export NEXUSOS_NGINX_RELOAD="nginx -s reload"
+export NEXUSOS_NGINX_RELOAD="nginx -s reload" NEXUSOS_NGINX_ENABLE=""  # no systemd in the container
 [ -s /proc/net/if_inet6 ] || sed -i "/\[::\]/d" /etc/nginx/sites-enabled/default  # container without IPv6
 nginx
 ( python3 -m nexus_agent --socket /run/nexusos/agent.sock --socket-mode 660 --idle-timeout 0 >/tmp/agent.log 2>&1 & )

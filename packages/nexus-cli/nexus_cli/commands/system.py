@@ -188,6 +188,42 @@ def desktop_status(
         console.print(status_text(level) + f" {alert.title}  {alert.detail}")
 
 
+@app.command("boot-report")
+@handle_errors
+def boot_report(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:
+    """Explain where the last boot spent its time and what slowed it down (read-only)."""
+    from nexus_core import boot
+
+    report = boot.collect()
+    if json_output:
+        print_json(report)
+        return
+    phases = [
+        (label, value)
+        for label, value in (
+            ("Firmware", report.firmware_seconds),
+            ("Loader", report.loader_seconds),
+            ("Kernel", report.kernel_seconds),
+            ("Initramfs", report.initrd_seconds),
+            ("Userspace", report.userspace_seconds),
+            ("Total", report.total_seconds),
+        )
+        if value is not None
+    ]
+    if phases:
+        console.print("   ".join(f"[muted]{label}[/muted] {value:.1f} s" for label, value in phases))
+    if report.virtualization:
+        console.print(f"[muted]Virtual machine:[/muted] {report.virtualization}")
+    if report.blame:
+        table("Slowest units", ["Time", "Unit"], [[f"{e.seconds:.1f} s", e.unit] for e in report.blame])
+    if report.critical_chain:
+        console.print("[accent]Critical chain[/accent]")
+        console.print("\n".join(report.critical_chain), markup=False, highlight=False, soft_wrap=True)
+    for finding in report.findings:
+        detail = finding.detail + (f"\n   [muted]{finding.hint}[/muted]" if finding.hint else "")
+        console.print(status_text(finding.status) + f" {finding.name}: {detail}")
+
+
 # ----------------------------------------------------------------------------- v0.2
 @app.command("services")
 @handle_errors

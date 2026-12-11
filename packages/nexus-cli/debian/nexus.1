@@ -25,6 +25,11 @@ System information; read-only health checks (exit 1 on failure); APT upgrade
 preview with confirmation (\fB\-\-refresh\fR, \fB\-\-dry\-run\fR); cleanup preview
 (\fB\-\-apply\fR to clean after per-item confirmation).
 .TP
+.B system boot\-report \fR[\fB\-\-json\fR]
+Where the last boot spent its time (\fBsystemd\-analyze\fR time, slowest units,
+critical chain), boot stalls in the kernel log, and an invalid hibernation resume
+device, each with a hint. Read-only.
+.TP
 .B dev list\fR | \fBdev create fastapi \fINAME\fR | \fBdev create react \fINAME
 Templates and toolchains; generate a FastAPI project offline; scaffold React
 with Vite via npm (\fB\-\-dry\-run\fR, \fB\-\-yes\fR).

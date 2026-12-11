@@ -2,3 +2,4 @@
 configs/shell/zshrc             shell/zshrc
 configs/shell/nexus-aliases.sh  shell/nexus-aliases.sh
 configs/shell/nexus-prompt.zsh  shell/nexus-prompt.zsh
+configs/systemd/apport.service.d  systemd/apport.service.d

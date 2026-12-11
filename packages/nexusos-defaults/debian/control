@@ -23,4 +23,7 @@ Description: NexusOS Engineering Edition shell defaults
   * shared aliases for bash and zsh and the NexusOS zsh prompt in
     /usr/share/nexusos/shell
  .
+ It also makes Ubuntu's crash reporter (apport) opt-in: it starts only when
+ /etc/nexusos/apport.enabled exists.
+ .
  The login shell of existing accounts is not changed.

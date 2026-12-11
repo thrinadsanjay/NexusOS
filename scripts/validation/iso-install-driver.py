@@ -280,6 +280,66 @@ def dump_journal() -> None:
     print("      journal of the installed system copied to the firstboot serial log", flush=True)
 
 
+def boot_report() -> None:
+    """Log in on a text console and copy ``nexus system boot-report --json`` to the serial log.
+
+    Checks that the boot did not stall waiting for a device (a stale resume device costs
+    ~30 s on every boot) and prints where the boot spent its time. Durations under software
+    emulation are far longer than on real hardware, so they are reported, not judged.
+    """
+    serial = OUT / f"{SCENARIO}-{PHASE}-serial.log"
+    key("ctrl", "alt", "f3")
+    time.sleep(15)
+    type_text(USER_LOGIN + "\n")
+    time.sleep(8)
+    type_text(PASSWORD + "\n")
+    time.sleep(20)
+    type_text(
+        "sudo sh -c '(echo NEXUS-BOOT-BEGIN; nexus system boot-report --json; echo NEXUS-BOOT-END) > /dev/ttyS0'\n"
+    )
+    time.sleep(8)
+    type_text(PASSWORD + "\n")
+    report = None
+    end = time.time() + 300
+    while time.time() < end and report is None:
+        time.sleep(10)
+        text = serial.read_text(errors="replace") if serial.exists() else ""
+        if "NEXUS-BOOT-END" in text:
+            body = text.rsplit("NEXUS-BOOT-BEGIN", 1)[-1].split("NEXUS-BOOT-END", 1)[0]
+            try:
+                report = json.loads(body.strip())
+            except ValueError as exc:
+                check(False, f"{SCENARIO}: boot report is not JSON ({exc})")
+                return
+    screenshot("boot-report")
+    key("ctrl", "alt", "f1")  # back to the graphical session
+    if not check(report is not None, f"{SCENARIO}: nexus system boot-report runs on the installed system"):
+        return
+    phases = ", ".join(
+        f"{name} {report[k]:.0f} s"
+        for name, k in (
+            ("kernel", "kernel_seconds"),
+            ("initramfs", "initrd_seconds"),
+            ("userspace", "userspace_seconds"),
+            ("total", "total_seconds"),
+        )
+        if report.get(k) is not None
+    )
+    print(f"      boot (software emulation): {phases or 'not finished'}", flush=True)
+    for entry in report.get("blame", [])[:5]:
+        print(f"        {entry['seconds']:7.1f} s  {entry['unit']}", flush=True)
+    check(
+        not report.get("kernel_waits"),
+        f"{SCENARIO}: the boot does not stall waiting for a device "
+        f"({'; '.join(report.get('kernel_waits', [])) or 'none'})",
+    )
+    resume = [f for f in report.get("findings", []) if f["name"] == "Resume device"]
+    check(
+        not resume or resume[0]["status"] == "ok",
+        f"{SCENARIO}: hibernation resume setting is valid ({resume[0]['detail'] if resume else 'not set'})",
+    )
+
+
 def wait_for(phrase: str, timeout: float, name: str, fail: str | None = None) -> tuple[int, int]:
     end = time.time() + timeout
     # Always one more look after the deadline: under software emulation a single round of OCR
@@ -590,6 +650,7 @@ def firstboot() -> None:
         check(True, f"{SCENARIO}: the screen locks and unlocks with the password")
     except TimeoutError:
         check(False, f"{SCENARIO}: unlocking with the password did not return to the desktop")
+    boot_report()
 
 
 try:

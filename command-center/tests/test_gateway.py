@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import stat
+from pathlib import Path
 
 import httpx
 import pytest
@@ -71,7 +72,10 @@ def fake_env(tmp_path, test_ok=True, reload_ok=True):
         return (str(p),)
 
     return gw.GatewayEnv(
-        gateway_dir=tmp_path / "gw", nginx_test=cmd("nginx-test", test_ok), nginx_reload=cmd("nginx-reload", reload_ok)
+        gateway_dir=tmp_path / "gw",
+        nginx_test=cmd("nginx-test", test_ok),
+        nginx_reload=cmd("nginx-reload", reload_ok),
+        nginx_enable=cmd("nginx-enable", True),
     )
 
 
@@ -94,7 +98,7 @@ def test_apply_success_backup_and_state(tmp_path):
     write_route(env, route(id="two", hostname="two.nexus.lan", backend_port=9000))
     second = gw.apply(env)
     assert second.ok and second.backup and (tmp_path / "gw" / "backups").exists()
-    assert calls(tmp_path) == ["nginx-test", "nginx-reload", "nginx-test", "nginx-reload"]
+    assert calls(tmp_path) == ["nginx-test", "nginx-reload", "nginx-enable"] * 2
     assert stat.S_IMODE((env.gateway_dir / "backups").stat().st_mode) == 0o700
 
 
@@ -135,6 +139,13 @@ def test_pending_routes_are_not_rendered(tmp_path):
     env = fake_env(tmp_path)
     write_route(env, route(approved=False))
     assert gw.apply(env).applied == []
+    assert "nginx-enable" not in calls(tmp_path)  # no routes: NGINX stays off at boot
+
+
+def test_default_commands_start_nginx_on_demand():
+    env = gw.GatewayEnv(gateway_dir=Path("/nonexistent"))
+    assert tuple(env.nginx_reload) == ("systemctl", "reload-or-restart", "nginx")
+    assert tuple(env.nginx_enable) == ("systemctl", "enable", "--quiet", "nginx")
 
 
 def test_rollback(tmp_path):

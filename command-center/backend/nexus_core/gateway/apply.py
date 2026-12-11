@@ -24,15 +24,21 @@ from nexus_core import runner
 from nexus_core.errors import NexusError, ValidationError
 from nexus_core.gateway.model import Route, find_conflicts, load_routes
 from nexus_core.gateway.render import cert_paths, render_all
+from nexus_core.log import get_logger
 
 KEEP_BACKUPS = 10
+log = get_logger(__name__)
 
 
 @dataclass
 class GatewayEnv:
     gateway_dir: Path
     nginx_test: Sequence[str] = ("nginx", "-t", "-q")
-    nginx_reload: Sequence[str] = ("systemctl", "reload", "nginx")
+    # reload-or-restart also starts NGINX when it is stopped: NexusOS does not start it
+    # at boot until the gateway has routes (it would pull network-online.target).
+    nginx_reload: Sequence[str] = ("systemctl", "reload-or-restart", "nginx")
+    # After the first successful apply with routes, start NGINX at boot from then on.
+    nginx_enable: Sequence[str] | None = ("systemctl", "enable", "--quiet", "nginx")
     check_backends: bool = True
 
     @property
@@ -159,6 +165,10 @@ def apply(env: GatewayEnv) -> ApplyResult:
         )
     if previous.exists():
         shutil.rmtree(previous)
+    if files and env.nginx_enable:
+        enabled = runner.run(list(env.nginx_enable), timeout=60, env=runner.safe_env())
+        if not enabled.ok:
+            log.warning("could not enable nginx at boot: %s", enabled.stderr.strip())
     digest = hashlib.sha256("".join(sorted(files.values())).encode()).hexdigest()
     (env.gateway_dir / "state.json").write_text(
         json.dumps({"applied_at": time.time(), "routes": sorted(files), "sha256": digest}, indent=2)
