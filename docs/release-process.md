@@ -91,8 +91,10 @@ matter for new installations.
    (encrypted), then `shred -u` it. Never commit it; `check_secrets.py` rejects PGP private keys.
 3. **Pages**: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
 4. **Environments**: Settings → Environments →
-   - `github-pages` → Deployment branches and tags: add `develop`, `feature/**` and `v*`
-     (by default only the default branch may deploy);
+   - `github-pages` → Deployment branches and tags → Selected branches and tags: add the
+     branch rules `develop` and `feature/**`, and `v*` with **Ref type: Tag** (a `v*` branch
+     rule does not let release tags deploy; the list header should read "… branches and 1 tag
+     allowed"). By default only the default branch may deploy;
    - create `nexusos-stable` → Required reviewers: the maintainers who approve releases.
 5. Commit the public key and push: the workflow publishes the first testing build. Publish the
    key fingerprint in the README.

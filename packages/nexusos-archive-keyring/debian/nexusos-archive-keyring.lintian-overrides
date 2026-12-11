@@ -1,3 +1,7 @@
 # Adding the NexusOS update repository is this package's purpose (like other vendor
 # repository packages); the deb822 file uses Signed-By with the shipped key only.
 nexusos-archive-keyring: package-installs-apt-sources [etc/apt/sources.list.d/nexusos.sources]
+# The APT pin is what keeps Ubuntu packages (security updates included) coming from
+# Ubuntu only: it lets the NexusOS repository supply NexusOS's own package names and
+# nothing else. Shipping it in the same package as the source is deliberate.
+nexusos-archive-keyring: package-installs-apt-preferences [etc/apt/preferences.d/nexusos.pref]
