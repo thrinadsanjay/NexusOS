@@ -52,6 +52,7 @@ VirtualBox rows, including the video-memory warning with 16 MB.
 | | Item | Owner |
 |---|---|---|
 | ✅ | Signed APT repository, `stable` + `testing`, Ubuntu packages only from Ubuntu | — |
+| ✅ | The repository is enabled by default in every image next to the Ubuntu archive (release ISO → `stable`, release candidate → `testing`); a release build stops without the archive key | — |
 | ⬜ | Archive key, `NEXUSOS_ARCHIVE_SIGNING_KEY` secret, Pages, environments (`docs/release-process.md`) | M |
 | ⬜ | First `testing` publication; an installed VM upgrades from it | M |
 | ⬜ | Decide: NexusOS updates automatic (unattended-upgrades origin) or manual (today) | M |

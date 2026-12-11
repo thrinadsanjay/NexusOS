@@ -1,7 +1,12 @@
 #!/usr/bin/make -f
 
+include /usr/share/dpkg/pkg-info.mk
+
 P := debian/nexusos-archive-keyring
 KEY := keys/nexusos-archive.asc
+# The channel installed systems follow: pre-releases (1.0.0~rc2) and testing builds
+# (1.0.0~rc2.N, 1.0.0+testing.N) follow "testing", a release (1.0.0) follows "stable".
+CHANNEL := $(if $(or $(findstring ~,$(DEB_VERSION)),$(findstring +testing,$(DEB_VERSION))),testing,stable)
 
 %:
 	dh $@
@@ -15,5 +20,7 @@ override_dh_auto_install:
 	# APT reads armored keys from files ending in .asc (Signed-By in the .sources file)
 	install -D -m 0644 $(KEY) $(P)/usr/share/keyrings/nexusos-archive-keyring.asc
 	install -D -m 0644 nexusos.sources $(P)/etc/apt/sources.list.d/nexusos.sources
+	sed -i 's/^Suites: .*/Suites: $(CHANNEL)/' $(P)/etc/apt/sources.list.d/nexusos.sources
+	grep -qx 'Suites: $(CHANNEL)' $(P)/etc/apt/sources.list.d/nexusos.sources
 	# Only NexusOS's own packages from the NexusOS repository; Ubuntu packages from Ubuntu
 	install -D -m 0644 nexusos.pref $(P)/etc/apt/preferences.d/nexusos.pref

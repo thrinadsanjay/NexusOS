@@ -120,6 +120,26 @@ check(
 check(run("test -x /etc/grub.d/06_nexusos_theme && echo yes") == "yes", "NexusOS boot menu colours installed")
 check("NexusOS" in run("head -1 /etc/issue"), "console login banner shows NexusOS")
 check(run("/etc/update-motd.d/00-header").startswith("Welcome to NexusOS"), "console/SSH login greeting shows NexusOS")
+# APT sources: Ubuntu's archive always; the NexusOS update repository next to it once the
+# archive key exists (nexusos-archive-keyring), pinned so it never replaces Ubuntu packages
+sources = run("grep -h '^URIs:' /etc/apt/sources.list.d/*.sources | sort -u")
+check(
+    "http://archive.ubuntu.com/ubuntu" in sources and "http://security.ubuntu.com/ubuntu" in sources,
+    "APT uses the Ubuntu archive and Ubuntu security updates",
+)
+if run("dpkg-query -W -f '${Status}' nexusos-archive-keyring 2>/dev/null") == "install ok installed":
+    nexus_src = run("grep -v '^#' /etc/apt/sources.list.d/nexusos.sources")
+    check(
+        "URIs: https://thrinadsanjay.github.io/NexusOS/apt" in nexus_src
+        and "Signed-By: /usr/share/keyrings/nexusos-archive-keyring.asc" in nexus_src
+        and run("grep -c 'Pin-Priority: 100' /etc/apt/preferences.d/nexusos.pref") == "1",
+        "NexusOS update repository is enabled by default (signed, pinned to NexusOS packages)",
+    )
+else:
+    print(
+        "NOTE  no NexusOS update repository in this image (no archive key yet: scripts/release/create-archive-key.sh)",
+        flush=True,
+    )
 
 
 def screendump(name: str) -> None:
@@ -164,6 +184,11 @@ if os.environ.get("LAYOUT_TEST"):
     screendump("desktop")
     status_id = run(widget % "org.nexusos.status")
     check(status_id.isdigit(), f"System Status widget present (id {status_id})")
+    rails = run(
+        bus + " qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        '\'print(panels().map(function(p){ return p.location + ":" + p.hiding }).sort().join(" "))\''
+    )
+    check(rails == "left:dodgewindows right:dodgewindows", f"both rails hide under maximized windows ({rails})")
     run(activate % status_id)
     time.sleep(25)
     screendump("desktop-status-panel")

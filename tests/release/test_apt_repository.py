@@ -117,3 +117,29 @@ def test_nexusos_repository_never_replaces_ubuntu_packages():
         assert pkg in names or any(n.endswith("*") and pkg.startswith(n[:-1]) for n in names)
     assert "is not a NexusOS package" in builder
     assert "etc/apt/preferences.d/nexusos.pref" in (KEYRING / "debian" / "rules").read_text()
+
+
+def test_keyring_channel_follows_the_package_version(tmp_path):
+    """Release candidates and testing builds follow "testing", a release follows "stable"."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    if not shutil.which("make"):
+        pytest.skip("make is not installed")
+    rules = (KEYRING / "debian" / "rules").read_text()
+    channel = next(line for line in rules.splitlines() if line.startswith("CHANNEL :="))
+    probe = tmp_path / "Makefile"
+    probe.write_text(f"{channel}\nall:\n\t@echo $(CHANNEL)\n")
+    expected = {
+        "1.0.0~rc2": "testing",
+        "1.0.0~rc2.17": "testing",
+        "1.0.0+testing.3": "testing",
+        "1.0.0": "stable",
+        "1.0.1": "stable",
+    }
+    for version, suite in expected.items():
+        out = subprocess.run(["make", "-s", "-f", str(probe), f"DEB_VERSION={version}"], capture_output=True, text=True)
+        assert out.stdout.strip() == suite, version
+    assert "Suites: $(CHANNEL)" in rules

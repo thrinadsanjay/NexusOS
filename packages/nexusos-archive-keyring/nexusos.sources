@@ -1,5 +1,6 @@
 # NexusOS updates (packages from the NexusOS repository on GitHub Pages).
-# Channel: "stable" (versioned releases) or "testing" (every development build).
+# Channel: "stable" (versioned releases) or "testing" (every development build). The package
+# sets it from its own version: a release follows stable, a release candidate follows testing.
 # Switch with:  sudo sed -i 's/^Suites: .*/Suites: testing/' /etc/apt/sources.list.d/nexusos.sources
 Types: deb
 URIs: https://thrinadsanjay.github.io/NexusOS/apt

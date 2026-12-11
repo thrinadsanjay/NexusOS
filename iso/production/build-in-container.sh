@@ -60,6 +60,27 @@ find "$WORK/localrepo" -name '*.deb' -printf '   %f\n' | sort
 
 # ---------------------------------------------------------------------------- root filesystem
 PKGS=$(python3 "$REPO/iso/production/package-set.py" "$REPO/manifests" base desktop)
+# The NexusOS update repository (nexusos-archive-keyring: source, key, APT pin) is part of every
+# image that can have it, next to the Ubuntu archive. Its package exists once the maintainer has
+# created the archive key (scripts/release/create-archive-key.sh). A release image without it
+# could never be updated from NexusOS, so a release build refuses to continue.
+UPDATES_REPO=""
+if compgen -G "/debs/nexusos-archive-keyring_*.deb" >/dev/null; then
+    UPDATES_REPO=1
+    PKGS="$PKGS,nexusos-archive-keyring"
+else
+    case "${BUILD_ID:-dev}" in
+        *-*|dev)
+            echo "WARNING: no nexusos-archive-keyring package: this test image has no NexusOS update repository" >&2
+            echo "         (create the archive key: scripts/release/create-archive-key.sh)" >&2 ;;
+        *)
+            if [ -z "${NEXUSOS_ALLOW_NO_UPDATE_REPO:-}" ]; then
+                echo "ERROR: release $BUILD_ID needs the NexusOS update repository (nexusos-archive-keyring)." >&2
+                echo "       Create the archive key (scripts/release/create-archive-key.sh) and rebuild the packages." >&2
+                exit 1
+            fi ;;
+    esac
+fi
 log "root filesystem: $(tr ',' '\n' <<<"$PKGS" | wc -l) requested packages (+ dependencies and recommends)"
 # Quick rebuilds (build.sh --quick): the installed base system is saved once, keyed by the
 # package set and archive, and later builds restore it and reinstall only the NexusOS packages.
@@ -204,6 +225,30 @@ Suites: $SUITE
 Components: main
 Trusted: yes
 EOF
+if [ -n "$UPDATES_REPO" ]; then
+    online="$ROOTFS/etc/apt/sources.list.d/nexusos.sources"
+    if [ ! -f "$online" ] || [ ! -f "$ROOTFS/etc/apt/preferences.d/nexusos.pref" ]; then
+        echo "ERROR: nexusos-archive-keyring is installed but its APT source or pin is missing" >&2
+        exit 1
+    fi
+    updates_uri=$(sed -n 's/^URIs: //p' "$online")
+    updates_suite=$(sed -n 's/^Suites: //p' "$online")
+    echo "   NexusOS updates: $updates_uri $updates_suite (with the Ubuntu archive)"
+    # Installed systems run apt update against it: warn while the channel is not published yet
+    # (apt would report a missing Release file). The build itself never uses it.
+    if ! python3 - "$updates_uri/dists/$updates_suite/InRelease" <<'PY'
+import sys, urllib.request
+try:
+    urllib.request.urlopen(urllib.request.Request(sys.argv[1], method="HEAD"), timeout=20)
+except Exception as exc:  # noqa: BLE001 - any failure means "not reachable from here"
+    print(f"   {exc}", file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+        echo "WARNING: $updates_uri/dists/$updates_suite/InRelease is not reachable: publish the" >&2
+        echo "         $updates_suite channel (.github/workflows/apt-repository.yml) before shipping this image" >&2
+    fi
+fi
 install -m 0644 "$REPO/iso/production/casper.conf" "$ROOTFS/etc/casper.conf"
 echo nexusos > "$ROOTFS/etc/hostname"
 printf '127.0.0.1\tlocalhost\n127.0.1.1\tnexusos\n::1\tlocalhost ip6-localhost ip6-loopback\n' > "$ROOTFS/etc/hosts"

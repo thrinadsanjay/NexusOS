@@ -53,8 +53,8 @@ and Ubuntu's security patches keep coming from the Ubuntu archive, installed aut
 
 | Channel | Published by | Versions | Used by |
 |---|---|---|---|
-| `stable` | a version tag `vX.Y.Z` on any branch, after a maintainer approves the `nexusos-stable` environment | the committed changelog version (must equal the tag) | every installed system (default) |
-| `testing` | every push to `develop` or `feature/**` that changes packaged files | changelog version + build number (`0.2.0~dev1.57`) | systems switched to testing |
+| `stable` | a version tag `vX.Y.Z` on any branch, after a maintainer approves the `nexusos-stable` environment | the committed changelog version (must equal the tag) | systems installed from a release ISO (`1.0.0`) |
+| `testing` | every push to `develop` or `feature/**` that changes packaged files | changelog version + build number (`0.2.0~dev1.57`) | systems installed from a release candidate or test ISO (`1.0.0~rc2`), and systems switched to testing |
 
 What updates through it: the Command Center, `nexus` CLI, management agent, gateway, desktop
 layout, launcher and status panel, themes, wallpapers, login screen, boot splash, GRUB naming
@@ -64,9 +64,16 @@ matter for new installations.
 
 ### Pieces
 
-- `packages/nexusos-archive-keyring`: the public key (`/usr/share/keyrings/nexusos-archive-keyring.asc`)
-  and `/etc/apt/sources.list.d/nexusos.sources` (deb822, `Signed-By`, `Suites: stable`).
-  `nexusos-desktop` recommends it, so the ISO installs it. It is built only once the key exists.
+- `packages/nexusos-archive-keyring`: the public key (`/usr/share/keyrings/nexusos-archive-keyring.asc`),
+  `/etc/apt/sources.list.d/nexusos.sources` (deb822, `Signed-By`) and the APT pin. The channel
+  comes from the package's own version: a release (`1.0.0`) follows `stable`, a pre-release or
+  testing build (`1.0.0~rc2`, `…+testing.N`) follows `testing`. It is built only once the key exists.
+- The ISO build (`iso/production/build-in-container.sh`) installs it **in every image** next to
+  the Ubuntu archive (`ubuntu.sources`), so the NexusOS repository is enabled by default. A test
+  image without the key gets a warning; a **release** build stops without it
+  (`NEXUSOS_ALLOW_NO_UPDATE_REPO=1` overrides). The build also warns when the image's channel is
+  not published yet, because installed systems would then report a missing Release file on
+  `apt update`. The live checks verify the sources and the pin.
 - `scripts/release/build-version.py`: build versions for testing, the tag check for stable.
 - `scripts/release/build-apt-repo.sh`: builds the Pages site for one channel. The other channel
   is downloaded from the live site, its signature and every file's SHA256 are verified, and the
@@ -92,7 +99,9 @@ matter for new installations.
 
 ### Using it
 
-- New installations from an ISO built after step 5 use `stable`.
+- New installations from an ISO built after step 5 have the repository enabled: a release ISO
+  follows `stable`, a release candidate `testing`. Build the ISO after the channel has been
+  published (step 5 for testing; the `vX.Y.Z` tag for stable).
 - Older installations, once: `curl -fLO https://thrinadsanjay.github.io/NexusOS/apt/nexusos-archive-keyring.deb && sudo apt install ./nexusos-archive-keyring.deb`.
 - Switch a system to testing: `sudo sed -i 's/^Suites: .*/Suites: testing/' /etc/apt/sources.list.d/nexusos.sources && sudo apt update && sudo apt upgrade`.
   Back to stable: the same with `stable`; APT keeps the newer testing versions until stable

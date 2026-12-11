@@ -8,6 +8,18 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Side panels get out of the way of maximized windows**: the launcher and status rails
+  hide under windows that touch them (Plasma "dodge windows") and slide back in when the
+  pointer touches the screen edge. Existing users get the change once at their next login
+  (Plasma update script `nexusos-rails-dodge-windows.js`).
+- **Faster boot**: NGINX starts only once the gateway has a route (no
+  `network-online.target` wait at boot otherwise); crash reporting (apport) is opt-in;
+  `nexus system boot-report` explains where the boot spent its time; the install test
+  records it and fails on a boot that waits for a missing device. See `docs/performance.md`.
+- **NexusOS update repository enabled by default**: every image installs
+  `nexusos-archive-keyring` next to the Ubuntu archive once the archive key exists; a release
+  image follows `stable`, a release candidate `testing` (set from the package version). A
+  release build stops without the key and warns while the channel is not published.
 - **Release 1.0 preparation**: one version everywhere (`scripts/release/set-version.py`), the
   release checklist (`docs/release-1.0.md`), release notes and known issues, `SECURITY.md`
   (private vulnerability reporting), issue templates, README download/verify/requirements.
