@@ -60,10 +60,17 @@ find "$WORK/localrepo" -name '*.deb' -printf '   %f\n' | sort
 
 # ---------------------------------------------------------------------------- root filesystem
 PKGS=$(python3 "$REPO/iso/production/package-set.py" "$REPO/manifests" base desktop)
+log "root filesystem: $(tr ',' '\n' <<<"$PKGS" | wc -l) requested packages (+ dependencies and recommends)"
+# Quick rebuilds (build.sh --quick): the installed base system is saved once, keyed by the
+# package set and archive, and later builds restore it and reinstall only the NexusOS packages.
+BASE_KEY=$(printf '%s|%s|%s|%s|base-v1' "$PKGS" "$SUITE" "$ARCHIVE" "$SECURITY" | sha256sum | cut -c1-16)
+BASE_FILE=/base/rootfs-$BASE_KEY.tar.zst
+BASE_MAX_DAYS=${NEXUSOS_BASE_MAX_DAYS:-14}
 # The NexusOS update repository (nexusos-archive-keyring: source, key, APT pin) is part of every
 # image that can have it, next to the Ubuntu archive. Its package exists once the maintainer has
 # created the archive key (scripts/release/create-archive-key.sh). A release image without it
-# could never be updated from NexusOS, so a release build refuses to continue.
+# could never be updated from NexusOS, so a release build refuses to continue. Added after
+# BASE_KEY: quick builds reinstall every package from /debs on the saved base anyway.
 UPDATES_REPO=""
 if compgen -G "/debs/nexusos-archive-keyring_*.deb" >/dev/null; then
     UPDATES_REPO=1
@@ -81,12 +88,6 @@ else
             fi ;;
     esac
 fi
-log "root filesystem: $(tr ',' '\n' <<<"$PKGS" | wc -l) requested packages (+ dependencies and recommends)"
-# Quick rebuilds (build.sh --quick): the installed base system is saved once, keyed by the
-# package set and archive, and later builds restore it and reinstall only the NexusOS packages.
-BASE_KEY=$(printf '%s|%s|%s|%s|base-v1' "$PKGS" "$SUITE" "$ARCHIVE" "$SECURITY" | sha256sum | cut -c1-16)
-BASE_FILE=/base/rootfs-$BASE_KEY.tar.zst
-BASE_MAX_DAYS=${NEXUSOS_BASE_MAX_DAYS:-14}
 
 full_rootfs() {
     rm -rf "$ROOTFS"
