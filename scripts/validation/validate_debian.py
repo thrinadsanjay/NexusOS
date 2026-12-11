@@ -141,8 +141,10 @@ EXPECTED_PATHS = {
         "./usr/share/applications/org.nexusos.ai.desktop",
     ],
 }
-# Paths that must never be shipped (host-destructive or policy-violating).
-FORBIDDEN_PATHS = ("./etc/hostname", "./etc/lsb-release", "./etc/apt/sources.list", "./etc/skel/", "./boot/")
+# Paths that must never be shipped (host-destructive or policy-violating): prefixes, and
+# files matched exactly (Ubuntu's own sources.list; sources.list.d/ files are allowed).
+FORBIDDEN_PATHS = ("./etc/hostname", "./etc/lsb-release", "./etc/skel/", "./boot/")
+FORBIDDEN_FILES = ("./etc/apt/sources.list", "./etc/apt/sources.list.d/ubuntu.sources")
 
 
 def parse_deb822(text: str) -> list[dict[str, str]]:
@@ -278,7 +280,7 @@ def check_debs(deb_dir: Path) -> list[str]:
             if expected not in paths:
                 errors.append(f"{name}: expected path missing from .deb: {expected}")
         for path in paths:
-            if any(path.startswith(f) for f in FORBIDDEN_PATHS):
+            if path in FORBIDDEN_FILES or any(path.startswith(f) for f in FORBIDDEN_PATHS):
                 errors.append(f"{name}: forbidden path shipped: {path}")
         if len(errors) == before:
             print(f"ok   {deb.name}: {len(paths)} paths")
