@@ -66,6 +66,19 @@ sleep 1
 expect "rails after restore-panels are the original ones" "$(rails)" "$rails_before"
 expect "restore-panels with both rails present changes nothing" "$(nexus system restore-panels --json 2>&1 | compact)" '{"left_restored":false,"right_restored":false}'
 
+# a rail dragged to another edge, with an added application: --reset puts it back, keeps the apps
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+panels().forEach(function(p){ var w = p.widgets("org.nexusos.launcher"); if (w.length) { p.location = "top";
+  w[w.length-1].currentConfigGroup = ["General"]; w[w.length-1].writeConfig("items", ["files", "app:org.kde.kate", "more"]) } })' >/dev/null
+sleep 1
+case "$(rails)" in top:org.nexusos.launcher*) pass "left rail moved to the top edge";; *) fail "could not move the left rail: $(rails)";; esac
+expect "restore-panels --reset recreates both rails" "$(nexus system restore-panels --reset --json 2>&1 | compact)" '{"left_restored":true,"right_restored":true}'
+sleep 1
+expect "rails after --reset are back in their default places" "$(rails)" "$rails_before"
+launcher_items=$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+var r = []; panels().forEach(function(p){ p.widgets("org.nexusos.launcher").forEach(function(w){ w.currentConfigGroup = ["General"]; r.push(String(w.readConfig("items"))) }) }); print(r.join(" / "))')
+expect "--reset keeps the launcher shortcuts and added applications" "$launcher_items" "logo,home / files,app:org.kde.kate,more"
+
 if status_json=$(timeout 120 nexus system desktop-status --json 2>/dev/null) && echo "$status_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "services" in d and "alerts" in d'; then
     pass "desktop-status backend answers as the user"
 else

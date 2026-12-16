@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Add or remove apps in the launcher rail**: right-click an icon for *Add application…*
+  (search every installed application), *Remove from panel* and *Move up/down*; the same in the
+  launcher settings. The rail lays its icons out in a row in a horizontal panel.
+  `nexus system restore-panels --reset` puts rails dragged to another edge back in place.
 - **Networks in the System Status panel**: one row per interface (wired with Connect/Disconnect,
   Wi-Fi with its on/off switch). The Wi-Fi tile or row opens a floating **Wi-Fi box**: the current
   network with Disconnect and Forget, the other networks in range with Connect (and a password

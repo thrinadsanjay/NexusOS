@@ -25,10 +25,11 @@ System information; read-only health checks (exit 1 on failure); APT upgrade
 preview with confirmation (\fB\-\-refresh\fR, \fB\-\-dry\-run\fR); cleanup preview
 (\fB\-\-apply\fR to clean after per-item confirmation).
 .TP
-.B system restore\-panels \fR[\fB\-\-json\fR]
+.B system restore\-panels \fR[\fB\-\-reset\fR] [\fB\-\-json\fR]
 Put back a missing NexusOS side panel (launcher on the left, System Status on the right).
 Only a missing panel is created again; the wallpaper and other panels are kept. Run it as
-the desktop user, not with sudo.
+the desktop user, not with sudo. \fB\-\-reset\fR recreates both panels in their default
+places (for a panel dragged to another edge) and keeps the launcher shortcuts.
 .TP
 .B system repo \fR[\fB\-\-json\fR]
 Check the NexusOS update repository: source file and channel, signing key, whether

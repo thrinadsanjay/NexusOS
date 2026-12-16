@@ -30,7 +30,8 @@ class PanelRestore(BaseModel):
     right_restored: bool
 
 
-def restore() -> PanelRestore:
+def restore(reset: bool = False) -> PanelRestore:
+    """Put back a missing rail; with ``reset``, recreate both rails in their default places."""
     if os.geteuid() == 0:
         raise NexusError("run this as your desktop user, not with sudo: it changes your own Plasma panels")
     try:
@@ -40,7 +41,7 @@ def restore() -> PanelRestore:
     qdbus = runner.which("qdbus6") or runner.which("qdbus")
     if not qdbus:
         raise NexusError("qdbus6 not found (package qt6-tools-dev-tools)")
-    script = "var nexusRestorePanels = true;\n" + layout
+    script = "var nexusRestorePanels = true;\n" + ("var nexusResetPanels = true;\n" if reset else "") + layout
     result = runner.run(
         [qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script], timeout=30
     )

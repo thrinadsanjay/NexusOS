@@ -226,11 +226,16 @@ def boot_report(json_output: bool = typer.Option(False, "--json", help="Emit JSO
 
 @app.command("restore-panels")
 @handle_errors
-def restore_panels(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:
+def restore_panels(
+    reset: bool = typer.Option(
+        False, "--reset", help="Recreate both side panels in their default places (keeps your shortcuts)."
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Emit JSON."),
+) -> None:
     """Put back a missing NexusOS side panel (left launcher, right System Status); keeps the rest."""
     from nexus_core import panels
 
-    result = panels.restore()
+    result = panels.restore(reset=reset)
     if json_output:
         print_json(result)
         return
@@ -245,6 +250,9 @@ def restore_panels(json_output: bool = typer.Option(False, "--json", help="Emit 
         console.print("[ok]Both NexusOS panels are there[/ok]; nothing was changed.")
         console.print(
             "[muted]A panel hidden under a window comes back when the pointer touches that screen edge.[/muted]"
+        )
+        console.print(
+            "[muted]A panel moved to another edge: nexus system restore-panels --reset puts both back.[/muted]"
         )
 
 

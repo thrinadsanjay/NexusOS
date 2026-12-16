@@ -35,10 +35,10 @@ Item {
             clip: true
             focus: true
             keyNavigationEnabled: true
-            model: root.allIds.filter(id => id !== "more" && root.isAvailable(id))
+            model: root.allIds.concat((root.cfg.items || []).filter(id => root.isApp(id))).filter(id => id !== "more" && root.isAvailable(id))
             delegate: PlasmaComponents3.ItemDelegate {
                 required property string modelData
-                readonly property var e: root.catalogue[modelData]
+                readonly property var e: root.entry(modelData)
                 width: ListView.view.width
                 highlighted: ListView.isCurrentItem
                 onClicked: root.activate(modelData)
@@ -47,7 +47,7 @@ Item {
                     spacing: Kirigami.Units.largeSpacing
                     Kirigami.Icon {
                         source: root.iconSource(parent.parent.modelData)
-                        isMask: !parent.parent.e.logo
+                        isMask: root.isMask(parent.parent.modelData)
                         color: "#E8F1F2"
                         implicitWidth: Kirigami.Units.iconSizes.smallMedium; implicitHeight: implicitWidth
                     }

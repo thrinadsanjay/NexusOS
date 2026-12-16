@@ -26,6 +26,24 @@ var wallpaperUrl = "file:///usr/share/wallpapers/NexusOS/";
 /* Restore mode (`nexus desktop restore-panels` prepends `var nexusRestorePanels = true;`): put back
  * only a rail that is missing, keep everything else (wallpaper, other panels, the other rail). */
 var restoreOnly = typeof nexusRestorePanels !== "undefined" && nexusRestorePanels;
+/* Reset mode (`nexus system restore-panels --reset` also prepends `var nexusResetPanels = true;`):
+ * the NexusOS rails are removed and created again in their default places (a rail dragged to
+ * another edge comes back); the launcher shortcuts, added applications included, are kept. */
+var resetRails = restoreOnly && typeof nexusResetPanels !== "undefined" && nexusResetPanels;
+var keptItems = [];   /* "items" of each launcher widget, in panel order */
+if (resetRails) {
+    var current = panels();
+    for (var c = 0; c < current.length; c++) {
+        var launchers = current[c].widgets("org.nexusos.launcher");
+        for (var l = 0; l < launchers.length; l++) {
+            launchers[l].currentConfigGroup = ["General"];
+            keptItems.push(launchers[l].readConfig("items"));
+        }
+        if (launchers.length > 0 || current[c].widgets("org.nexusos.status").length > 0) {
+            current[c].remove();
+        }
+    }
+}
 
 function hasPanelWith(widgetType) {
     var all = panels();
@@ -71,7 +89,7 @@ var left = railPanel("left");
 
 var head = left.addWidget("org.nexusos.launcher");
 head.currentConfigGroup = ["General"];
-head.writeConfig("items", ["logo", "home"]);
+head.writeConfig("items", keptItems.length === 2 ? keptItems[0] : ["logo", "home"]);
 
 var apps = left.addWidget("org.kde.plasma.kickoff");
 apps.currentConfigGroup = ["General"];
@@ -81,7 +99,7 @@ apps.writeConfig("favoritesPortedToKAstats", "true");
 var tools = left.addWidget("org.nexusos.launcher");
 tools.globalShortcut = "Meta+Alt+A";     /* expanded launcher (all shortcuts with names) */
 tools.currentConfigGroup = ["General"];
-tools.writeConfig("items", ["files", "terminal", "containers", "vms", "cloud", "ai", "more"]);
+tools.writeConfig("items", keptItems.length === 2 ? keptItems[1] : ["files", "terminal", "containers", "vms", "cloud", "ai", "more"]);
 }
 
 /* ---------- Right: System Status rail + notification bell ---------- */

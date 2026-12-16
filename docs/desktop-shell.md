@@ -20,6 +20,10 @@ The Engineering Edition desktop has two persistent elements and nothing else:
 * **Left: launcher rail.** Icon-only, floating, centred vertically. Hover shows the name, click
   starts the application or brings its window forward, a dot marks running applications. The
   last icon opens the expanded launcher (every shortcut with its name and description).
+  **Add or remove apps:** right-click an icon → *Add application…* (search every installed
+  application), *Remove from panel*, *Move up/down*; or the same in the launcher settings.
+  Added applications are stored as `app:<desktop id>` in the widget's `items`. In a horizontal
+  panel the icons form a row.
 * **Right: System Status rail.** Clock, date, network, Bluetooth, VPN, battery, CPU, memory, disk,
   expand, and the notification bell. A click (or Meta+Alt+S) opens the **System Status panel**:
   header with calendar, pin and settings; Wi-Fi/Bluetooth/VPN/notification tiles; the
@@ -71,6 +75,8 @@ Command Center and a browser are never required for the desktop to work.
   a control surface.
 * Switches run as the logged-in user through NetworkManager and BlueZ polkit rules; nothing in the
   desktop widgets uses sudo.
+* A rail dragged to another edge comes back with `nexus system restore-panels --reset` (both
+  rails recreated in their default places; launcher shortcuts and added applications kept).
 * A missing rail (removed by accident in edit mode) comes back with `nexus system restore-panels`
   or the **Restore NexusOS Panels** application (KRunner: Alt+Space, "restore panels"). It runs
   the layout script in restore mode: only the missing rail is created again; the wallpaper,

@@ -57,3 +57,21 @@ def test_layout_script_restore_mode():
     assert js.index("if (!restoreOnly)") < js.index("existing[p].remove()")
     assert "if (needLeft)" in js and "if (needRight)" in js
     assert 'print("nexus-restore: left="' in js
+
+
+def test_reset_recreates_both_rails(plasma, cli):
+    result = cli("system", "restore-panels", "--reset", "--json")
+    assert result.exit_code == 0
+    script = plasma[-1][4]
+    assert script.startswith("var nexusRestorePanels = true;\nvar nexusResetPanels = true;\n")
+    plain = cli("system", "restore-panels", "--json")
+    assert plain.exit_code == 0 and "nexusResetPanels" not in plasma[-1][4]
+
+
+def test_layout_script_reset_mode_keeps_launcher_items():
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parents[2] / "desktop/panels/org.kde.plasma.desktop-layout.js").read_text()
+    assert "var resetRails = restoreOnly &&" in js
+    assert 'keptItems.push(launchers[l].readConfig("items"))' in js
+    assert "keptItems.length === 2 ? keptItems[1]" in js
