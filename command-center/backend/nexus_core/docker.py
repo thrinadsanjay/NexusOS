@@ -93,10 +93,9 @@ def docker_status(include_containers: bool = True, transport: httpx.BaseTranspor
         if not os.access(sock, os.R_OK | os.W_OK):
             status.error = "permission denied on the Docker socket"
             status.hint = (
-                "run Docker as your own user instead (rootless): "
-                "/usr/share/docker.io/contrib/dockerd-rootless-setuptool.sh install, "
-                "then Refresh (docs/rootless-docker.md). The `docker` group would grant "
-                "root-equivalent access."
+                "run Docker as your own user instead (rootless Docker, steps in "
+                "/usr/share/doc/nexusos-command-center/rootless-docker.md), then Refresh. "
+                "The `docker` group would grant root-equivalent access."
             )
             return status
         transport = httpx.HTTPTransport(uds=str(sock))

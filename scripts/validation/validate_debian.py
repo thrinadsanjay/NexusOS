@@ -129,6 +129,7 @@ EXPECTED_PATHS = {
         "./usr/share/nexusos-command-center/modules/packages/controller.py",
         "./usr/share/applications/org.nexusos.CommandCenter.desktop",
         "./usr/share/icons/hicolor/scalable/apps/nexusos-command-center.svg",
+        "./usr/share/doc/nexusos-command-center/rootless-docker.md",
     ],
     "nexusos-gateway": [
         "./etc/nginx/conf.d/nexusos-gateway.conf",

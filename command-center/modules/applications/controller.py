@@ -13,7 +13,7 @@ from PySide6.QtCore import Slot
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(apps=[], selected=None, deps=[], logs="", state=None)
+        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None)
 
     @Slot()
     def refresh(self) -> None:
@@ -26,11 +26,12 @@ class Controller(ModuleController):
     def select(self, app_id: str) -> None:
         def load() -> dict:
             app = registry.get(app_id)
-            return {
-                "selected": app,
-                "deps": lifecycle.check_dependencies(app) if app_id not in lifecycle.installed_ids() else [],
-                "state": lifecycle.status(app_id),
-            }
+            deps, setup = [], []
+            if app_id not in lifecycle.installed_ids():
+                # blockers disable Install; host preparation steps are listed and confirmed with it
+                deps, plan = lifecycle.install_plan(app)
+                setup = plan.steps
+            return {"selected": app, "deps": deps, "setup": setup, "state": lifecycle.status(app_id)}
 
         self.run(load, lambda d: self.set(**d))
 

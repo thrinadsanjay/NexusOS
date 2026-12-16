@@ -12,7 +12,7 @@ health checks, gateway metadata and integration contracts.
 |-----|-----------------|-----------------------------|--------|
 | Private Cloud | `thrinadsanjay/ForgeCloud` @ `c7daf85` | "Forge" self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | experimental (build from source) |
 | NexusOps | `thrinadsanjay/NexusOps` @ `c6ff361` | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP; GHCR images | experimental |
-| Cloud Desktop | `thrinadsanjay/CloudDesk` (Development) @ `9fe2ed4` | guacamole-lite Node gateway + guacd → RDP → host `xrdp :3389` | experimental |
+| Cloud Desktop | `thrinadsanjay/CloudDesk` (Development) @ `9fe2ed4` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
 | Open WebUI | `ghcr.io/open-webui/open-webui:v0.13.3` | upstream image | available |
 | Ansible UI | — | `thrinadsanjay/Ansible-UI_Data` is Ansible **content** (playbooks/roles/inventories), not a UI | **unavailable** |
 
@@ -25,15 +25,25 @@ Notes taken from the source, not invented:
   (NexusOps' "manage compose services" feature is therefore unavailable). Upstream
   default passwords are replaced by generated secrets. Its DHCP service uses host
   networking with `NET_ADMIN` and stays disabled until enabled in NexusOps.
-* **Cloud Desktop** — needs `xrdp` on the host. xrdp provides X11 sessions; Plasma 6 on
-  NexusOS defaults to Wayland, so an X11 Plasma session is required (not yet validated).
+* **Cloud Desktop** — Install prepares the host after showing each step: installs `xrdp`,
+  `xorgxrdp`, `plasma-session-x11` and `kwin-x11` (admin, password box), makes xrdp listen on
+  **127.0.0.1:3389 only** (admin operation `xrdp.loopback`; the original file is kept as
+  `xrdp.ini.nexusos-orig`), and lets the user's **rootless Docker** reach the host's loopback
+  at `10.0.2.2` (`~/.config/systemd/user/docker.service.d/nexusos-host-loopback.conf`,
+  Docker restarted). `RDP_HOST` is then `10.0.2.2`. With the system Docker Install is blocked
+  and says why: that Docker could only reach xrdp if xrdp listened on the network. The
+  upstream default `host.docker.internal` does not reach the host from rootless Docker at all.
+  Plasma does not run two sessions of one user at once: sign in through Cloud Desktop with an
+  account that is not logged in on the screen. The X11 session starts by itself
+  (`plasma-session-x11` makes `startplasma-x11` the `x-session-manager`).
 * **Ansible UI** — must use a restricted execution identity when implemented.
 
 ## Lifecycle (`nexus_core.apps.lifecycle`, `nexus apps …`, Command Center)
 
 | Step | What happens |
 |------|--------------|
-| Dependency check | Docker + Compose plugin, git for source builds, required host ports (e.g. 3389), port conflicts, app dependencies |
+| Dependency check | Docker + Compose plugin, git for source builds, required host ports, port conflicts, app dependencies; what cannot be fixed blocks Install |
+| Host preparation | missing `host_packages` (never Docker itself) through `apt.install`, and fixed `host_setup` steps (`xrdp-loopback`, `docker-host-loopback`); listed on the page and in the confirmation, run before the deployment |
 | Install | copies deployment files to `~/.local/share/nexusos/apps/<id>/`; fetches the pinned commit (`git fetch --depth 1 <sha>`); generates secrets into `.env` (0600); `docker compose config` validation; `up -d [--build]`; proposes a pending gateway route |
 | Start / stop / restart | `docker compose` on project `nexus-<id>` |
 | Update | re-copies definitions, re-fetches if the pin changed, keeps existing secrets, pull/rebuild, `up -d` |

@@ -46,6 +46,11 @@ def which(program: str) -> str | None:
 def safe_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = {k: os.environ[k] for k in _SAFE_ENV_KEYS if k in os.environ}
     env.setdefault("LC_ALL", "C.UTF-8")
+    # docker / docker compose talk to the daemon the Containers page uses: the user's rootless
+    # daemon when it runs (docker.resolve_socket), not whatever the CLI context defaults to
+    runtime = env.get("XDG_RUNTIME_DIR")
+    if "DOCKER_HOST" not in env and runtime and os.path.exists(os.path.join(runtime, "docker.sock")):
+        env["DOCKER_HOST"] = "unix://" + os.path.join(runtime, "docker.sock")
     if extra:
         env.update(extra)
     return env

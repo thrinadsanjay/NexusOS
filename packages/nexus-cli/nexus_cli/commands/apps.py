@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 from nexus_core import activity, agent_client
 from nexus_core.apps import lifecycle, registry
-from nexus_core.errors import AbortedError
+from nexus_core.errors import AbortedError, DependencyMissingError
 
 from nexus_cli.core.decorators import handle_errors
 from nexus_cli.core.output import confirm, console, print_json, run_agent, table
@@ -61,6 +61,11 @@ def install(
     console.print(f"{a.name} {a.version}: {a.summary}")
     if a.deployment and a.deployment.source_repo:
         console.print(f"source {a.deployment.source_repo} @ {a.deployment.source_ref}")
+    problems, plan = lifecycle.install_plan(a)
+    if problems:
+        raise DependencyMissingError(f"cannot install {a.name}", hint="; ".join(problems))
+    for step in plan.steps:
+        console.print(f"first: {step}")
     if not yes and not confirm(f"Install {a.name}?"):
         raise AbortedError("cancelled")
     overrides = dict(v.split("=", 1) for v in set_value)

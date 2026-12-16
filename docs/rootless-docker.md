@@ -105,6 +105,16 @@ first (`sudo apt update && sudo apt upgrade`).
   system daemon (`/var/lib/docker`) are separate from yours (`~/.local/share/docker`) and stay
   where they are.
 
+## Host loopback (Cloud Desktop)
+
+Rootless Docker keeps containers away from this computer's `127.0.0.1` services by default.
+Installing **Cloud Desktop** asks to turn that off (it shows the step first): it writes
+`~/.config/systemd/user/docker.service.d/nexusos-host-loopback.conf` with
+`DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false` and restarts Docker. Your
+containers can then reach loopback-only services at `10.0.2.2` (Cloud Desktop uses it for
+xrdp, which then never listens on the network). Undo: delete that file, then
+`systemctl --user daemon-reload && systemctl --user restart docker`.
+
 ## Differences from the system daemon
 
 * **Ports below 1024** cannot be published (`-p 80:80` fails). Use a higher port

@@ -64,11 +64,12 @@ Item {
                     Text { text: page.app ? page.app.description || page.app.summary : ""; wrapMode: Text.WordWrap; color: Theme.c.text; font.family: Theme.fontFamily; Layout.fillWidth: true }
                     NxBanner { kind: page.app && page.app.status === "unavailable" ? "error" : "warning"; text: page.app && page.app.status !== "available" ? page.app.status_reason : "" }
                     NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
+                    NxBanner { kind: "info"; text: !(page.st && page.st.installed) && (d.setup || []).length ? "Install will also set up this computer:\n• " + d.setup.join("\n• ") : "" }
                     RowLayout {
                         visible: !!(page.app && page.app.status !== "unavailable")
                         NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
                             onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-                                ["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")], "Install", false, () => controller.install(page.app.id)) }
+                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")]), "Install", false, () => controller.install(page.app.id)) }
                         NxButton { text: "Start"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "start") }
                         NxButton { text: "Stop"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "stop") }
                         NxButton { text: "Restart"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "restart") }

@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Nexus Applications install their host requirements**: Install lists what it will set up on
+  the computer and does it after the confirmation, instead of refusing. Cloud Desktop: installs
+  xrdp with an X11 Plasma session, makes xrdp listen on 127.0.0.1 only (new admin operation
+  `xrdp.loopback`) and lets rootless Docker reach it at 10.0.2.2. Docker itself is never
+  installed this way. The rootless Docker guide is installed with the Command Center.
 - **Rootless Docker guide** (`docs/rootless-docker.md`): Docker for your own user with Ubuntu's
   packages, tested end to end. The Containers page now prefers the user's rootless daemon over
   the system socket, and its "permission denied" hint shows the setup command.
@@ -148,6 +153,8 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- `docker compose` for Nexus Applications used the docker CLI's default daemon; it now uses the
+  same one as the Containers page (the user's rootless daemon when it runs).
 - Containers page and `nexus containers`: "client version 1.43 is too old" with Docker 29
   (minimum API 1.44). The Engine API version is now negotiated with the daemon.
 - Updated desktop widgets could keep running the previous version's code: every testing build

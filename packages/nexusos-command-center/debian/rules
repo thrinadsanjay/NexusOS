@@ -17,3 +17,7 @@ override_dh_auto_install:
 	find $(SHARE) -type f -exec chmod 0644 {} +
 	install -D -m 0644 org.nexusos.CommandCenter.desktop $(P)/usr/share/applications/org.nexusos.CommandCenter.desktop
 	install -D -m 0644 nexusos-command-center.svg $(P)/usr/share/icons/hicolor/scalable/apps/nexusos-command-center.svg
+	install -D -m 0644 rootless-docker.md $(P)/usr/share/doc/nexusos-command-center/rootless-docker.md
+
+override_dh_compress:
+	dh_compress -Xrootless-docker.md

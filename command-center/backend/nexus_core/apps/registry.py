@@ -71,6 +71,11 @@ class Dependencies(BaseModel):
     host_ports_listening: list[int] = Field(default_factory=list, description="services that must already run")
     applications: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    # Fixed host preparations Install may perform (each shown and confirmed first):
+    #   xrdp-loopback         xrdp listens on 127.0.0.1:3389 only (admin operation xrdp.loopback)
+    #   docker-host-loopback  rootless Docker maps 10.0.2.2 to the host's loopback, so the app
+    #                         reaches a loopback-only host service; RDP_HOST is set to it
+    host_setup: list[Literal["xrdp-loopback", "docker-host-loopback"]] = Field(default_factory=list)
 
 
 class Deployment(BaseModel):

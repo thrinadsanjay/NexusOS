@@ -535,3 +535,53 @@ def _ntp(p: NtpParams, ctx: Context) -> dict[str, Any]:
     if not result.ok:
         raise NexusError("could not change NTP", hint=runner.first_line(result.stderr) or None)
     return {"ntp": p.enabled}
+
+
+# ===================================================================== xrdp (Cloud Desktop)
+XRDP_INI = Path("/etc/xrdp/xrdp.ini")
+XRDP_LOOPBACK_PORT = "tcp://.:3389"  # xrdp.ini syntax for 127.0.0.1:3389
+
+
+def xrdp_loopback_config(text: str) -> str:
+    """xrdp.ini with [Globals] port= set to 127.0.0.1:3389; every other line unchanged."""
+    out, section, done = [], "", False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            if section == "[Globals]" and not done:
+                out.append(f"port={XRDP_LOOPBACK_PORT}\n")
+                done = True
+            section = stripped
+        elif section == "[Globals]" and stripped.startswith("port=") and not done:
+            out.append(f"port={XRDP_LOOPBACK_PORT}\n")
+            done = True
+            continue
+        out.append(line)
+    if not done:
+        raise ValidationError("xrdp.ini has no [Globals] section")
+    return "".join(out)
+
+
+@op("xrdp.loopback", ACTION_SYSTEM, NoParams)
+def _xrdp_loopback(_: NoParams, ctx: Context) -> dict[str, Any]:
+    """xrdp listens on 127.0.0.1:3389 only (never on the network); enabled and restarted.
+    The previous file is kept as xrdp.ini.nexusos-orig the first time."""
+    if not XRDP_INI.is_file():
+        raise NexusError("xrdp is not installed", hint="install the xrdp package first")
+    text = XRDP_INI.read_text(encoding="utf-8")
+    new = xrdp_loopback_config(text)
+    if new != text:
+        backup = XRDP_INI.with_name(XRDP_INI.name + ".nexusos-orig")
+        if not backup.exists():
+            backup.write_text(text, encoding="utf-8")
+            os.chmod(backup, 0o644)
+        tmp = XRDP_INI.with_name(XRDP_INI.name + ".nexusos-new")
+        tmp.write_text(new, encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, XRDP_INI)
+        ctx.emit({"type": "log", "line": f"{XRDP_INI}: port={XRDP_LOOPBACK_PORT}"})
+    for cmd in (["systemctl", "enable", "xrdp.service"], ["systemctl", "restart", "xrdp.service"]):
+        result = runner.run(cmd, timeout=120)
+        if not result.ok:
+            raise NexusError(" ".join(cmd) + " failed", hint=runner.first_line(result.stderr) or None)
+    return {"port": XRDP_LOOPBACK_PORT, "changed": new != text, "state": services.is_active("xrdp.service")}

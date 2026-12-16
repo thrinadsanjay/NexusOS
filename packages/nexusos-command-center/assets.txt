@@ -5,3 +5,4 @@ command-center/frontend/org.nexusos.CommandCenter.desktop   org.nexusos.CommandC
 command-center/frontend/nexus-center.1                      nexus-center.1
 command-center/modules                                      modules
 branding/icons/nexusos-command-center.svg                   nexusos-command-center.svg
+docs/rootless-docker.md                                     rootless-docker.md

@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel
 
 from nexus_core import compose, paths, runner
+from nexus_core.apps import host_setup
 from nexus_core.apps.registry import AppDefinition, get, load_registry, registry_dir
 from nexus_core.errors import DependencyMissingError, NexusError, ValidationError
 
@@ -79,6 +80,8 @@ def check_dependencies(app: AppDefinition) -> list[str]:
     if app.deployment and app.deployment.source_repo and runner.which("git") is None:
         problems.append("git is required to fetch the application source")
     for port in app.dependencies.host_ports_listening:
+        if port == 3389 and "xrdp-loopback" in app.dependencies.host_setup:
+            continue  # Install sets up xrdp itself (host_setup.plan)
         if not _port_listening(port):
             problems.append(f"required host service on port {port} is not listening")
     for port in app.ports:
@@ -145,12 +148,45 @@ def _fetch_source(app: AppDefinition, target: Path) -> None:
             raise NexusError(f"fetching {app.name} source failed", hint=runner.first_line(result.stderr))
 
 
-def install(app_id: str, config: dict[str, str] | None = None, root: Path | None = None) -> AppState:
+def install_plan(app: AppDefinition) -> tuple[list[str], host_setup.HostPlan]:
+    """(blocking problems, host preparation Install would do) for the confirmation."""
+    plan = host_setup.plan(app)
+    return check_dependencies(app) + plan.blockers, plan
+
+
+def _wait_listening(port: int, seconds: float = 20.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if _port_listening(port):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def install(
+    app_id: str,
+    config: dict[str, str] | None = None,
+    root: Path | None = None,
+    on_event=None,
+) -> AppState:
+    """Install *app_id*, first preparing the host as host_setup.plan describes (the caller
+    showed that plan to the user and got a confirmation)."""
     app = get(app_id, root)
-    problems = check_dependencies(app)
+    problems, plan = install_plan(app)
     if problems:
         raise DependencyMissingError(f"cannot install {app.name}", hint="; ".join(problems))
     _deployment(app)
+    if plan.needed:
+        host_setup.apply(plan, on_event)
+    for port in app.dependencies.host_ports_listening:
+        if not _wait_listening(port):
+            raise DependencyMissingError(
+                f"required host service on port {port} is not listening",
+                hint="systemctl status xrdp" if port == 3389 else None,
+            )
+    config = dict(config or {})
+    if plan.rdp_host and any(f.key == "RDP_HOST" for f in app.config):
+        config.setdefault("RDP_HOST", plan.rdp_host)
     d = app_dir(app.id)
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     reg = root or registry_dir()
