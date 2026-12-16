@@ -10,6 +10,11 @@ development build carries the same changelog version (e.g. 0.2.0~dev1). So:
   testing N   appends the build number to each package's current changelog version:
               0.2.0~dev1 -> 0.2.0~dev1.N, and a released 0.2.0 -> 0.2.0+testing.N.
               Both sort above the version they come from and below the next one.
+              The first entry's date becomes the build time. dpkg-buildpackage derives
+              SOURCE_DATE_EPOCH from it and every file in the package gets that mtime;
+              with the committed date, each testing build would ship QML with the same
+              mtime as the last, and Qt's QML disk cache (~/.cache/plasmashell/qmlcache),
+              which checks only the mtime, would keep running the old widget code.
   stable TAG  checks that every package's changelog version equals the tag (v0.2.0 ->
               0.2.0) and changes nothing: a stable release is the committed version.
 
@@ -21,8 +26,10 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import time
 from pathlib import Path
 
+TRAILER = re.compile(r"^(?P<who> -- .+>)  .*$")
 HEAD = re.compile(r"^(?P<name>[a-z0-9][a-z0-9+.-]*) \((?P<version>[^)]+)\)(?P<rest>.*)$")
 SKIP = {"calamares"}  # rebuilt Ubuntu package (installer only), versioned by its own script
 
@@ -43,6 +50,7 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
 
     errors = []
+    stamp = time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime())  # the build time
     for path in changelogs(args.repo):
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
         m = HEAD.match(lines[0].rstrip("\n"))
@@ -60,6 +68,11 @@ def main(argv: list[str]) -> int:
             break
         new = testing_version(version, int(args.value))
         lines[0] = f"{m['name']} ({new}){m['rest']}\n"
+        for i, line in enumerate(lines):  # the first entry's trailer: " -- Name <mail>  date"
+            t = TRAILER.match(line.rstrip("\n"))
+            if t:
+                lines[i] = f"{t['who']}  {stamp}\n"
+                break
         path.write_text("".join(lines), encoding="utf-8")
         print(f"{m['name']}: {version} -> {new}")
     for e in errors:

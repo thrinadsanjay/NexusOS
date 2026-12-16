@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import email.utils
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -37,6 +39,19 @@ def test_testing_builds_get_increasing_versions(tmp_path):
     assert _version(repo, "nexusos-defaults") == "0.2.0~dev1.57"
     assert _version(repo, "calamares") == "0.2.0~dev1"  # rebuilt Ubuntu package: not touched
     assert build_version.testing_version("0.2.0", 3) == "0.2.0+testing.3"
+
+
+def test_testing_builds_get_the_build_time(tmp_path):
+    # the changelog date sets SOURCE_DATE_EPOCH, so every file's mtime: it must change per build,
+    # or Qt's QML disk cache keeps the previous build's compiled widget code
+    repo = _copy_changelogs(tmp_path, "0.2.0~dev1")
+    assert build_version.main(["testing", "58", "--repo", str(repo)]) == 0
+    text = (repo / "packages" / "nexusos-defaults" / "debian" / "changelog").read_text()
+    trailer = text.splitlines()[-1]
+    assert trailer.startswith(" -- A <a@b>  ") and trailer != " -- A <a@b>  date"
+    stamp = email.utils.parsedate_to_datetime(trailer.split(">  ", 1)[1]).timestamp()
+    assert abs(stamp - time.time()) < 60
+    assert (repo / "packages/calamares/debian/changelog").read_text().endswith("date\n")  # untouched
 
 
 @pytest.mark.skipif(shutil.which("dpkg") is None, reason="dpkg not installed")

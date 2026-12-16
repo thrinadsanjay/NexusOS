@@ -145,6 +145,9 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- Updated desktop widgets could keep running the previous version's code: every testing build
+  gave its files the same timestamp (the committed changelog date), and Qt's QML cache checks only
+  the timestamp. Testing builds now carry the build time.
 - The System Status panel opened with whatever was unfolded last time (Networks, calendar…); it
   now closes back to its compact view.
 - Command Center under Plasma: full Qt palette from the design tokens (light or unreadable
