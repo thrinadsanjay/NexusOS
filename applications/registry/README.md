@@ -18,4 +18,4 @@ Rules enforced by the schema:
 | nexusops | experimental | NexusOps @ c6ff361 (GHCR images) |
 | cloud-desktop | experimental | CloudDesk Development @ 9fe2ed4 (build from source) |
 | open-webui | available | ghcr.io/open-webui/open-webui:v0.13.3 |
-| ansible-ui | unavailable | no UI implementation exists |
+| ansible-ui | experimental | thrinadsanjay/AnsibleUI built from source; not yet validated |

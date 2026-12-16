@@ -1,17 +1,48 @@
-# Ansible UI -- planned. No UI implementation exists yet.
+# Ansible UI -- web UI for Ansible playbooks (independent project: thrinadsanjay/AnsibleUI).
 id: ansible-ui
 name: Ansible UI
-version: "0.0.0"
-summary: Web UI for inventories, playbooks, jobs, credentials, schedules and RBAC (planned).
+version: "77952c4"
+summary: Web UI to run Ansible playbooks, with inventories, schedules, execution history and RBAC.
+description: >-
+  FastAPI application from the source repository (Development branch). Ansible runs inside
+  the container (local mode) against playbooks, roles and inventories in its own data
+  volume; remote mode (an Ansible server over SSH) can be set up in the application.
+  NexusOS builds the image at a pinned commit and publishes it on loopback only.
 category: Automation
-status: unavailable
+status: experimental
 status_reason: >-
-  No Ansible UI implementation was found. The repository thrinadsanjay/Ansible-UI_Data
-  (Development branch, ba0365f) contains Ansible content -- playbooks, roles, inventories
-  and vaults for OCI deployments -- which a future Ansible UI can use as a project source.
-  It is not a deployable application.
-homepage: https://github.com/thrinadsanjay/Ansible-UI_Data
+  Not yet validated on NexusOS. Ansible runs in the container as the container's root, which
+  is your own user with rootless Docker and real root with the system Docker; give it SSH
+  keys only for the machines it should manage. Sign in as admin with the password in the
+  file ~/.local/share/nexusos/apps/ansible-ui/.env (ADMIN_PASSWORD).
+homepage: https://github.com/thrinadsanjay/AnsibleUI
+deployment:
+  method: compose
+  project: nexus-ansible-ui
+  source_repo: https://github.com/thrinadsanjay/AnsibleUI
+  source_ref: 77952c46394a3f6dbaf0565929d6a0a8ac322881
+  build_from_source: true
+  upstream_compose: docker-compose.yml
+  files: [compose.nexusos.yaml]
+  backup_volumes: [ansible_data, app_data, app_config]
+config:
+  - {key: SECRET_KEY, secret: true, generate: hex32, description: Session signing key}
+  - {key: ADMIN_USERNAME, default: admin}
+  - {key: ADMIN_PASSWORD, secret: true, generate: password}
+ports:
+  - {name: web, host_port: 8088}
+health:
+  url: http://127.0.0.1:8088/health
+gateway:
+  suggested_hostname: ansible.nexus.lan
+  backend_port: 8088
+  websocket: true
+dependencies:
+  host_packages: [docker.io, docker-compose-v2, git]
 contract:
-  authentication: keycloak-optional
-  capabilities: [inventories, playbooks, jobs, credentials, scheduling, rbac]
-  permissions: [restricted-execution-identity]
+  health_endpoint: http://127.0.0.1:8088/health
+  authentication: local
+  embed: window
+  capabilities: [inventories, playbooks, jobs, scheduling, rbac]
+resources:
+  memory: "~250 MiB idle"

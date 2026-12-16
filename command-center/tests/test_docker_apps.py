@@ -130,7 +130,8 @@ def test_compose_argv_and_env_file(tmp_path, monkeypatch):
 def test_repository_registry_is_valid():
     apps = registry.load_registry()
     assert set(apps) == {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui"}
-    assert apps["ansible-ui"].status == "unavailable" and not apps["ansible-ui"].installable
+    assert apps["ansible-ui"].status == "experimental" and apps["ansible-ui"].installable
+    assert apps["ansible-ui"].deployment.source_repo == "https://github.com/thrinadsanjay/AnsibleUI"
     for app in apps.values():
         for port in app.ports:
             assert port.bind == "127.0.0.1"
@@ -204,7 +205,7 @@ def test_lifecycle_with_fake_compose(mini_registry, monkeypatch):
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(
-        compose, "run_action", lambda project, files, action, env=None, timeout=0: actions.append(action)
+        compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
     )
     monkeypatch.setattr(compose, "ps", lambda *a, **k: [{"Service": "web", "State": "running", "Health": ""}])
     monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
@@ -232,9 +233,23 @@ def test_install_blocked_by_dependencies(mini_registry, monkeypatch):
         lifecycle.action("hello", "start", root=mini_registry)
 
 
-def test_unavailable_app_cannot_install(monkeypatch):
+def test_unavailable_app_cannot_install(mini_registry):
+    (mini_registry / "registry" / "later.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "id": "later",
+                "name": "Later",
+                "version": "0",
+                "summary": "s",
+                "category": "c",
+                "status": "unavailable",
+                "status_reason": "no implementation yet",
+                "contract": {"authentication": "local"},
+            }
+        )
+    )
     with pytest.raises(DependencyMissingError) as exc:
-        lifecycle.install("ansible-ui")
+        lifecycle.install("later", root=mini_registry)
     assert "unavailable" in exc.value.hint
 
 

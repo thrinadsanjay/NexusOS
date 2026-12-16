@@ -14,7 +14,7 @@ health checks, gateway metadata and integration contracts.
 | NexusOps | `thrinadsanjay/NexusOps` @ `c6ff361` | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP; GHCR images | experimental |
 | Cloud Desktop | `thrinadsanjay/CloudDesk` (Development) @ `9fe2ed4` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
 | Open WebUI | `ghcr.io/open-webui/open-webui:v0.13.3` | upstream image | available |
-| Ansible UI | — | `thrinadsanjay/Ansible-UI_Data` is Ansible **content** (playbooks/roles/inventories), not a UI | **unavailable** |
+| Ansible UI | `thrinadsanjay/AnsibleUI` (Development) @ `77952c4` | FastAPI app built from source; Ansible runs in the container (local mode) or on an SSH server (remote mode) | experimental |
 
 Notes taken from the source, not invented:
 
@@ -36,7 +36,11 @@ Notes taken from the source, not invented:
   Plasma does not run two sessions of one user at once: sign in through Cloud Desktop with an
   account that is not logged in on the screen. The X11 session starts by itself
   (`plasma-session-x11` makes `startplasma-x11` the `x-session-manager`).
-* **Ansible UI** — must use a restricted execution identity when implemented.
+* **Ansible UI** — upstream compose is a development setup (`--reload`, source mounted, `8088`
+  on every interface, `admin123`). The NexusOS override publishes on `127.0.0.1:8088`, runs the
+  image's code, keeps data in named volumes, mounts no SSH key and generates `SECRET_KEY` and
+  `ADMIN_PASSWORD`. Ansible runs as the container's root: the desktop user with rootless Docker,
+  real root with the system Docker (see `applications/ansible-ui/README.md`).
 
 ## Lifecycle (`nexus_core.apps.lifecycle`, `nexus apps …`, Command Center)
 

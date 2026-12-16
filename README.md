@@ -25,7 +25,7 @@ files and local AI from one place, with no browser or web stack involved.
 ```
 Layer 1  NexusOS Desktop     Plasma 6 · branding · defaults · nexus CLI · Command Center (default)
 Layer 2  Command Center      14 modules over nexus_core · management agent (socket-activated, polkit)
-Layer 3  Application Platform  Private Cloud · NexusOps · Cloud Desktop · Open WebUI · (Ansible UI)  — optional
+Layer 3  Application Platform  Private Cloud · NexusOps · Cloud Desktop · Open WebUI · Ansible UI  — optional
 Layer 4  Runtime             APT/dpkg · systemd · Docker · NGINX · libvirt · NetworkManager · UDisks2 · Ollama
 ```
 

@@ -159,11 +159,18 @@ def apply(p: HostPlan, on_event: Callable[[dict[str, Any]], None] | None = None)
     """Carry out a confirmed plan, in order; stops at the first failure."""
     from nexus_core import agent_client
 
+    def step(message: str) -> None:
+        if on_event:
+            on_event({"type": "step", "message": message})
+
     if p.packages:
+        step("installing packages: " + ", ".join(p.packages) + " (administrator password)")
         agent_client.call(
             "apt.install", {"packages": p.packages}, on_event=on_event, label="Install " + " ".join(p.packages)
         )
     if p.xrdp_loopback:
+        step("setting xrdp to listen on 127.0.0.1:3389 only")
         agent_client.call("xrdp.loopback", {}, on_event=on_event, label="xrdp on 127.0.0.1 only")
     if p.docker_host_loopback:
+        step("restarting rootless Docker with host loopback (10.0.2.2)")
         _enable_host_loopback()

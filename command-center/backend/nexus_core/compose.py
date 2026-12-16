@@ -74,17 +74,26 @@ ACTIONS = {
 
 
 def run_action(
-    project: str, files: list[Path], action: str, env_file: Path | None = None, timeout: float = 1800
+    project: str,
+    files: list[Path],
+    action: str,
+    env_file: Path | None = None,
+    timeout: float = 1800,
+    on_line=None,
 ) -> runner.CommandResult:
+    """Run a fixed compose action; with *on_line*, its output is passed on live (redacted)."""
     require_compose()
     if action not in ACTIONS:
         raise ValidationError(f"unsupported compose action {action!r}")
     workdir_env = runner.safe_env()
-    result = runner.run([*_base(project, files, env_file), *ACTIONS[action]], timeout=timeout, env=workdir_env)
+    argv = [*_base(project, files, env_file), *ACTIONS[action]]
+    if on_line is None:
+        result = runner.run(argv, timeout=timeout, env=workdir_env)
+    else:
+        result = runner.stream(argv, lambda line: on_line(redact_text(line)), timeout=timeout, env=workdir_env)
     if not result.ok:
-        raise NexusError(
-            f"docker compose {action} failed", hint=redact_text(runner.first_line(result.stderr[-2000:]) or "")
-        )
+        last = [line for line in result.stderr[-4000:].splitlines() if line.strip()]
+        raise NexusError(f"docker compose {action} failed", hint=redact_text(last[-1] if last else ""))
     return result
 
 

@@ -13,7 +13,7 @@ from PySide6.QtCore import Slot
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None)
+        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None)
 
     @Slot()
     def refresh(self) -> None:
@@ -46,7 +46,49 @@ class Controller(ModuleController):
 
     @Slot(str)
     def install(self, app_id: str) -> None:
-        self._op("install", app_id, lambda: lifecycle.install(app_id))
+        """Install with live progress: each step, apt's percentage and the compose output."""
+        lines: list[str] = []
+        self.set(op={"app": app_id, "running": True, "step": "starting", "percent": -1, "log": ""})
+
+        def work(emit, cancel):
+            return lifecycle.install(app_id, on_event=emit)
+
+        def progress(event: dict) -> None:
+            current = dict(self._data.get("op") or {})
+            kind = event.get("type")
+            if kind == "step":
+                current.update(step=event.get("message", ""), percent=-1)
+                lines.append("==> " + event.get("message", ""))
+            elif kind == "progress":  # apt through the admin operation
+                current["percent"] = event.get("percent", -1)
+                if event.get("message"):
+                    current["detail"] = event["message"]
+            elif kind == "log":
+                lines.append(event.get("line", ""))
+            del lines[:-400]  # bounded log in memory
+            current["log"] = "\n".join(lines)
+            self.set(op=current)
+
+        def done(_state) -> None:
+            self.set(op={**(self._data.get("op") or {}), "running": False, "step": "installed", "percent": 100})
+            self.toast.emit("success", f"install: {app_id}")
+            self.refresh()
+            self.select(app_id)
+
+        def failed(message: str, hint: str) -> None:
+            current = dict(self._data.get("op") or {})
+            lines.append(f"FAILED: {message}" + (f" ({hint})" if hint else ""))
+            self.set(op={**current, "running": False, "step": "failed: " + message, "log": "\n".join(lines)})
+
+        self.run(
+            work,
+            done,
+            progress=progress,
+            on_error=failed,
+            record=("apps.install", app_id),
+            notify_category="applications",
+            label=f"install {app_id}",
+        )
 
     @Slot(str, str)
     def action(self, app_id: str, verb: str) -> None:

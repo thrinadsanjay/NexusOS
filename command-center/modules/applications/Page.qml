@@ -78,10 +78,18 @@ Item {
                         NxButton { text: "Back up"; visible: !!(page.st && page.st.installed); onClicked: controller.backup(page.app.id) }
                         NxButton { text: "Uninstall"; variant: "danger"; visible: !!(page.st && page.st.installed); onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
                     }
+                    // install progress: current step, apt percentage, live output (kept after it ends)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !!(d.op && page.app && d.op.app === page.app.id)
+                        Text { text: d.op ? (d.op.running ? "Installing — " : "Install: ") + d.op.step + (d.op.detail && d.op.running && d.op.percent >= 0 ? " — " + d.op.detail : "") : ""; color: d.op && String(d.op.step).startsWith("failed") ? Theme.c.negative : Theme.c.text; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        NxProgress { Layout.fillWidth: true; levels: false; value: d.op && d.op.percent >= 0 ? d.op.percent / 100 : 0; indeterminate: !!(d.op && d.op.running && d.op.percent < 0) }
+                        NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
+                    }
                     RowLayout {
                         visible: !!(page.st && page.st.installed)
                         Text { text: page.st ? "Health: " + (page.st.health || "n/a") : ""; color: Theme.c.text; font.family: Theme.fontFamily }
-                        Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; font.family: Theme.fontFamily } }
+                        Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                         NxButton { text: "Propose gateway route"; visible: !!(page.app && !!page.app.gateway); onClicked: controller.proposeRoute(page.app.id) }
                     }
                     NxTable {
@@ -96,7 +104,7 @@ Item {
                     NxFormRow { label: "UI integration"; Text { text: page.app ? (page.app.contract.embed === "window" ? "separate window (browser fallback)" : page.app.contract.embed) : ""; color: Theme.c.text; font.family: Theme.fontFamily } }
                     NxFormRow { label: "Capabilities"; Text { text: page.app ? page.app.contract.capabilities.join(", ") : ""; wrapMode: Text.WordWrap; color: Theme.c.text; font.family: Theme.fontFamily; width: 400 } }
                     NxFormRow { label: "Gateway"; Text { text: page.app && page.app.gateway ? page.app.gateway.suggested_hostname + " → 127.0.0.1:" + page.app.gateway.backend_port : "—"; color: Theme.c.text; font.family: Theme.fontFamily } }
-                    NxFormRow { label: "Source"; Text { text: page.app && page.app.homepage ? "<a href='" + page.app.homepage + "'>" + page.app.homepage + "</a>" : "—"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; font.family: Theme.fontFamily } }
+                    NxFormRow { label: "Source"; Text { text: page.app && page.app.homepage ? "<a href='" + page.app.homepage + "'>" + page.app.homepage + "</a>" : "—"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                     Repeater { model: page.app ? page.app.dependencies.notes : []; Text { required property string modelData; text: "• " + modelData; color: Theme.c.textSecondary; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.family: Theme.fontFamily } }
                     NxLogView { visible: !!((d.logs || "").length > 0); text: d.logs || ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
                 }

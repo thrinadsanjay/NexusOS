@@ -26,7 +26,7 @@ profiles:
     applications: [private-cloud]
   - id: infrastructure-ops
     name: Infrastructure Operations
-    description: NexusOps and Ansible tooling (Ansible UI once it exists); Keycloak only when an app requires it.
+    description: NexusOps and Ansible tooling (Ansible UI); Keycloak only when an app requires it.
     manifests: []
     packages: [docker.io, docker-compose-v2, ansible]
     nexusos_packages: [nexusos-gateway]

@@ -171,14 +171,21 @@ def install(
 ) -> AppState:
     """Install *app_id*, first preparing the host as host_setup.plan describes (the caller
     showed that plan to the user and got a confirmation)."""
+    emit = on_event or (lambda event: None)
+
+    def step(message: str) -> None:
+        emit({"type": "step", "message": message})
+
     app = get(app_id, root)
+    step("checking requirements")
     problems, plan = install_plan(app)
     if problems:
         raise DependencyMissingError(f"cannot install {app.name}", hint="; ".join(problems))
     _deployment(app)
     if plan.needed:
-        host_setup.apply(plan, on_event)
+        host_setup.apply(plan, emit)
     for port in app.dependencies.host_ports_listening:
+        step(f"waiting for the host service on port {port}")
         if not _wait_listening(port):
             raise DependencyMissingError(
                 f"required host service on port {port} is not listening",
@@ -193,6 +200,7 @@ def install(
     for rel in app.deployment.files:
         shutil.copyfile(reg / app.id / rel, d / Path(rel).name)
     if app.deployment.source_repo:
+        step(f"fetching the source ({app.deployment.source_ref[:12] if app.deployment.source_ref else ''})")
         _fetch_source(app, d / "src")
     env_path = d / ".env"
     compose.write_env_file(env_path, build_env(app, config, _read_env(env_path)))
@@ -200,9 +208,19 @@ def install(
     ok, message = compose.validate(app.deployment.project, files, env_path)
     if not ok:
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
-    compose.run_action(
-        app.deployment.project, files, "up-build" if app.deployment.build_from_source else "up", env_path
+    step(
+        "building and starting the containers (the first build can take several minutes)"
+        if app.deployment.build_from_source
+        else "downloading and starting the containers"
     )
+    compose.run_action(
+        app.deployment.project,
+        files,
+        "up-build" if app.deployment.build_from_source else "up",
+        env_path,
+        on_line=(lambda line: emit({"type": "log", "line": line})) if on_event else None,
+    )
+    step("done")
     _state_file(app.id).write_text(
         json.dumps(
             {"id": app.id, "version": app.version, "installed_at": time.time(), "source_ref": app.deployment.source_ref}

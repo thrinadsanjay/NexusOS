@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Ansible UI** in Nexus Applications (experimental): `thrinadsanjay/AnsibleUI`, built from a
+  pinned commit, on `127.0.0.1:8088` with generated admin password, named volumes and no
+  development reload or source mount.
+- **Install progress** for Nexus Applications: the current step, apt's percentage and the live
+  `docker compose` output on the page, kept after the install ends or fails.
 - **Nexus Applications install their host requirements**: Install lists what it will set up on
   the computer and does it after the confirmation, instead of refusing. Cloud Desktop: installs
   xrdp with an X11 Plasma session, makes xrdp listen on 127.0.0.1 only (new admin operation

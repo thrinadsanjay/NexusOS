@@ -7,10 +7,12 @@ so callers can degrade gracefully when a dependency is missing.
 
 from __future__ import annotations
 
+import collections
 import os
 import shutil
 import subprocess
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,6 +83,58 @@ def run(args: Sequence[str], timeout: float = DEFAULT_TIMEOUT, env: dict[str, st
         log.debug("cannot execute %s: %s", argv[0], exc)
         return CommandResult(argv, 126, "", str(exc), found=False)
     return CommandResult(argv, proc.returncode, proc.stdout, proc.stderr)
+
+
+def stream(
+    args: Sequence[str],
+    on_line: Callable[[str], None],
+    timeout: float = DEFAULT_TIMEOUT,
+    env: dict[str, str] | None = None,
+) -> CommandResult:
+    """Like :func:`run`, but hands each output line (stdout and stderr merged) to *on_line* as
+    it comes, for long commands shown live. Keeps the last 200 lines as the result's stdout."""
+    argv = tuple(args)
+    if not argv:
+        raise ValueError("empty command")
+    if which(argv[0]) is None:
+        return CommandResult(argv, 127, "", f"{argv[0]}: not found", found=False)
+    log.debug("stream: %s", " ".join(argv))
+    try:
+        proc = subprocess.Popen(  # noqa: S603 — argv list, shell=False; callers pass validated arguments
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            errors="replace",
+            env=env if env is not None else safe_env(),
+        )
+    except OSError as exc:
+        return CommandResult(argv, 126, "", str(exc), found=False)
+    killed = threading.Event()
+
+    def kill() -> None:
+        killed.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, kill)
+    timer.start()
+    tail: collections.deque[str] = collections.deque(maxlen=200)
+    try:
+        for raw in proc.stdout or ():
+            line = raw.rstrip("\n")
+            tail.append(line)
+            try:
+                on_line(line)
+            except Exception:  # noqa: BLE001 — a display problem must not break the command
+                log.debug("on_line failed", exc_info=True)
+        code = proc.wait()
+    finally:
+        timer.cancel()
+    output = "\n".join(tail)
+    if killed.is_set():
+        return CommandResult(argv, 124, output, "timed out", timed_out=True)
+    return CommandResult(argv, code, output, output if code else "")
 
 
 def run_interactive(args: Sequence[str], cwd: Path | None = None) -> int:

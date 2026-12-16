@@ -64,7 +64,7 @@ Item {
                     Text { text: (d.op ? d.op.phase : "") + (d.op && d.op.message ? " — " + d.op.message : ""); color: Theme.c.text; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
                     NxButton { text: "Cancel"; visible: !!(d.op && d.op.running); enabled: !!(d.op && (d.op.phase === "download" || d.op.phase === "starting" || d.op.phase === "prepare")); onClicked: controller.cancel() }
                 }
-                NxProgress { value: d.op ? d.op.percent / 100 : 0; Layout.fillWidth: true }
+                NxProgress { levels: false; value: d.op ? d.op.percent / 100 : 0; Layout.fillWidth: true }
                 NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.fillHeight: true }
             }
         }

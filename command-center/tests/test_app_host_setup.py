@@ -156,3 +156,32 @@ def test_docker_commands_use_the_rootless_daemon(monkeypatch, tmp_path):
     assert runner.safe_env()["DOCKER_HOST"] == f"unix://{tmp_path}/docker.sock"
     monkeypatch.setenv("DOCKER_HOST", "unix:///custom.sock")
     assert runner.safe_env()["DOCKER_HOST"] == "unix:///custom.sock"
+
+
+def test_stream_passes_lines_live_and_reports_failures():
+    seen = []
+    ok = runner.stream(["sh", "-c", "echo one; echo two >&2; echo three"], seen.append, timeout=10)
+    assert ok.ok and seen == ["one", "two", "three"]
+    bad = runner.stream(["sh", "-c", "echo building; echo 'boom' >&2; exit 3"], lambda line: None, timeout=10)
+    assert not bad.ok and bad.returncode == 3 and bad.stderr.splitlines()[-1] == "boom"
+    slow = runner.stream(["sh", "-c", "echo start; sleep 5"], lambda line: None, timeout=0.5)
+    assert slow.timed_out and not slow.ok
+
+
+def test_install_reports_its_steps(monkeypatch):
+    events = []
+    plan = host_setup.HostPlan()
+    monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], plan))
+    monkeypatch.setattr(lifecycle, "_wait_listening", lambda port, seconds=20.0: True)
+    monkeypatch.setattr(lifecycle, "_fetch_source", lambda app, target: Path(target).mkdir(parents=True))
+    monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+
+    def up(*a, on_line=None, **k):
+        on_line("#5 [web 3/7] RUN npm ci")
+
+    monkeypatch.setattr(compose, "run_action", up)
+    lifecycle.install("cloud-desktop", on_event=events.append)
+    steps = [e["message"] for e in events if e["type"] == "step"]
+    assert steps[0] == "checking requirements" and steps[-1] == "done"
+    assert any(s.startswith("building and starting") for s in steps)
+    assert {"type": "log", "line": "#5 [web 3/7] RUN npm ci"} in events
