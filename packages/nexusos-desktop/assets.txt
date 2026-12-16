@@ -1,3 +1,5 @@
 # Repository paths staged into the source package by scripts/package/build-deb.sh.
 configs/kde/xdg               xdg
 configs/sddm/50-nexusos.conf  sddm/50-nexusos.conf
+desktop/apps/app-names.conf       apps/app-names.conf
+desktop/apps/nexusos-app-names    apps/nexusos-app-names

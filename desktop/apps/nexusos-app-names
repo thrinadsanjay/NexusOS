@@ -1,0 +1,54 @@
+#!/bin/sh
+# Generate renamed copies of the bundled applications' .desktop files (NexusOS display names).
+#
+#   /usr/lib/nexusos/nexusos-app-names
+#
+# For every "desktop id|name" line of app-names.conf whose .desktop file is installed, writes a
+# copy with the same id to /var/lib/nexusos/xdg-data/applications: Name= replaced, translated
+# Name[xx]= lines dropped, the upstream name added to Keywords, everything else (Exec, actions,
+# MIME types) unchanged. The NexusOS session puts that directory first in XDG_DATA_DIRS, so
+# menus, the launcher and KRunner show the NexusOS name. Run by the nexusos-desktop postinst and
+# its dpkg trigger on /usr/share/applications (so a Konsole update is picked up). Idempotent.
+set -eu
+NAMES=${NEXUSOS_APP_NAMES:-/usr/share/nexusos/app-names.conf}
+SRC=${NEXUSOS_APP_SRC:-/usr/share/applications}
+OUT=${NEXUSOS_APP_OUT:-/var/lib/nexusos/xdg-data/applications}
+
+mkdir -p "$OUT"
+tmp=$(mktemp -d "$OUT/.new.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+while IFS='|' read -r id name; do
+    case "$id" in '' | '#'*) continue ;; esac
+    case "$id" in *[!A-Za-z0-9._-]*) echo "nexusos-app-names: skipping invalid id: $id" >&2; continue ;; esac
+    [ -n "$name" ] || continue
+    src="$SRC/$id.desktop"
+    [ -f "$src" ] || continue
+    # two passes over the file: the upstream Name= may come after Keywords=
+    awk -v new="$name" '
+        FNR == 1 { pass++ }
+        pass == 1 { if (/^\[/) e = ($0 == "[Desktop Entry]"); else if (e && /^Name=/ && orig == "") orig = substr($0, 6); next }
+        function close_entry() {
+            if (entry && !kw) print "Keywords=" orig ";"
+            if (entry) print "X-NexusOS-Upstream-Name=" orig
+            entry = 0
+        }
+        /^\[/ { close_entry(); entry = ($0 == "[Desktop Entry]"); print; next }
+        entry && /^Name=/ { print "Name=" new; next }
+        entry && /^Name\[/ { next }
+        entry && /^Keywords(\[[^]]*\])?=/ {
+            if ($0 !~ /^Keywords\[/) kw = 1
+            line = $0
+            sub(/;*$/, "", line)
+            print line ";" orig ";"; next
+        }
+        { print }
+        END { close_entry() }
+    ' "$src" "$src" > "$tmp/$id.desktop"
+    # a file without Name= is not an application entry: leave it alone
+    grep -q '^X-NexusOS-Upstream-Name=.' "$tmp/$id.desktop" || rm -f "$tmp/$id.desktop"
+done < "$NAMES"
+
+# replace the previous set (applications that were removed lose their renamed copy)
+find "$OUT" -maxdepth 1 -name '*.desktop' -type f -delete
+find "$tmp" -maxdepth 1 -name '*.desktop' -type f -exec mv -t "$OUT" {} +

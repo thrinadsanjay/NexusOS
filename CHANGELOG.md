@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **NexusOS application names**: Konsole is shown as *Nexus Shell*, Falkon *Nexus Navigator*,
+  Dolphin *Nexus Vault*, Kate *Nexus Forge*, Ark *Nexus Pack*, Gwenview *Nexus Lens*, Okular
+  *Nexus Docs*, Spectacle *Nexus Snap*, System Monitor *Nexus Pulse* and System Settings
+  *Nexus Control*, in menus, the launcher and KRunner. The upstream names still find them. The
+  packages are not modified: renamed copies of the `.desktop` files, regenerated on every update.
 - **Add or remove apps in the launcher rail**: right-click an icon for *Add application…*
   (search every installed application), *Remove from panel* and *Move up/down*; the same in the
   launcher settings. The rail lays its icons out in a row in a horizontal panel.
@@ -140,6 +145,8 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- The System Status panel opened with whatever was unfolded last time (Networks, calendar…); it
+  now closes back to its compact view.
 - Command Center under Plasma: full Qt palette from the design tokens (light or unreadable
   controls), Overview header and cards clipped at the right edge, Nexus Applications detail
   pane squeezed by the header, the `palette` id shadowing the window palette, screenshots

@@ -70,7 +70,9 @@ Command Center and a browser are never required for the desktop to work.
 ### Behaviour
 
 * Click the rail (not hover) to open; click outside or press Escape to close; the pin keeps it open.
-  The open/pinned state is stored in the applet configuration and restored at login.
+  The open/pinned state is stored in the applet configuration and restored at login. Closing the
+  System Status panel folds it back: calendar, Networks, Health and Storage closed, scrolled to the
+  top, the Wi-Fi box closed.
 * Every section links to its Command Center page (`nexus-center --page …`); the panel itself stays
   a control surface.
 * Switches run as the logged-in user through NetworkManager and BlueZ polkit rules; nothing in the
@@ -93,6 +95,36 @@ Command Center and a browser are never required for the desktop to work.
 * **Removed with the tray:** application tray icons (StatusNotifierItem), clipboard history and the
   removable-device popup. The network and Bluetooth applets' full menus remain one click away in
   System Settings from the panel tiles.
+
+## Application names
+
+The bundled applications carry NexusOS names in menus, the launcher, KRunner and the task
+switcher. The list is `desktop/apps/app-names.conf` (installed as
+`/usr/share/nexusos/app-names.conf`):
+
+| Application | Shown as |
+| --- | --- |
+| Konsole | Nexus Shell |
+| Falkon | Nexus Navigator |
+| Dolphin | Nexus Vault |
+| Kate | Nexus Forge |
+| Ark | Nexus Pack |
+| Gwenview | Nexus Lens |
+| Okular | Nexus Docs |
+| Spectacle | Nexus Snap |
+| System Monitor | Nexus Pulse |
+| System Settings | Nexus Control |
+
+* The upstream packages are not changed. `/usr/lib/nexusos/nexusos-app-names` writes renamed
+  copies of their `.desktop` files (same desktop id) to `/var/lib/nexusos/xdg-data/applications`:
+  `Name=` replaced, translated names dropped, the upstream name added to `Keywords` (searching
+  "Konsole" still finds Nexus Shell), everything else unchanged.
+* The session's `nexusos-xdg.sh` puts `/var/lib/nexusos/xdg-data` first in `XDG_DATA_DIRS`, so the
+  copy wins over `/usr/share/applications`. Log out and back in after the first install.
+* The nexusos-desktop postinst runs the generator, and a dpkg trigger on `/usr/share/applications`
+  runs it again whenever an application is installed, updated or removed. Removing nexusos-desktop
+  removes the copies and the original names come back.
+* Window titles and the applications' own About dialogs still show the upstream name.
 
 ## Wallpapers and lock screen
 

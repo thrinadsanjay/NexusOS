@@ -33,16 +33,16 @@ PlasmoidItem {
     readonly property var catalogue: ({
         logo: { title: i18n("Nexus Command Center"), description: i18n("System administration and status"), icon: "nexusos", logo: true, desktop: ["org.nexusos.CommandCenter"] },
         home: { title: i18n("Show Desktop"), description: i18n("Minimise all windows (press again to restore)"), icon: "home", action: "desktop" },
-        files: { title: i18n("Files"), description: i18n("File manager"), icon: "files", desktop: ["org.kde.dolphin"] },
-        terminal: { title: i18n("Terminal"), description: i18n("Konsole"), icon: "terminal", desktop: ["org.kde.konsole"] },
+        files: { title: i18n("Nexus Vault"), description: i18n("Files and folders"), icon: "files", desktop: ["org.kde.dolphin"] },
+        terminal: { title: i18n("Nexus Shell"), description: i18n("Terminal"), icon: "terminal", desktop: ["org.kde.konsole"] },
         containers: { title: i18n("Containers"), description: i18n("Docker and Podman in the Command Center"), icon: "containers", desktop: ["org.nexusos.containers"] },
         vms: { title: i18n("Virtual Machines"), description: i18n("Virtual Machine Manager"), icon: "vms", desktop: ["virt-manager", "org.virt_manager.virt-manager", "org.gnome.Boxes"] },
         cloud: { title: i18n("Cloud Platform"), description: i18n("Nexus applications and gateway"), icon: "cloud", desktop: ["org.nexusos.cloud"] },
         ai: { title: i18n("AI Assistant"), description: i18n("Local models with Ollama"), icon: "ai", desktop: ["org.nexusos.ai-assistant"] },
-        browser: { title: i18n("Web Browser"), description: i18n("Default browser"), icon: "browser", desktop: ["firefox", "org.mozilla.firefox", "chromium", "org.kde.falkon"] },
-        editor: { title: i18n("Text Editor"), description: i18n("Kate"), icon: "editor", desktop: ["org.kde.kate"] },
-        monitor: { title: i18n("System Monitor"), description: i18n("Processes and resources"), icon: "monitor", desktop: ["org.kde.plasma-systemmonitor"] },
-        settings: { title: i18n("System Settings"), description: i18n("KDE System Settings"), icon: "settings", desktop: ["systemsettings"] },
+        browser: { title: i18n("Nexus Navigator"), description: i18n("Web browser"), icon: "browser", desktop: ["firefox", "org.mozilla.firefox", "chromium", "org.kde.falkon"] },
+        editor: { title: i18n("Nexus Forge"), description: i18n("Text and code editor"), icon: "editor", desktop: ["org.kde.kate"] },
+        monitor: { title: i18n("Nexus Pulse"), description: i18n("Processes and resources"), icon: "monitor", desktop: ["org.kde.plasma-systemmonitor"] },
+        settings: { title: i18n("Nexus Control"), description: i18n("System settings"), icon: "settings", desktop: ["systemsettings"] },
         more: { title: i18n("All shortcuts"), description: i18n("Show every shortcut with its name"), icon: "more", action: "expand" }
     })
     readonly property var allIds: Object.keys(catalogue)

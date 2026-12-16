@@ -18,6 +18,16 @@ expect "icon theme" "$(kreadconfig6 --file kdeglobals --group Icons --key Theme)
 case "$(kreadconfig6 --file kdeglobals --group General --key font)" in Inter,*) pass "UI font Inter";; *) fail "UI font";; esac
 expect "Konsole profile" "$(kreadconfig6 --file konsolerc --group 'Desktop Entry' --key DefaultProfile)" Nexus.profile
 
+# ---- NexusOS application names (renamed copies first in XDG_DATA_DIRS) --------------------
+names=/var/lib/nexusos/xdg-data/applications
+expect "Konsole shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.konsole.desktop" 2>/dev/null | head -1)" "Nexus Shell"
+expect "Dolphin shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.dolphin.desktop" 2>/dev/null | head -1)" "Nexus Vault"
+grep -q "^Keywords=.*Konsole;" "$names/org.kde.konsole.desktop" 2>/dev/null && pass "Nexus Shell still found by searching Konsole" || fail "Konsole keyword missing"
+pid=$(pgrep -u "$(id -u)" -x plasmashell | head -1)
+plasma_data=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^XDG_DATA_DIRS=//p')
+case "$plasma_data" in /var/lib/nexusos/xdg-data:*) pass "plasmashell reads the renamed applications first";; *) fail "plasmashell XDG_DATA_DIRS=$plasma_data";; esac
+case "$(systemctl --user show-environment | sed -n 's/^XDG_DATA_DIRS=//p')" in /var/lib/nexusos/xdg-data:*) pass "applications started by the session see the same names";; *) fail "systemd user XDG_DATA_DIRS";; esac
+
 # ---- layout applied by plasmashell -------------------------------------------------------
 layout=$(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
 var out = [];

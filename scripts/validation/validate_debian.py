@@ -140,6 +140,8 @@ EXPECTED_PATHS = {
         "./etc/sddm.conf.d/50-nexusos.conf",
         "./usr/share/applications/org.nexusos.ai.desktop",
         "./usr/share/applications/org.nexusos.restore-panels.desktop",
+        "./usr/share/nexusos/app-names.conf",
+        "./usr/lib/nexusos/nexusos-app-names",
     ],
 }
 # Paths that must never be shipped (host-destructive or policy-violating): prefixes, and
