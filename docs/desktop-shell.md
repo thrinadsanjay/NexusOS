@@ -22,7 +22,9 @@ The Engineering Edition desktop has two persistent elements and nothing else:
   last icon opens the expanded launcher (every shortcut with its name and description).
 * **Right: System Status rail.** Clock, date, network, Bluetooth, VPN, battery, CPU, memory, disk,
   expand, and the notification bell. A click (or Meta+Alt+S) opens the **System Status panel**:
-  header with calendar, pin and settings; Wi-Fi/Bluetooth/VPN/notification tiles; battery;
+  header with calendar, pin and settings; Wi-Fi/Bluetooth/VPN/notification tiles; the
+  **Networks** list (wired, Wi-Fi and VPN connections; pick a Wi-Fi network, type its password,
+  connect or disconnect); battery;
   CPU/RAM/GPU/disk rings; health and alerts; storage; services; Focus, Settings, Lock, Power.
 * **Centre:** the wallpaper. There is no top bar, taskbar or system tray.
 
@@ -49,6 +51,7 @@ and no extra daemon.
 | Clock, date | QML timer aligned to the minute | once a minute |
 | CPU, memory, GPU, disk | KSystemStats sensors (`cpu/all/usage`, `memory/physical/usedPercent`, `gpu/all/usage`, `disk/all/usedPercent`) | pushed by ksystemstats, rate-limited to 2 s |
 | Network, Wi-Fi switch | plasma-nm (`NetworkStatus`, `EnabledConnections`, `Handler.enableWireless`) | event-driven; connection names re-read with `nmcli` when NetworkManager reports a change |
+| Networks list | plasma-nm (`NetworkModel` + `AppletProxyModel`, `Handler.activateConnection` / `addAndActivateConnection` / `deactivateConnection` / `requestScan`), as Plasma's own network applet | created only while the list is open; a Wi-Fi password goes to NetworkManager (stored in the user's KWallet like any plasma-nm connection), never to a shell; enterprise (802.1X) networks open NetworkManager's own dialog |
 | VPN | active `vpn` / `wireguard` connections (same `nmcli` read) | on change |
 | Bluetooth, switch | BluezQt `Manager` (`bluetoothOperational`, `bluetoothBlocked`, devices) | event-driven |
 | Battery, charging, time, health | PowerDevil/UPower via the `powermanagement` data engine | event-driven; hidden without a battery |
@@ -66,6 +69,11 @@ Command Center and a browser are never required for the desktop to work.
   a control surface.
 * Switches run as the logged-in user through NetworkManager and BlueZ polkit rules; nothing in the
   desktop widgets uses sudo.
+* A missing rail (removed by accident in edit mode) comes back with `nexus system restore-panels`
+  or the **Restore NexusOS Panels** application (KRunner: Alt+Space, "restore panels"). It runs
+  the layout script in restore mode: only the missing rail is created again; the wallpaper,
+  other panels and the other rail stay. A rail hidden under a maximized window is not missing:
+  touch that screen edge with the pointer.
 * Keyboard: Meta+Alt+A expanded launcher, Meta+Alt+S System Status, Meta+N notification history;
   Tab and arrow keys move between rail icons, Enter activates.
 

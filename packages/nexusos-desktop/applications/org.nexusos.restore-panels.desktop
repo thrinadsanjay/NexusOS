@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Restore NexusOS Panels
+GenericName=Restore Side Panels
+Comment=Put back a missing NexusOS side panel (launcher on the left, System Status on the right)
+Exec=sh -c "nexus system restore-panels; sleep 5"
+TryExec=nexus
+Icon=nexusos
+Terminal=true
+Categories=Settings;DesktopSettings;
+Keywords=panel;launcher;rail;dock;missing;restore;reset;sidebar;

@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Networks list in the System Status panel**: wired, Wi-Fi and VPN connections; pick a Wi-Fi
+  network, type its password and connect (or disconnect), scan again, or open the network
+  settings for hidden networks and VPNs. Uses Plasma's own NetworkManager models (plasma-nm).
+- **`nexus system restore-panels`** (and the "Restore NexusOS Panels" application) puts back a
+  side panel removed by accident, without resetting the rest of the desktop.
 - **`nexus system repo`** checks that NexusOS updates work: channel, signing key, whether the
   last `apt update` fetched and verified the signed index, and each NexusOS package's
   installed and available version with where it comes from. `nexus version` and the Command

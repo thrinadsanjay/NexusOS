@@ -23,19 +23,35 @@
 
 var wallpaperUrl = "file:///usr/share/wallpapers/NexusOS/";
 
-/* ---------- Desktop wallpaper, no desktop icons/widgets ---------- */
-var desktopsArray = desktopsForActivity(currentActivity());
-for (var j = 0; j < desktopsArray.length; j++) {
-    var d = desktopsArray[j];
-    d.wallpaperPlugin = "org.kde.image";
-    d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    d.writeConfig("Image", wallpaperUrl);
-}
+/* Restore mode (`nexus desktop restore-panels` prepends `var nexusRestorePanels = true;`): put back
+ * only a rail that is missing, keep everything else (wallpaper, other panels, the other rail). */
+var restoreOnly = typeof nexusRestorePanels !== "undefined" && nexusRestorePanels;
 
-/* Remove panels a previous layout or the distribution default may have created. */
-var existing = panels();
-for (var p = 0; p < existing.length; p++) {
-    existing[p].remove();
+function hasPanelWith(widgetType) {
+    var all = panels();
+    for (var i = 0; i < all.length; i++) {
+        if (all[i].widgets(widgetType).length > 0) return true;
+    }
+    return false;
+}
+var needLeft = !restoreOnly || !hasPanelWith("org.nexusos.launcher");
+var needRight = !restoreOnly || !hasPanelWith("org.nexusos.status");
+
+if (!restoreOnly) {
+    /* ---------- Desktop wallpaper, no desktop icons/widgets ---------- */
+    var desktopsArray = desktopsForActivity(currentActivity());
+    for (var j = 0; j < desktopsArray.length; j++) {
+        var d = desktopsArray[j];
+        d.wallpaperPlugin = "org.kde.image";
+        d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+        d.writeConfig("Image", wallpaperUrl);
+    }
+
+    /* Remove panels a previous layout or the distribution default may have created. */
+    var existing = panels();
+    for (var p = 0; p < existing.length; p++) {
+        existing[p].remove();
+    }
 }
 
 function railPanel(edge) {
@@ -50,6 +66,7 @@ function railPanel(edge) {
 }
 
 /* ---------- Left: launcher rail ---------- */
+if (needLeft) {
 var left = railPanel("left");
 
 var head = left.addWidget("org.nexusos.launcher");
@@ -65,8 +82,10 @@ var tools = left.addWidget("org.nexusos.launcher");
 tools.globalShortcut = "Meta+Alt+A";     /* expanded launcher (all shortcuts with names) */
 tools.currentConfigGroup = ["General"];
 tools.writeConfig("items", ["files", "terminal", "containers", "vms", "cloud", "ai", "more"]);
+}
 
 /* ---------- Right: System Status rail + notification bell ---------- */
+if (needRight) {
 var right = railPanel("right");
 
 var status = right.addWidget("org.nexusos.status");
@@ -75,3 +94,5 @@ var bell = right.addWidget("org.kde.plasma.notifications");
 bell.globalShortcut = "Meta+N";
 status.currentConfigGroup = ["General"];
 status.writeConfig("notificationsApplet", String(bell.id));
+}
+print("nexus-restore: left=" + needLeft + " right=" + needRight);

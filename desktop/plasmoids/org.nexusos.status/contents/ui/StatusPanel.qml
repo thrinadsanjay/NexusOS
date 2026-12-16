@@ -11,6 +11,7 @@ import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents3
 import org.kde.plasma.workspace.calendar as PlasmaCalendar
+import org.kde.plasma.networkmanagement as PlasmaNM
 import org.kde.kirigami as Kirigami
 
 Item {
@@ -231,13 +232,13 @@ Item {
                         active: key === "wifi" ? root.online : key === "bt" ? root.btOn : key === "vpn" ? root.net.vpn.length > 0 : root.unread > 0
                         Accessible.name: connTitle.text + " " + connSub.text
                         onClicked: {
-                            if (key === "wifi") { if (root.wifiAvailable) root.setWifi(!root.wifiEnabled); else root.systemSettings("kcm_networkmanagement") }
+                            if (key === "wifi") wifiSection.open = !wifiSection.open
                             else if (key === "bt") root.setBluetooth(!root.btOn)
                             else if (key === "vpn") root.systemSettings("kcm_networkmanagement")
                             else root.openNotifications()
                         }
                         PlasmaComponents3.ToolTip.visible: connHover.hovered
-                        PlasmaComponents3.ToolTip.text: key === "wifi" ? (root.wifiAvailable ? i18n("Click to turn Wi-Fi %1", root.wifiEnabled ? i18n("off") : i18n("on")) : i18n("Network settings"))
+                        PlasmaComponents3.ToolTip.text: key === "wifi" ? i18n("Networks")
                                                       : key === "bt" ? i18n("Click to turn Bluetooth %1", root.btOn ? i18n("off") : i18n("on"))
                                                       : key === "vpn" ? i18n("VPN connections") : i18n("Notification history")
                         HoverHandler { id: connHover }
@@ -280,6 +281,163 @@ Item {
                             }
                         }
                     }
+                }
+            }
+
+            // B2. Networks: wired, Wi-Fi and VPN connections; pick a Wi-Fi network and connect
+            // (plasma-nm models, as Plasma's own network applet). Passwords go to NetworkManager
+            // only; nothing is run in a shell.
+            Section {
+                id: wifiSection
+                title: i18n("Networks")
+                iconName: "network-wireless"
+                expandable: true
+                open: root.cfg.networksOpen   // remembered: the list stays open next time if left open
+                summary: root.net.kind === "wifi" ? root.net.name : root.net.kind === "ethernet" ? i18n("Wired") + " · " + root.net.name
+                       : root.wifiAvailable && !root.wifiEnabled ? i18n("Wi-Fi is off") : root.online ? i18n("Connected") : i18n("Not connected")
+                summaryColor: root.online ? panel.tk.accent : panel.tk.textSecondary
+                onOpenChanged: {
+                    root.cfg.networksOpen = open
+                    if (open && root.wifiEnabled) nmHandler.requestScan()
+                }
+                property string askPasswordFor: ""   // ItemUniqueName of the network asking for a password
+
+                PlasmaNM.Handler { id: nmHandler }
+                Muted {
+                    visible: wifiSection.open && !root.wifiAvailable
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: i18n("No Wi-Fi adapter found. Wired and VPN connections are listed below.")
+                }
+                RowLayout {
+                    visible: wifiSection.open && root.wifiAvailable
+                    Layout.fillWidth: true
+                    Muted { Layout.fillWidth: true; text: root.wifiEnabled ? i18n("Wi-Fi: choose a network to connect") : i18n("Turn Wi-Fi on to see networks") }
+                    PlasmaComponents3.Switch {
+                        checked: root.wifiEnabled
+                        onToggled: { root.setWifi(checked); if (checked) nmHandler.requestScan() }
+                        Accessible.name: i18n("Wi-Fi")
+                    }
+                    PlasmaComponents3.ToolButton {
+                        icon.name: "view-refresh"
+                        enabled: root.wifiEnabled
+                        onClicked: nmHandler.requestScan()
+                        PlasmaComponents3.ToolTip.text: i18n("Scan again"); PlasmaComponents3.ToolTip.visible: hovered
+                        Accessible.name: i18n("Scan again")
+                    }
+                }
+                Loader {
+                    Layout.fillWidth: true
+                    active: wifiSection.open
+                    visible: active
+                    sourceComponent: ColumnLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        PlasmaNM.NetworkModel { id: networkModel }
+                        PlasmaNM.AppletProxyModel { id: networks; sourceModel: networkModel }
+                        Muted { visible: wifiRepeater.shown === 0; text: root.wifiEnabled ? i18n("Searching for networks…") : i18n("No connections") }
+                        Repeater {
+                            id: wifiRepeater
+                            model: networks
+                            property int shown: 0
+                            onItemAdded: shown = countShown()
+                            onItemRemoved: shown = countShown()
+                            function countShown() {
+                                let n = 0
+                                for (let i = 0; i < count; i++) if (itemAt(i) && itemAt(i).listed) n++
+                                return n
+                            }
+                            delegate: Tile {
+                                id: netItem
+                                required property var model
+                                readonly property bool wireless: model.Type === PlasmaNM.Enums.Wireless
+                                // Wi-Fi networks while Wi-Fi is on; every other kind (wired, VPN, ...) always
+                                readonly property bool listed: wireless ? root.wifiEnabled : true
+                                readonly property int state: model.ConnectionState
+                                readonly property bool connected: state === PlasmaNM.Enums.Activated
+                                readonly property bool busy: state === PlasmaNM.Enums.Activating || state === PlasmaNM.Enums.Deactivating
+                                readonly property bool saved: !!model.Uuid
+                                readonly property bool secured: model.SecurityType > PlasmaNM.Enums.NoneSecurity
+                                // Personal networks take a password here; enterprise ones (802.1X) open NetworkManager's own dialog
+                                readonly property bool needsPassword: !saved && [PlasmaNM.Enums.StaticWep, PlasmaNM.Enums.WpaPsk,
+                                                                       PlasmaNM.Enums.Wpa2Psk, PlasmaNM.Enums.SAE].indexOf(model.SecurityType) >= 0
+                                readonly property bool asking: wifiSection.askPasswordFor === model.ItemUniqueName
+                                visible: listed
+                                Layout.fillWidth: true
+                                implicitHeight: netCol.implicitHeight + Kirigami.Units.smallSpacing * 2
+                                active: connected
+                                Accessible.name: model.Name + (connected ? " " + i18n("connected") : "")
+                                onClicked: {
+                                    if (connected || busy) return
+                                    if (needsPassword) { wifiSection.askPasswordFor = asking ? "" : model.ItemUniqueName; return }
+                                    connectTo("")
+                                }
+                                function connectTo(password) {
+                                    wifiSection.askPasswordFor = ""
+                                    if (saved) nmHandler.activateConnection(model.ConnectionPath, model.DevicePath, model.SpecificPath)
+                                    else nmHandler.addAndActivateConnection(model.DevicePath, model.SpecificPath, password)
+                                }
+                                ColumnLayout {
+                                    id: netCol
+                                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.smallSpacing * 2 }
+                                    spacing: Kirigami.Units.smallSpacing
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Kirigami.Units.smallSpacing * 2
+                                        Glyph {
+                                            source: netItem.wireless ? "network-wireless-connected-" + (netItem.model.Signal >= 80 ? "100" : netItem.model.Signal >= 55 ? "75" : netItem.model.Signal >= 30 ? "50" : "25")
+                                                  : (netItem.model.ConnectionIcon || "network-wired")
+                                            tint: netItem.connected ? panel.tk.accent : panel.tk.text
+                                            implicitWidth: Kirigami.Units.iconSizes.small
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            Label { Layout.fillWidth: true; text: netItem.model.Name; color: netItem.connected ? panel.tk.accent : panel.tk.text }
+                                            Muted {
+                                                Layout.fillWidth: true
+                                                text: netItem.connected ? i18n("Connected")
+                                                    : netItem.state === PlasmaNM.Enums.Activating ? i18n("Connecting…")
+                                                    : netItem.state === PlasmaNM.Enums.Deactivating ? i18n("Disconnecting…")
+                                                    : !netItem.wireless ? i18n("Not connected")
+                                                    : (netItem.saved ? i18n("Saved") + " · " : "") + (netItem.secured ? netItem.model.SecurityTypeString : i18n("Open network"))
+                                            }
+                                        }
+                                        Glyph { visible: netItem.wireless && netItem.secured; source: "object-locked"; tint: panel.tk.textSecondary; implicitWidth: Kirigami.Units.iconSizes.small }
+                                        PlasmaComponents3.ToolButton {
+                                            visible: netItem.connected || netItem.busy || !netItem.needsPassword
+                                            enabled: !netItem.busy
+                                            text: netItem.connected ? i18n("Disconnect") : i18n("Connect")
+                                            onClicked: netItem.connected ? nmHandler.deactivateConnection(netItem.model.ConnectionPath, netItem.model.DevicePath) : netItem.connectTo("")
+                                        }
+                                    }
+                                    RowLayout {
+                                        visible: netItem.asking
+                                        Layout.fillWidth: true
+                                        PlasmaComponents3.TextField {
+                                            id: passwordField
+                                            Layout.fillWidth: true
+                                            echoMode: TextInput.Password
+                                            placeholderText: i18n("Password")
+                                            onVisibleChanged: { text = ""; if (visible) forceActiveFocus() }
+                                            onAccepted: if (text.length > 0) netItem.connectTo(text)
+                                            Accessible.name: i18n("Password for %1", netItem.model.Name)
+                                        }
+                                        PlasmaComponents3.Button {
+                                            text: i18n("Connect")
+                                            enabled: passwordField.text.length > 0
+                                            onClicked: netItem.connectTo(passwordField.text)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                PlasmaComponents3.ToolButton {
+                    visible: wifiSection.open
+                    text: i18n("Hidden network, VPN and more settings…")
+                    icon.name: "configure"
+                    onClicked: root.systemSettings("kcm_networkmanagement")
                 }
             }
 

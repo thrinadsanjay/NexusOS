@@ -49,6 +49,23 @@ if [ -f "$update" ]; then
 else
     fail "update script missing: $update"
 fi
+# ---- a removed rail comes back with `nexus system restore-panels`, the rest stays ----------
+rails() {
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        'print(panels().map(function(p){ return p.location + ":" + p.widgets().map(function(w){return w.type}).join(",") + ":" + p.hiding }).sort().join(" "))'
+}
+rails_before=$(rails)
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    'panels().forEach(function(p){ if (p.widgets("org.nexusos.launcher").length) p.remove() })' >/dev/null
+sleep 1
+case "$(rails)" in *org.nexusos.launcher*) fail "could not remove the left rail for the restore test";; *) pass "left rail removed (as a user might by accident)";; esac
+compact() { python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), separators=(",", ":")))' 2>&1; }
+restore_out=$(nexus system restore-panels --json 2>&1 | compact)
+expect "restore-panels puts back only the left rail" "$restore_out" '{"left_restored":true,"right_restored":false}'
+sleep 1
+expect "rails after restore-panels are the original ones" "$(rails)" "$rails_before"
+expect "restore-panels with both rails present changes nothing" "$(nexus system restore-panels --json 2>&1 | compact)" '{"left_restored":false,"right_restored":false}'
+
 if status_json=$(timeout 120 nexus system desktop-status --json 2>/dev/null) && echo "$status_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert "services" in d and "alerts" in d'; then
     pass "desktop-status backend answers as the user"
 else
@@ -81,6 +98,11 @@ var r=[]; panels().forEach(function(p){ p.widgets(\"$1\").forEach(function(w){ r
     }
     shot desktop 12
     activate org.nexusos.status; shot status-panel 6
+    activate org.nexusos.status; sleep 1
+    # the Networks list (plasma-nm models), opened through its remembered state
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+panels().forEach(function(p){ p.widgets("org.nexusos.status").forEach(function(w){ w.currentConfigGroup=["General"]; w.writeConfig("networksOpen", true) }) })' >/dev/null
+    activate org.nexusos.status; shot status-networks 6
     activate org.nexusos.status; sleep 1
     activate org.nexusos.launcher; shot launcher-expanded 4
     activate org.nexusos.launcher

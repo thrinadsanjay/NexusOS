@@ -224,6 +224,30 @@ def boot_report(json_output: bool = typer.Option(False, "--json", help="Emit JSO
         console.print(status_text(finding.status) + f" {finding.name}: {detail}")
 
 
+@app.command("restore-panels")
+@handle_errors
+def restore_panels(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:
+    """Put back a missing NexusOS side panel (left launcher, right System Status); keeps the rest."""
+    from nexus_core import panels
+
+    result = panels.restore()
+    if json_output:
+        print_json(result)
+        return
+    restored = [
+        name
+        for name, done in (("left launcher", result.left_restored), ("right System Status", result.right_restored))
+        if done
+    ]
+    if restored:
+        console.print("[ok]Restored:[/ok] " + " and ".join(restored) + " panel")
+    else:
+        console.print("[ok]Both NexusOS panels are there[/ok]; nothing was changed.")
+        console.print(
+            "[muted]A panel hidden under a window comes back when the pointer touches that screen edge.[/muted]"
+        )
+
+
 @app.command("repo")
 @handle_errors
 def repo(json_output: bool = typer.Option(False, "--json", help="Emit JSON.")) -> None:

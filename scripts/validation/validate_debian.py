@@ -139,6 +139,7 @@ EXPECTED_PATHS = {
         "./etc/xdg/plasma-workspace/env/nexusos-xdg.sh",
         "./etc/sddm.conf.d/50-nexusos.conf",
         "./usr/share/applications/org.nexusos.ai.desktop",
+        "./usr/share/applications/org.nexusos.restore-panels.desktop",
     ],
 }
 # Paths that must never be shipped (host-destructive or policy-violating): prefixes, and
