@@ -160,6 +160,10 @@ rm -rf ~/.local/share/docker        # deletes your rootless images and container
 
 ## How this was checked
 
+On a real NexusOS install (1.0.0~rc2.23, docker.io 29.1.3, pasta): `docker run --rm
+hello-world` worked and the Command Center's Containers page listed the user's containers
+from the rootless daemon, with the system daemon still installed.
+
 On Ubuntu 26.04 packages (docker.io 29.1.3, rootlesskit 2.0.2, passt): on a real NexusOS
 install with AppArmor enforcing, pasta resolved `registry-1.docker.io` and connected out from
 the rootless network while slirp4netns timed out on DNS. In a disposable systemd container a
