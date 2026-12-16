@@ -137,6 +137,29 @@ DOCKER_SECURITY_NOTE = (
 )
 
 
+# Highest Engine API version this client is written against. The version actually used is
+# negotiated per daemon (like the docker CLI): min(this, the daemon's ApiVersion). A fixed
+# version breaks on new engines: Docker 29 rejects anything below API 1.44.
+CLIENT_API_VERSION = "1.47"
+
+
+def _api_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def negotiate_api_version(transport: httpx.BaseTransport, timeout: float = API_TIMEOUT) -> str:
+    """The API version to use with this daemon: the lower of ours and the daemon's.
+    Falls back to ours when /version (unversioned, answered by every engine) gives nothing."""
+    try:
+        with httpx.Client(transport=transport, base_url="http://docker", timeout=timeout) as probe:
+            server = str(probe.get("/version").json().get("ApiVersion") or "")
+        if server and _api_tuple(server) < _api_tuple(CLIENT_API_VERSION):
+            return server
+    except (httpx.HTTPError, ValueError, AttributeError):
+        pass
+    return CLIENT_API_VERSION
+
+
 class DockerClient:
     def __init__(self, transport: httpx.BaseTransport | None = None, timeout: float = 15.0) -> None:
         if transport is None:
@@ -151,7 +174,8 @@ class DockerClient:
             if not os.access(sock, os.R_OK | os.W_OK):
                 raise NexusError("permission denied on the Docker socket", hint=DOCKER_SECURITY_NOTE)
             transport = httpx.HTTPTransport(uds=str(sock))
-        self._client = httpx.Client(transport=transport, base_url="http://docker/v1.43", timeout=timeout)
+        self.api_version = negotiate_api_version(transport)
+        self._client = httpx.Client(transport=transport, base_url=f"http://docker/v{self.api_version}", timeout=timeout)
 
     def close(self) -> None:
         self._client.close()

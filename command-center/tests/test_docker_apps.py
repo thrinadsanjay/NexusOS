@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -35,7 +36,7 @@ CONTAINERS = [
 def docker_transport(calls):
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append((request.method, request.url.path))
-        p = request.url.path.replace("/v1.43", "")
+        p = re.sub(r"^/v1\.\d+", "", request.url.path)
         if p == "/containers/json":
             return httpx.Response(200, json=CONTAINERS)
         if p.endswith("/json") and p.startswith("/containers/"):
@@ -279,3 +280,26 @@ def test_access_profile_follows_the_rootless_socket(monkeypatch, tmp_path):
     assert privilege._docker_access() is False
     (tmp_path / "docker.sock").touch()
     assert privilege._docker_access() is True
+
+
+def _version_transport(api_version, seen):
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path == "/version":
+            return httpx.Response(200, json={"ApiVersion": api_version} if api_version else {})
+        return httpx.Response(200, json=[])
+
+    return httpx.MockTransport(handler)
+
+
+@pytest.mark.parametrize(
+    ("daemon", "used"),
+    [("1.52", "1.47"), ("1.47", "1.47"), ("1.41", "1.41"), (None, engine.CLIENT_API_VERSION)],
+)
+def test_api_version_negotiated_with_the_daemon(daemon, used):
+    # Docker 29 (API 1.52, minimum 1.44) rejected the fixed v1.43: "client version 1.43 is too old"
+    seen = []
+    with engine.DockerClient(transport=_version_transport(daemon, seen)) as c:
+        c.containers()
+        assert c.api_version == used
+    assert seen[-1] == f"/v{used}/containers/json"

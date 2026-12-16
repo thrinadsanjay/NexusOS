@@ -148,6 +148,8 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- Containers page and `nexus containers`: "client version 1.43 is too old" with Docker 29
+  (minimum API 1.44). The Engine API version is now negotiated with the daemon.
 - Updated desktop widgets could keep running the previous version's code: every testing build
   gave its files the same timestamp (the committed changelog date), and Qt's QML cache checks only
   the timestamp. Testing builds now carry the build time.
