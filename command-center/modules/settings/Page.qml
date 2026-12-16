@@ -6,13 +6,13 @@ import Nexus.Design
 Item {
     id: page
     objectName: "settingsPage"
-    readonly property var smokeStates: ["about"]   // `nexus-center --smoke --screenshots` captures the About card
-    function applySmokeState(name) { tabs.currentIndex = name === "about" ? 4 : 0 }
+    readonly property var smokeStates: ["about", "login"]   // `nexus-center --smoke --screenshots` captures these tabs
+    function applySmokeState(name) { tabs.currentIndex = name === "about" ? 4 : name === "login" ? 5 : 0 }
     property var controller
     property var confirm
     property string intent: ""
     readonly property var d: controller ? controller.data : ({})
-    Component.onCompleted: { if (intent === "native:services") tabs.currentIndex = 2; else if (intent === "native:datetime" || intent === "native:hostname") tabs.currentIndex = 1; else if (intent === "about") tabs.currentIndex = 4 }
+    Component.onCompleted: { if (intent === "native:services") tabs.currentIndex = 2; else if (intent === "native:datetime" || intent === "native:hostname") tabs.currentIndex = 1; else if (intent === "about") tabs.currentIndex = 4; else if (intent === "login-screen") tabs.currentIndex = 5 }
 
     ColumnLayout {
         anchors.fill: parent
@@ -20,7 +20,7 @@ Item {
         spacing: Theme.s3
         NxPageHeader { title: "System Settings"; subtitle: "One entry point. Desktop settings open the mature KDE modules; system settings use polkit-protected system services." }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
-        NxTabBar { id: tabs; Layout.fillWidth: true; tabs: ["All settings", "System", "Services", "Users", "Command Center"]
+        NxTabBar { id: tabs; Layout.fillWidth: true; tabs: ["All settings", "System", "Services", "Users", "Command Center", "Login screen"]
             onCurrentIndexChanged: { if (currentIndex === 2) controller.loadUnits(); if (currentIndex === 1 && (d.timezones || []).length === 0) controller.loadTimezones() } }
         StackLayout {
             currentIndex: tabs.currentIndex
@@ -120,6 +120,76 @@ Item {
                     }
                 }
                 Item { Layout.fillHeight: true }
+            }
+            // Login screen: the four NexusOS SDDM themes (admin operation login.theme)
+            ScrollView {
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: parent.width
+                    spacing: Theme.s3
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Theme.c.textSecondary
+                        font.family: Theme.fontFamily
+                        text: "The screen where you sign in. The new choice shows at the next sign-in or restart; the lock screen is not changed."
+                    }
+                    NxBanner {
+                        kind: "warning"
+                        text: d.login && d.login.current && !(d.login.themes || []).some(t => t.id === d.login.current) ? "This computer uses another login screen (" + d.login.current + ", set in " + d.login.source + "). Choosing one below replaces it." : ""
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: Math.max(1, Math.floor(width / 340))
+                        columnSpacing: Theme.s3
+                        rowSpacing: Theme.s3
+                        Repeater {
+                            model: d.login ? d.login.themes : []
+                            NxCard {
+                                id: themeCard
+                                required property var modelData
+                                readonly property bool current: !!(d.login && d.login.current === modelData.id)
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignTop
+                                border.color: current ? Theme.c.accent : Theme.c.border
+                                border.width: current ? 2 : 1
+                                ColumnLayout {
+                                    id: themeCol
+                                    width: parent.width
+                                    spacing: Theme.s2
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: width * 9 / 16
+                                        radius: 8
+                                        clip: true
+                                        color: Theme.c.backgroundSecondary
+                                        Image {
+                                            anchors.fill: parent
+                                            source: themeCard.modelData.preview ? "file://" + themeCard.modelData.preview : ""
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            smooth: true
+                                        }
+                                    }
+                                    RowLayout {
+                                        Text { text: themeCard.modelData.name; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        NxStatusBadge { visible: themeCard.current; status: "running"; label: "in use" }
+                                    }
+                                    Text { text: themeCard.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                    NxButton {
+                                        admin: true
+                                        text: themeCard.current ? "In use" : themeCard.modelData.installed ? "Use this login screen" : "Not installed"
+                                        variant: "primary"
+                                        enabled: !themeCard.current && themeCard.modelData.installed && !controller.busy
+                                        onClicked: confirm.ask("Login screen: " + themeCard.modelData.name, "NexusOS sets this login screen for every account on this computer. It shows the next time you sign in or restart; the session you are in keeps running.",
+                                            ["/etc/sddm.conf.d/60-nexusos-login-theme.conf: Current=" + themeCard.modelData.id], "Use it", false, () => controller.setLoginTheme(themeCard.modelData.id))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
             }
         }
     }

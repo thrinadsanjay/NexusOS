@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from nexus_center.base import ModuleController
-from nexus_core import services, settings
+from nexus_core import login_screen, services, settings
 from PySide6.QtCore import Slot
 
 
@@ -23,6 +23,7 @@ class Controller(ModuleController):
                 "time": settings.time_status(),
                 "locale": settings.locale_status(),
                 "users": settings.users(),
+                "login": login_screen.status(),
             }
 
         self.run(load, lambda d: self.set(**d))
@@ -37,6 +38,19 @@ class Controller(ModuleController):
             lambda: settings.set_hostname(name),
             lambda _: (self.toast.emit("success", "hostname changed"), self.refresh()),
             record=("settings.hostname", name),
+        )
+
+    @Slot(str)
+    def setLoginTheme(self, theme: str) -> None:
+        """Switch the login screen (admin operation login.theme); shown at the next sign-in."""
+        self.run(
+            lambda: login_screen.set_theme(theme),
+            lambda _: (
+                self.toast.emit("success", "login screen changed; it shows at the next sign-in"),
+                self.refresh(),
+            ),
+            record=("settings.login_theme", theme),
+            label=f"login screen {theme}",
         )
 
     @Slot()

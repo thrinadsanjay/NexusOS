@@ -102,6 +102,13 @@ EXPECTED_PATHS = {
         "./usr/share/sddm/themes/nexus/Main.qml",
         "./usr/share/sddm/themes/nexus/metadata.desktop",
         "./usr/share/sddm/themes/nexus/theme.conf",
+        "./usr/share/sddm/themes/nexus-minimal/Main.qml",
+        "./usr/share/sddm/themes/nexus-minimal/theme.conf",
+        "./usr/share/sddm/themes/nexus-console/Main.qml",
+        "./usr/share/sddm/themes/nexus-console/theme.conf",
+        "./usr/share/sddm/themes/nexus-spotlight/Main.qml",
+        "./usr/share/sddm/themes/nexus-spotlight/theme.conf",
+        "./usr/share/sddm/themes/nexus/preview.jpg",
     ],
     "nexus-cli": [
         "./usr/bin/nexus",

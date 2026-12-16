@@ -165,7 +165,7 @@ def test_login_screen_is_the_nexus_sddm_theme():
     assert all(i.startswith("QtQuick") for i in imports), imports
     for api in ("sddm.login(", "userModel", "sessionModel", "keyboard.", "onLoginFailed"):
         assert api in qml, api
-    for icon in ("icons/power.svg", "icons/restart.svg", "icons/sleep.svg", "icons/arrow.svg"):
+    for icon in ("icons/power.svg", "icons/restart.svg", "icons/sleep.svg", "icons/arrow-dark.svg"):
         assert icon in qml and (theme / icon).is_file()
     conf = (REPO_ROOT / "configs/sddm/50-nexusos.conf").read_text()
     assert "Current=nexus" in conf and "\nInputMethod=\n" in conf  # no on-screen keyboard over the card
@@ -179,7 +179,27 @@ def test_login_screen_is_the_nexus_sddm_theme():
         and (REPO_ROOT / "branding/logo/nexusos-logo-horizontal.svg").is_file()
     )
     theme_rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
-    assert "usr/share/sddm/themes/nexus" in theme_rules
+    assert "usr/share/sddm/themes/$$t" in theme_rules
+
+
+def test_four_login_screens_share_one_greeter():
+    sddm = REPO_ROOT / "desktop/sddm"
+    qml = (sddm / "nexus/Main.qml").read_text()
+    rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
+    layouts = {}
+    for tid in ("nexus", "nexus-minimal", "nexus-console", "nexus-spotlight"):
+        d = sddm / ("nexus" if tid == "nexus" else f"variants/{tid}")
+        meta = (d / "metadata.desktop").read_text()
+        assert f"Theme-Id={tid}\n" in meta and "QtVersion=6" in meta and "Screenshot=preview.jpg" in meta
+        conf = (d / "theme.conf").read_text()
+        layout = next(line.split("=", 1)[1] for line in conf.splitlines() if line.startswith("layout="))
+        layouts[tid] = layout
+        assert f'"{layout}"' in qml  # the greeter knows the layout
+        assert (sddm / "previews" / f"{tid}.jpg").is_file()
+        assert tid in rules
+    assert sorted(layouts.values()) == ["console", "glass", "minimal", "spotlight"]
+    for icon in ("lock", "eye", "plus", "shield", "arrow-dark"):
+        assert f"icons/{icon}.svg" in qml and (sddm / f"nexus/icons/{icon}.svg").is_file()
 
 
 def test_lock_screen_matches_the_login_screen():

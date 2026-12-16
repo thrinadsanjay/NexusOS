@@ -1,9 +1,10 @@
 #!/usr/bin/make -f
 
+include /usr/share/dpkg/pkg-info.mk
+
 P := debian/nexusos-theme
 LNF := $(P)/usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop
 ICONS := $(P)/usr/share/icons/Nexus
-SDDM := $(P)/usr/share/sddm/themes/nexus
 
 %:
 	dh $@
@@ -11,8 +12,7 @@ SDDM := $(P)/usr/share/sddm/themes/nexus
 override_dh_auto_build:
 	mkdir -p debian/rendered
 	rsvg-convert -w 1920 -h 1080 previews/nexusos-default.svg -o debian/rendered/preview.png
-	rsvg-convert -w 640 -h 400 previews/nexusos-aurora.svg -o debian/rendered/sddm-preview.png
-	optipng -quiet -o2 debian/rendered/preview.png debian/rendered/sddm-preview.png
+	optipng -quiet -o2 debian/rendered/preview.png
 
 override_dh_auto_install:
 	# Look-and-feel package
@@ -41,12 +41,18 @@ override_dh_auto_install:
 	set -e; for name in start-here start-here-kde start-here-kde-plasma distributor-logo; do \
 	  install -D -m 0644 icons/nexus-n.svg $(ICONS)/places/scalable/$$name.svg; \
 	done
-	# Login screen: SDDM greeter theme "nexus" (selected by nexusos-desktop)
-	install -D -m 0644 sddm/nexus/Main.qml $(SDDM)/Main.qml
-	install -m 0644 sddm/nexus/metadata.desktop sddm/nexus/theme.conf $(SDDM)/
-	install -d $(SDDM)/icons
-	install -m 0644 sddm/nexus/icons/*.svg $(SDDM)/icons/
-	install -m 0644 debian/rendered/sddm-preview.png $(SDDM)/preview.png
+	# Login screens: one greeter (Main.qml), four SDDM themes that pick its layout in
+	# theme.conf: nexus (Aurora Glass, selected by nexusos-desktop), nexus-minimal,
+	# nexus-console, nexus-spotlight. Chosen in Command Center > Settings > Login screen.
+	set -e; for t in nexus nexus-minimal nexus-console nexus-spotlight; do \
+	  dir=$(P)/usr/share/sddm/themes/$$t; src=sddm/variants/$$t; [ $$t = nexus ] && src=sddm/nexus; \
+	  install -D -m 0644 sddm/nexus/Main.qml $$dir/Main.qml; \
+	  install -m 0644 $$src/metadata.desktop $$src/theme.conf $$dir/; \
+	  sed -i 's/^osVersion=.*/osVersion=$(DEB_VERSION)/' $$dir/theme.conf; \
+	  install -d $$dir/icons; \
+	  install -m 0644 sddm/nexus/icons/*.svg $$dir/icons/; \
+	  install -m 0644 sddm/previews/$$t.jpg $$dir/preview.jpg; \
+	done
 	# Konsole
 	install -D -m 0644 konsole/Nexus.profile $(P)/usr/share/konsole/Nexus.profile
 	install -D -m 0644 konsole/Nexus.colorscheme $(P)/usr/share/konsole/Nexus.colorscheme

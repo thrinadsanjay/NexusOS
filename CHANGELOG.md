@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Four login screens, chosen in Settings**: Aurora Glass (default), Centered Minimal,
+  Engineering Console and User Spotlight, all from one SDDM greeter. Command Center → System
+  Settings → Login screen shows a preview of each; the choice is written by the new admin
+  operation `login.theme` and shows at the next sign-in.
 - **Ollama** in Nexus Applications: `ollama/ollama:0.40.22` on `127.0.0.1:11434`, with
   checkboxes for the models to download (Llama 3.2, Gemma 3, Qwen 3, Qwen 2.5 Coder,
   DeepSeek-R1, Mistral, gpt-oss, Nomic Embed) and live download progress. After the install

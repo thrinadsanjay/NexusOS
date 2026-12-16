@@ -29,6 +29,9 @@ branding/**/*.png
 branding/**/*.webp
 desktop/**/*.png
 desktop/**/*.jpg
+# login screen previews: rendered from the greeter QML (scripts/validation/sddm/render-greeter.py),
+# which the package build cannot run
+!desktop/sddm/previews/*.jpg
 
 # Python
 __pycache__/

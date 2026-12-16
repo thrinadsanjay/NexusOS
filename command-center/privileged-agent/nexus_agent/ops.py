@@ -585,3 +585,45 @@ def _xrdp_loopback(_: NoParams, ctx: Context) -> dict[str, Any]:
         if not result.ok:
             raise NexusError(" ".join(cmd) + " failed", hint=runner.first_line(result.stderr) or None)
     return {"port": XRDP_LOOPBACK_PORT, "changed": new != text, "state": services.is_active("xrdp.service")}
+
+
+# ===================================================================== login screen (SDDM)
+class LoginThemeParams(BaseModel):
+    model_config = {"extra": "forbid"}
+    theme: Literal["nexus", "nexus-minimal", "nexus-console", "nexus-spotlight"]
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".nexusos-new")
+    tmp.write_text(text, encoding="utf-8")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+@op("login.theme", ACTION_SYSTEM, LoginThemeParams)
+def _login_theme(p: LoginThemeParams, ctx: Context) -> dict[str, Any]:
+    """Select one of the NexusOS login screens. Writes the NexusOS drop-in and sets
+    ``[Theme] Current=`` in every file SDDM reads after it that also sets it (KDE's
+    kde_settings.conf, /etc/sddm.conf), so the choice is the one in effect. SDDM is not
+    restarted (that would end the running session): it shows at the next sign-in."""
+    from nexus_core import login_screen as ls
+
+    if not (ls.THEMES_DIR / p.theme / "Main.qml").is_file():
+        raise NexusError(f"login screen {p.theme} is not installed", hint="sudo apt install nexusos-theme")
+    ls.DROPINS.mkdir(parents=True, exist_ok=True)
+    ours = ls.DROPINS / ls.NEXUS_DROPIN
+    _write_atomic(
+        ours,
+        "# Written by NexusOS (Command Center > Settings > Login screen). Shown at the next sign-in.\n"
+        f"[Theme]\nCurrent={p.theme}\n",
+    )
+    ctx.emit({"type": "log", "line": f"{ours}: Current={p.theme}"})
+    files = ls.config_files()
+    for path in files[files.index(ours) + 1 :]:
+        if ls.theme_setting(path) not in (None, p.theme):
+            _write_atomic(path, ls.set_theme_key(path.read_text(encoding="utf-8"), p.theme))
+            ctx.emit({"type": "log", "line": f"{path}: Current={p.theme}"})
+    current, source = ls.effective()
+    if current != p.theme:
+        raise NexusError(f"SDDM still selects {current!r}", hint=f"set in {source}")
+    return {"theme": p.theme, "source": str(source)}

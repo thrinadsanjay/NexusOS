@@ -12,4 +12,5 @@ branding/wallpapers/nexusos-default.svg                  previews/nexusos-defaul
 configs/kde/konsole/Nexus.profile                        konsole/Nexus.profile
 configs/kde/konsole/Nexus.colorscheme                    konsole/Nexus.colorscheme
 desktop/sddm/nexus                                       sddm/nexus
-branding/wallpapers/nexusos-aurora.svg                   previews/nexusos-aurora.svg
+desktop/sddm/variants                                    sddm/variants
+desktop/sddm/previews                                    sddm/previews

@@ -1,12 +1,12 @@
 [SddmGreeterTheme]
-Name=Nexus
-Description=NexusOS login screen
+Name=Nexus Aurora Glass
+Description=NexusOS login screen: Aurora landscape, clock and a frosted card on the left
 Author=NexusOS contributors
 License=GPL-2.0-or-later
 Type=sddm-theme
 Version=1.0
 Website=https://github.com/thrinadsanjay/NexusOS
-Screenshot=preview.png
+Screenshot=preview.jpg
 MainScript=Main.qml
 ConfigFile=theme.conf
 Theme-Id=nexus
