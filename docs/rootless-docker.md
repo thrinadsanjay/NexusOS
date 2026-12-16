@@ -129,6 +129,33 @@ supplementary group instead (`sudo usermod -aG docker "$USER"`); that is root-eq
 rootless Docker does not need it. Files created while the primary group was wrong belong to
 that group; `find ~ -group 113 -exec sudo chgrp "$USER" {} +` returns them.
 
+**`dial tcp: lookup registry-1.docker.io on 10.0.2.3:53: … i/o timeout`**: the daemon's DNS
+(10.0.2.3, inside the rootless network) gets no answer from your resolver. slirp4netns reads
+`/etc/resolv.conf` once, when the daemon starts, so first restart it after the network is up:
+
+```sh
+systemctl --user restart docker
+docker run --rm hello-world
+```
+
+If it still times out, switch the rootless network to pasta (package `passt`), which forwards
+DNS to the host's resolver itself:
+
+```sh
+sudo apt install passt
+mkdir -p ~/.config/systemd/user/docker.service.d
+printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=pasta\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=implicit\n' \
+    > ~/.config/systemd/user/docker.service.d/network.conf
+systemctl --user daemon-reload && systemctl --user restart docker
+```
+
+Both drivers resolved names in the test (systemd-resolved stub `127.0.0.53` as on a desktop);
+pasta was not tested under AppArmor enforcement. Undo pasta by deleting `network.conf` and
+repeating the last line.
+
+**`/usr/share/docker.io/contrib/docker: not found`** during step 3: harmless; Ubuntu's copy of
+the tool looks for the CLI next to itself (the reason for step 4).
+
 **`Failed to enable unit: Unit docker.service does not exist`**: step 3's first command did not
 finish; fix the error it printed and run it again.
 
