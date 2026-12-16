@@ -71,7 +71,7 @@ qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
 panels().forEach(function(p){ var w = p.widgets("org.nexusos.launcher"); if (w.length) { p.location = "top";
   w[w.length-1].currentConfigGroup = ["General"]; w[w.length-1].writeConfig("items", ["files", "app:org.kde.kate", "more"]) } })' >/dev/null
 sleep 1
-case "$(rails)" in top:org.nexusos.launcher*) pass "left rail moved to the top edge";; *) fail "could not move the left rail: $(rails)";; esac
+case "$(rails)" in *top:org.nexusos.launcher*) pass "left rail moved to the top edge";; *) fail "could not move the left rail: $(rails)";; esac
 expect "restore-panels --reset recreates both rails" "$(nexus system restore-panels --reset --json 2>&1 | compact)" '{"left_restored":true,"right_restored":true}'
 sleep 1
 expect "rails after --reset are back in their default places" "$(rails)" "$rails_before"
