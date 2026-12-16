@@ -37,6 +37,16 @@ installer and by `adduser` have one. If a line is missing:
 sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
 ```
 
+Also check that your primary group in `/etc/passwd` is the one your session runs with; the
+two numbers must be equal:
+
+```sh
+id -g; getent passwd "$USER" | cut -d: -f4
+```
+
+If they differ, `newuidmap` refuses to start the daemon (*Target process is owned by a different
+user … gid:1000 pw_gid:113*). See **Troubleshooting** below.
+
 ## 3. Set up the daemon for your user
 
 ```sh
@@ -95,6 +105,32 @@ first (`sudo apt update && sudo apt upgrade`).
 * Published ports are forwarded by RootlessKit; the container sees connections as coming
   from inside its network, not from the client's address.
 * Data lives in `~/.local/share/docker` and counts against your home directory.
+
+## Troubleshooting
+
+**`newuidmap: Target process is owned by a different user … gid:1000 pw_gid:113`**: your
+primary group in `/etc/passwd` (here 113) was changed after you logged in; your session still
+runs with the old one (1000). This usually comes from `usermod -g <group>` typed where
+`usermod -aG <group>` (add a supplementary group) was meant. Look at both groups:
+
+```sh
+getent group 1000 113
+```
+
+Set the primary group back to your own group (the one named like your user, normally 1000),
+log out and back in, then repeat step 3:
+
+```sh
+sudo usermod -g "$USER" "$USER"
+```
+
+If you had changed it to `docker` on purpose and want to keep `docker` access, add it as a
+supplementary group instead (`sudo usermod -aG docker "$USER"`); that is root-equivalent, and
+rootless Docker does not need it. Files created while the primary group was wrong belong to
+that group; `find ~ -group 113 -exec sudo chgrp "$USER" {} +` returns them.
+
+**`Failed to enable unit: Unit docker.service does not exist`**: step 3's first command did not
+finish; fix the error it printed and run it again.
 
 ## Undo
 
