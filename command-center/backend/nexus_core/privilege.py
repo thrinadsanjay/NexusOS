@@ -182,10 +182,18 @@ def build_profile() -> AccessProfile:
         auth="not-required" if uid == 0 else "unknown",
         reason=reason,
         sudo_available=sudo is not None,
-        docker=uid == 0 or _rw("/var/run/docker.sock"),
+        docker=uid == 0 or _docker_access(),
         journal=uid == 0 or bool(set(groups) & set(JOURNAL_GROUPS)),
         libvirt=uid == 0 or "libvirt" in groups or _rw("/var/run/libvirt/libvirt-sock"),
     )
+
+
+def _docker_access() -> bool:
+    """Read/write access to the socket the Containers page would use (rootless daemon first)."""
+    from nexus_core.docker import resolve_socket  # late import: keeps httpx out of start-up
+
+    sock, error = resolve_socket()
+    return error is None and sock is not None and _rw(str(sock))
 
 
 def access(refresh: bool = False) -> AccessProfile:

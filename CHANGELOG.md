@@ -8,6 +8,9 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Rootless Docker guide** (`docs/rootless-docker.md`): Docker for your own user with Ubuntu's
+  packages, tested end to end. The Containers page now prefers the user's rootless daemon over
+  the system socket, and its "permission denied" hint shows the setup command.
 - **NexusOS application names**: Konsole is shown as *Nexus Shell*, Falkon *Nexus Navigator*,
   Dolphin *Nexus Vault*, Kate *Nexus Forge*, Ark *Nexus Pack*, Gwenview *Nexus Lens*, Okular
   *Nexus Docs*, Spectacle *Nexus Snap*, System Monitor *Nexus Pulse* and System Settings

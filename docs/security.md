@@ -76,6 +76,10 @@ enables TCP, shows this warning in the Containers page, does not add users to th
 group, and **never mounts the Docker socket into application containers** (the NexusOps
 upstream mount is removed by the NexusOS override; validated by `validate_apps.py`).
 
+The recommended way to use Docker without `sudo` is **rootless Docker** (daemon and containers
+run as the user; steps in `rootless-docker.md`). The Containers page uses the user's rootless
+socket (`$XDG_RUNTIME_DIR/docker.sock`) before the system socket.
+
 ## Network exposure
 
 | Service | Default |

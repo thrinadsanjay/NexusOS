@@ -254,3 +254,28 @@ def test_backup_archive_is_private(mini_registry, monkeypatch, tmp_path):
     with pytest.raises(ValidationError):
         lifecycle.restore("hello", archive, confirmed=False, root=mini_registry)
     assert Path(archive).name.startswith("hello-")
+
+
+def test_rootless_socket_preferred_over_system_socket(monkeypatch, tmp_path):
+    # both daemons installed: the system socket exists but only root/docker may use it
+    system = tmp_path / "var-run-docker.sock"
+    system.touch()
+    monkeypatch.setattr(engine, "DEFAULT_SOCKET", system)
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    assert engine.resolve_socket() == (system, None)  # no rootless daemon: the system one
+    (tmp_path / "docker.sock").touch()
+    assert engine.resolve_socket() == (tmp_path / "docker.sock", None)
+    monkeypatch.setenv("DOCKER_HOST", "unix:///custom.sock")
+    assert engine.resolve_socket() == (Path("/custom.sock"), None)  # DOCKER_HOST still wins
+
+
+def test_access_profile_follows_the_rootless_socket(monkeypatch, tmp_path):
+    from nexus_core import privilege
+
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(engine, "DEFAULT_SOCKET", tmp_path / "missing.sock")
+    assert privilege._docker_access() is False
+    (tmp_path / "docker.sock").touch()
+    assert privilege._docker_access() is True

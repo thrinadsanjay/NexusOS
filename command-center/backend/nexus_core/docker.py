@@ -19,14 +19,14 @@ API_TIMEOUT = 5.0
 
 
 def resolve_socket() -> tuple[Path | None, str | None]:
-    """Return (socket path, error). Honours unix:// DOCKER_HOST and rootless Docker."""
+    """Return (socket path, error): a unix:// DOCKER_HOST, else the user's own rootless daemon
+    ($XDG_RUNTIME_DIR/docker.sock), else the system daemon. Rootless comes before the system
+    socket: on a machine with both, the system socket exists but is not the user's to use."""
     docker_host = os.environ.get("DOCKER_HOST", "").strip()
     if docker_host:
         if docker_host.startswith("unix://"):
             return Path(docker_host[len("unix://") :]), None
         return None, "DOCKER_HOST uses a non-UNIX transport, which nexus does not query"
-    if DEFAULT_SOCKET.exists():
-        return DEFAULT_SOCKET, None
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
     if runtime_dir:
         rootless = Path(runtime_dir) / "docker.sock"
@@ -93,8 +93,10 @@ def docker_status(include_containers: bool = True, transport: httpx.BaseTranspor
         if not os.access(sock, os.R_OK | os.W_OK):
             status.error = "permission denied on the Docker socket"
             status.hint = (
-                "membership of the `docker` group grants root-equivalent access; "
-                "prefer `sudo docker ...` or rootless Docker (see docs/security.md)"
+                "run Docker as your own user instead (rootless): "
+                "/usr/share/docker.io/contrib/dockerd-rootless-setuptool.sh install, "
+                "then Refresh (docs/rootless-docker.md). The `docker` group would grant "
+                "root-equivalent access."
             )
             return status
         transport = httpx.HTTPTransport(uds=str(sock))
