@@ -96,7 +96,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
     env:
       CHANNEL: ${{ needs.channel.outputs.channel }}
     steps:
@@ -135,5 +135,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site
+      # deploy-pages sometimes does not find the artifact uploaded a moment before ("No artifacts
+      # named github-pages"); a re-run then works. Retry once after a pause instead of failing.
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before retrying the deployment
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy-retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
