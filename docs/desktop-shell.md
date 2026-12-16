@@ -23,8 +23,9 @@ The Engineering Edition desktop has two persistent elements and nothing else:
 * **Right: System Status rail.** Clock, date, network, Bluetooth, VPN, battery, CPU, memory, disk,
   expand, and the notification bell. A click (or Meta+Alt+S) opens the **System Status panel**:
   header with calendar, pin and settings; Wi-Fi/Bluetooth/VPN/notification tiles; the
-  **Networks** list (wired, Wi-Fi and VPN connections; pick a Wi-Fi network, type its password,
-  connect or disconnect); battery;
+  **Networks** list (one row per interface: wired, Wi-Fi with its on/off switch, mobile); the
+  Wi-Fi tile or row opens the **Wi-Fi box** (current network with Disconnect and Forget, other
+  networks with Connect, a password field for a new secured one); battery;
   CPU/RAM/GPU/disk rings; health and alerts; storage; services; Focus, Settings, Lock, Power.
 * **Centre:** the wallpaper. There is no top bar, taskbar or system tray.
 
@@ -51,7 +52,8 @@ and no extra daemon.
 | Clock, date | QML timer aligned to the minute | once a minute |
 | CPU, memory, GPU, disk | KSystemStats sensors (`cpu/all/usage`, `memory/physical/usedPercent`, `gpu/all/usage`, `disk/all/usedPercent`) | pushed by ksystemstats, rate-limited to 2 s |
 | Network, Wi-Fi switch | plasma-nm (`NetworkStatus`, `EnabledConnections`, `Handler.enableWireless`) | event-driven; connection names re-read with `nmcli` when NetworkManager reports a change |
-| Networks list | plasma-nm (`NetworkModel` + `AppletProxyModel`, `Handler.activateConnection` / `addAndActivateConnection` / `deactivateConnection` / `requestScan`), as Plasma's own network applet | created only while the list is open; a Wi-Fi password goes to NetworkManager (stored in the user's KWallet like any plasma-nm connection), never to a shell; enterprise (802.1X) networks open NetworkManager's own dialog |
+| Networks list (interfaces) | `nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device`, read with the active connections when NetworkManager reports a change; loopback, bridges, veth, tunnels and Wi-Fi P2P are left out | wired Connect/Disconnect runs `nmcli device connect|disconnect <interface>` with the interface name checked against `[A-Za-z0-9_.-]{1,15}` |
+| Wi-Fi box | plasma-nm (`NetworkModel` + `AppletProxyModel`, `Handler.activateConnection` / `addAndActivateConnection` / `deactivateConnection` / `removeConnection` / `requestScan`), as Plasma's own network applet | created only while the box is open; a Wi-Fi password goes to NetworkManager (stored like any plasma-nm connection), never to a shell; enterprise (802.1X) networks open NetworkManager's own dialog. Turning Wi-Fi on lets NetworkManager connect to a saved network; if none is connected after 12 s the box opens by itself |
 | VPN | active `vpn` / `wireguard` connections (same `nmcli` read) | on change |
 | Bluetooth, switch | BluezQt `Manager` (`bluetoothOperational`, `bluetoothBlocked`, devices) | event-driven |
 | Battery, charging, time, health | PowerDevil/UPower via the `powermanagement` data engine | event-driven; hidden without a battery |

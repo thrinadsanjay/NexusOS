@@ -83,30 +83,67 @@ PlasmoidItem {
     }
     PlasmaNM.EnabledConnections { id: enabledConnections }
     PlasmaNM.Handler { id: nmHandler }
-    property var net: ({ kind: "none", name: "", signal: -1, vpn: [], wifiDevice: false })
+    property var net: ({ kind: "none", name: "", signal: -1, vpn: [], wifiDevice: false, devices: [] })
     readonly property bool online: net.kind !== "none"
     readonly property bool wifiEnabled: enabledConnections.wirelessEnabled
     readonly property bool wifiAvailable: enabledConnections.wirelessHwEnabled || net.wifiDevice
-    function setWifi(on) { nmHandler.enableWireless(on); Qt.callLater(refreshNetwork) }
+    // Turning Wi-Fi on: NetworkManager connects to a saved network on its own; if none is
+    // connected after a few seconds, the Wi-Fi box opens to pick one (wifiPickerPending).
+    property bool wifiPickerPending: false   // the panel opens the Wi-Fi box and clears it
+    function setWifi(on) {
+        nmHandler.enableWireless(on)
+        Qt.callLater(refreshNetwork)
+        if (on) wifiAutoConnectWait.restart(); else wifiAutoConnectWait.stop()
+    }
+    Timer {
+        id: wifiAutoConnectWait
+        interval: 12000
+        onTriggered: if (root.wifiEnabled && root.net.kind !== "wifi") { root.expanded = true; root.wifiPickerPending = true }
+    }
     function refreshNetwork() {
         run("nexus-net", "LC_ALL=C nmcli -t -f TYPE,NAME,DEVICE connection show --active; echo '--'; "
             + "LC_ALL=C nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no 2>/dev/null | grep '^\\*'; echo '--'; "
-            + "LC_ALL=C nmcli -t -f TYPE device 2>/dev/null")
+            + "LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device 2>/dev/null")
     }
+    // nmcli -t separates fields with ':' and escapes ':' and '\' inside values with '\'
+    function nmFields(line) {
+        const out = [""]
+        for (let i = 0; i < line.length; i++) {
+            const c = line[i]
+            if (c === "\\" && i + 1 < line.length) { out[out.length - 1] += line[++i] }
+            else if (c === ":") out.push("")
+            else out[out.length - 1] += c
+        }
+        return out
+    }
+    // Interfaces shown in the Networks section: physical and mobile links, not loopback,
+    // bridges, virtual Ethernet (containers), tunnels or Wi-Fi P2P.
+    readonly property var interfaceTypes: ["ethernet", "wifi", "gsm", "cdma", "bt", "infiniband"]
     function parseNetwork(out) {
         const parts = out.split("--\n")
-        const active = (parts[0] || "").split("\n").filter(l => l).map(l => l.split(":"))
+        const active = (parts[0] || "").split("\n").filter(l => l).map(l => nmFields(l))
         const wifi = active.find(c => c[0] === "802-11-wireless")
         const wired = active.find(c => c[0] === "802-3-ethernet")
         const vpn = active.filter(c => c[0] === "vpn" || c[0] === "wireguard").map(c => c[1])
-        const sig = ((parts[1] || "").split(":")[1] || "").trim()
+        const sig = (nmFields((parts[1] || "").trim())[1] || "").trim()
+        const devices = (parts[2] || "").split("\n").filter(l => l).map(l => nmFields(l))
+            .filter(d => interfaceTypes.indexOf(d[1]) >= 0 && d[2] !== "unmanaged")
+            .map(d => ({ device: d[0], type: d[1], state: d[2], connection: d[3] || "" }))
         net = {
             kind: wifi ? "wifi" : wired ? "ethernet" : active.some(c => c[0] !== "loopback" && c[0] !== "bridge") ? "other" : "none",
             name: wifi ? wifi[1] : wired ? wired[1] : "",
             signal: sig ? parseInt(sig) : -1,
             vpn: vpn,
-            wifiDevice: (parts[2] || "").split("\n").indexOf("wifi") >= 0
+            wifiDevice: devices.some(d => d.type === "wifi"),
+            devices: devices
         }
+    }
+    // Connect or disconnect a wired (or other non-Wi-Fi) interface. The name comes from nmcli and
+    // is checked against the kernel's interface-name characters before it is used in a command.
+    function deviceAction(device, connect) {
+        if (!/^[A-Za-z0-9_.-]{1,15}$/.test(device)) return
+        run("nexus-dev", "nmcli device " + (connect ? "connect " : "disconnect ") + device + " >/dev/null 2>&1")
+        Qt.callLater(refreshNetwork)
     }
 
     // ------------------------------------------------------------------ Bluetooth (BlueZ)

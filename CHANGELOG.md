@@ -8,9 +8,12 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
-- **Networks list in the System Status panel**: wired, Wi-Fi and VPN connections; pick a Wi-Fi
-  network, type its password and connect (or disconnect), scan again, or open the network
-  settings for hidden networks and VPNs. Uses Plasma's own NetworkManager models (plasma-nm).
+- **Networks in the System Status panel**: one row per interface (wired with Connect/Disconnect,
+  Wi-Fi with its on/off switch). The Wi-Fi tile or row opens a floating **Wi-Fi box**: the current
+  network with Disconnect and Forget, the other networks in range with Connect (and a password
+  field for a new secured one), scan again, and the settings for hidden networks. Turning Wi-Fi on
+  connects to a saved network; when none connects, the box opens by itself. Uses Plasma's own
+  NetworkManager models (plasma-nm).
 - **`nexus system restore-panels`** (and the "Restore NexusOS Panels" application) puts back a
   side panel removed by accident, without resetting the rest of the desktop.
 - **`nexus system repo`** checks that NexusOS updates work: channel, signing key, whether the
