@@ -80,6 +80,12 @@ The recommended way to use Docker without `sudo` is **rootless Docker** (daemon 
 run as the user; steps in `rootless-docker.md`). The Containers page uses the user's rootless
 socket (`$XDG_RUNTIME_DIR/docker.sock`) before the system socket.
 
+Rootless Docker must use the **slirp4netns** network with the builtin port driver (its
+default). rootlesskit's pasta network has only the *implicit* port driver, which opens a port
+published on `127.0.0.1` on every interface. Application Install switches a pasta setup to
+slirp4netns (a user drop-in, shown first), and after every start the Command Center checks with
+`ss` that the application's ports listen on loopback only, stopping the application otherwise.
+
 ## Network exposure
 
 | Service | Default |

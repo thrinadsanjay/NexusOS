@@ -31,19 +31,28 @@ HOST_LOOPBACK_ADDRESS = "10.0.2.2"
 HOST_LOOPBACK_DROPIN = "nexusos-host-loopback.conf"
 HOST_LOOPBACK_ENV = "DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=false"
 ROOTLESS_DOCS = "/usr/share/doc/nexusos-command-center/rootless-docker.md"
+# rootlesskit's pasta network only has the "implicit" port driver, which forwards every port
+# bound in the daemon's namespace on all host interfaces: "127.0.0.1:8088:80" would be on the
+# LAN. slirp4netns with the builtin port driver binds exactly the published address.
+NETWORK_DROPIN = "nexusos-network.conf"  # sorts after a user's own network.conf, so it wins
+NETWORK_ENV = (
+    "DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns",
+    "DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin",
+)
 
 
 class HostPlan(BaseModel):
     packages: list[str] = []  # apt install (admin)
     xrdp_loopback: bool = False  # admin operation xrdp.loopback
     docker_host_loopback: bool = False  # user's rootless Docker: drop-in + restart
+    docker_port_isolation: bool = False  # user's rootless Docker: pasta -> slirp4netns
     rdp_host: str | None = None  # RDP_HOST for the application
     steps: list[str] = []  # what Install will do, for the confirmation
     blockers: list[str] = []  # what Install cannot fix
 
     @property
     def needed(self) -> bool:
-        return bool(self.packages or self.xrdp_loopback or self.docker_host_loopback)
+        return bool(self.packages or self.xrdp_loopback or self.docker_host_loopback or self.docker_port_isolation)
 
 
 def xrdp_ini() -> Path:
@@ -89,9 +98,26 @@ def rootless_docker() -> bool:
     return bool(sock and runtime and sock.parent == Path(runtime) and sock.exists())
 
 
-def host_loopback_enabled() -> bool:
+def rootless_environment() -> dict[str, str]:
+    """The rootless Docker service's Environment= (all drop-ins merged; the last one wins)."""
     result = runner.run(["systemctl", "--user", "show", "docker.service", "-p", "Environment"], timeout=15)
-    return HOST_LOOPBACK_ENV in result.stdout.split()
+    env: dict[str, str] = {}
+    for token in result.stdout.replace("Environment=", " ").split():
+        key, sep, value = token.partition("=")
+        if sep:
+            env[key] = value
+    return env
+
+
+def host_loopback_enabled(env: dict[str, str] | None = None) -> bool:
+    env = rootless_environment() if env is None else env
+    return env.get("DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK") == "false"
+
+
+def ports_leak_to_network(env: dict[str, str] | None = None) -> bool:
+    """True when the rootless network publishes loopback ports on every interface (pasta)."""
+    env = rootless_environment() if env is None else env
+    return env.get("DOCKERD_ROOTLESS_ROOTLESSKIT_NET") == "pasta"
 
 
 def _port_listening(port: int) -> bool:
@@ -112,15 +138,23 @@ def plan(app: AppDefinition) -> HostPlan:
         p.xrdp_loopback = "xrdp" in p.packages or xrdp_port() != XRDP_LOOPBACK_PORT or not _port_listening(3389)
         if p.xrdp_loopback:
             p.steps.append("make xrdp listen on 127.0.0.1:3389 only (not on the network) and start it")
+    rootless = rootless_docker()
+    env = rootless_environment() if rootless else {}
+    if rootless and app.ports and ports_leak_to_network(env):
+        p.docker_port_isolation = True
+        p.steps.append(
+            "switch your rootless Docker from the pasta network to slirp4netns and restart it: with pasta, "
+            "ports published on 127.0.0.1 are open to your whole network"
+        )
     if "docker-host-loopback" in deps.host_setup:
-        if not rootless_docker():
+        if not rootless:
             p.blockers.append(
                 f"{app.name} needs rootless Docker: the system Docker cannot reach a host service that "
                 f"listens on 127.0.0.1 only (set it up: {ROOTLESS_DOCS})"
             )
         else:
             p.rdp_host = HOST_LOOPBACK_ADDRESS
-            p.docker_host_loopback = not host_loopback_enabled()
+            p.docker_host_loopback = not host_loopback_enabled(env)
             if p.docker_host_loopback:
                 p.steps.append(
                     f"let your rootless Docker reach this computer's 127.0.0.1 services at {HOST_LOOPBACK_ADDRESS} "
@@ -130,15 +164,25 @@ def plan(app: AppDefinition) -> HostPlan:
     return p
 
 
-def _enable_host_loopback(timeout: float = 90.0) -> None:
+def _configure_rootless(*, host_loopback: bool, port_isolation: bool, timeout: float = 90.0) -> None:
+    """Write the NexusOS drop-ins for the user's rootless Docker service and restart it."""
     d = docker_dropin_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / HOST_LOOPBACK_DROPIN).write_text(
-        "# Written by NexusOS (Nexus Applications): rootless Docker maps 10.0.2.2 to the host's\n"
-        "# 127.0.0.1, so an application reaches host services that listen on loopback only.\n"
-        f"[Service]\nEnvironment={HOST_LOOPBACK_ENV}\n",
-        encoding="utf-8",
-    )
+    if port_isolation:
+        (d / NETWORK_DROPIN).write_text(
+            "# Written by NexusOS (Nexus Applications): slirp4netns with the builtin port driver\n"
+            '# publishes "127.0.0.1:PORT" on loopback only. rootlesskit\'s pasta network forwards\n'
+            "# every port on all interfaces (LAN). See " + ROOTLESS_DOCS + "\n"
+            "[Service]\n" + "".join(f"Environment={e}\n" for e in NETWORK_ENV),
+            encoding="utf-8",
+        )
+    if host_loopback:
+        (d / HOST_LOOPBACK_DROPIN).write_text(
+            "# Written by NexusOS (Nexus Applications): rootless Docker maps 10.0.2.2 to the host's\n"
+            "# 127.0.0.1, so an application reaches host services that listen on loopback only.\n"
+            f"[Service]\nEnvironment={HOST_LOOPBACK_ENV}\n",
+            encoding="utf-8",
+        )
     for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "restart", "docker.service"]):
         result = runner.run(cmd, timeout=120)
         if not result.ok:
@@ -171,6 +215,10 @@ def apply(p: HostPlan, on_event: Callable[[dict[str, Any]], None] | None = None)
     if p.xrdp_loopback:
         step("setting xrdp to listen on 127.0.0.1:3389 only")
         agent_client.call("xrdp.loopback", {}, on_event=on_event, label="xrdp on 127.0.0.1 only")
-    if p.docker_host_loopback:
-        step("restarting rootless Docker with host loopback (10.0.2.2)")
-        _enable_host_loopback()
+    if p.docker_host_loopback or p.docker_port_isolation:
+        what = [
+            *(["the slirp4netns network (ports stay on 127.0.0.1)"] if p.docker_port_isolation else []),
+            *(["host loopback (10.0.2.2)"] if p.docker_host_loopback else []),
+        ]
+        step("restarting rootless Docker with " + " and ".join(what))
+        _configure_rootless(host_loopback=p.docker_host_loopback, port_isolation=p.docker_port_isolation)

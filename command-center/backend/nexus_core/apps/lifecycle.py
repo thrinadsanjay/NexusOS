@@ -148,6 +148,43 @@ def _fetch_source(app: AppDefinition, target: Path) -> None:
             raise NexusError(f"fetching {app.name} source failed", hint=runner.first_line(result.stderr))
 
 
+def _listen_addresses(port: int) -> list[str]:
+    """Local addresses of TCP listeners on *port* (``ss`` sees every user's sockets)."""
+    result = runner.run(["ss", "-ltnH", f"sport = :{port}"], timeout=10)
+    addresses = []
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 4:
+            addresses.append(fields[3].rsplit(":", 1)[0].strip("[]"))
+    return addresses
+
+
+def _is_loopback(address: str) -> bool:
+    return address.startswith(("127.", "::ffff:127.")) or address == "::1"
+
+
+def _ensure_loopback_only(app: AppDefinition, files: list[Path], env_path: Path, seconds: float = 5.0) -> None:
+    """Stop *app* if one of its ports listens beyond loopback (rootless Docker's pasta network
+    does that for "127.0.0.1:PORT"): the registry promises loopback, the Gateway is for the LAN."""
+    if runner.which("ss") is None:
+        return
+    for port in app.ports:
+        deadline = time.monotonic() + seconds
+        addresses = _listen_addresses(port.host_port)
+        while not addresses and time.monotonic() < deadline:
+            time.sleep(0.5)
+            addresses = _listen_addresses(port.host_port)
+        exposed = [a for a in addresses if not _is_loopback(a)]
+        if exposed:
+            compose.run_action(app.deployment.project, files, "stop", env_path)
+            raise NexusError(
+                f"{app.name} was stopped: port {port.host_port} was open on {exposed[0]} (your whole network), "
+                "not only on 127.0.0.1",
+                hint="rootless Docker on the pasta network does this; Install switches it to slirp4netns "
+                f"(see {host_setup.ROOTLESS_DOCS})",
+            )
+
+
 def install_plan(app: AppDefinition) -> tuple[list[str], host_setup.HostPlan]:
     """(blocking problems, host preparation Install would do) for the confirmation."""
     plan = host_setup.plan(app)
@@ -220,6 +257,8 @@ def install(
         env_path,
         on_line=(lambda line: emit({"type": "log", "line": line})) if on_event else None,
     )
+    step("checking that the ports listen on 127.0.0.1 only")
+    _ensure_loopback_only(app, files, env_path)
     step("done")
     _state_file(app.id).write_text(
         json.dumps(
@@ -241,7 +280,10 @@ def action(app_id: str, verb: str, root: Path | None = None) -> None:
     if verb not in ("start", "stop", "restart"):
         raise ValidationError(f"unsupported action {verb!r}")
     _deployment(app)
-    compose.run_action(app.deployment.project, compose_files(app), verb, app_dir(app.id) / ".env")
+    files, env_path = compose_files(app), app_dir(app.id) / ".env"
+    compose.run_action(app.deployment.project, files, verb, env_path)
+    if verb != "stop":
+        _ensure_loopback_only(app, files, env_path)
 
 
 def update(app_id: str, root: Path | None = None) -> AppState:
@@ -259,9 +301,11 @@ def update(app_id: str, root: Path | None = None) -> AppState:
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
     if not app.deployment.build_from_source:
         compose.run_action(app.deployment.project, compose_files(app), "pull", env_path)
+    files = compose_files(app)
     compose.run_action(
-        app.deployment.project, compose_files(app), "up-build" if app.deployment.build_from_source else "up", env_path
+        app.deployment.project, files, "up-build" if app.deployment.build_from_source else "up", env_path
     )
+    _ensure_loopback_only(app, files, env_path)
     state.update(version=app.version, source_ref=app.deployment.source_ref, updated_at=time.time())
     _state_file(app.id).write_text(json.dumps(state))
     return status(app.id, root)

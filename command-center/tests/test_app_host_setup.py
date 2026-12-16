@@ -8,7 +8,7 @@ import pytest
 from nexus_agent import ops
 from nexus_core import compose, runner
 from nexus_core.apps import host_setup, lifecycle, registry
-from nexus_core.errors import ValidationError
+from nexus_core.errors import NexusError, ValidationError
 from nexus_core.runner import CommandResult
 
 XRDP_INI = """[Globals]
@@ -62,7 +62,7 @@ def cloud_desktop():
     return registry.get("cloud-desktop")
 
 
-def _fake_host(monkeypatch, tmp_path, *, installed, port, rootless, host_loopback, listening=False):
+def _fake_host(monkeypatch, tmp_path, *, installed, port, rootless, host_loopback, listening=False, net="slirp4netns"):
     ini = tmp_path / "xrdp.ini"
     if port is not None:
         ini.write_text(XRDP_INI.replace("port=3389", f"port={port}"))
@@ -73,7 +73,7 @@ def _fake_host(monkeypatch, tmp_path, *, installed, port, rootless, host_loopbac
             return _result("".join(f"{n} ii \n" for n in cmd[4:] if n in installed))
         if cmd[:3] == ["systemctl", "--user", "show"]:
             env_line = host_setup.HOST_LOOPBACK_ENV if host_loopback else ""
-            return _result(f"Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=pasta {env_line}\n")
+            return _result(f"Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET={net} {env_line}\n")
         return _result()
 
     monkeypatch.setattr(runner, "run", run)
@@ -115,15 +115,46 @@ def test_port_3389_is_not_a_blocker_when_install_sets_up_xrdp(cloud_desktop, mon
     assert not any("3389" in p for p in lifecycle.check_dependencies(cloud_desktop))
 
 
-def test_enable_host_loopback_writes_a_user_dropin(monkeypatch, tmp_path):
+def test_plan_switches_pasta_to_slirp4netns(cloud_desktop, monkeypatch, tmp_path):
+    # pasta's implicit port driver opens "127.0.0.1:PORT" on every interface
+    names = set(cloud_desktop.dependencies.host_packages)
+    _fake_host(
+        monkeypatch,
+        tmp_path,
+        installed=names,
+        port="tcp://.:3389",
+        rootless=True,
+        host_loopback=True,
+        listening=True,
+        net="pasta",
+    )
+    p = host_setup.plan(cloud_desktop)
+    assert p.needed and p.docker_port_isolation and not p.docker_host_loopback
+    assert len(p.steps) == 1 and "slirp4netns" in p.steps[0] and "whole network" in p.steps[0]
+
+
+def test_rootless_environment_last_assignment_wins(monkeypatch):
+    out = "Environment=A=1 DOCKERD_ROOTLESS_ROOTLESSKIT_NET=pasta DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns\n"
+    monkeypatch.setattr(runner, "run", lambda *a, **k: _result(out))
+    env = host_setup.rootless_environment()
+    assert env["A"] == "1" and not host_setup.ports_leak_to_network(env)
+
+
+def test_configure_rootless_writes_user_dropins(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     calls = []
     monkeypatch.setattr(runner, "run", lambda cmd, timeout=0, env=None: calls.append(cmd) or _result())
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     (tmp_path / "docker.sock").touch()
-    host_setup._enable_host_loopback(timeout=5)
-    dropin = tmp_path / "systemd/user/docker.service.d" / host_setup.HOST_LOOPBACK_DROPIN
-    assert f"[Service]\nEnvironment={host_setup.HOST_LOOPBACK_ENV}\n" in dropin.read_text()
+    host_setup._configure_rootless(host_loopback=True, port_isolation=True, timeout=5)
+    d = tmp_path / "systemd/user/docker.service.d"
+    assert (
+        f"[Service]\nEnvironment={host_setup.HOST_LOOPBACK_ENV}\n" in (d / host_setup.HOST_LOOPBACK_DROPIN).read_text()
+    )
+    network = (d / host_setup.NETWORK_DROPIN).read_text()
+    assert "NET=slirp4netns\n" in network and "PORT_DRIVER=builtin\n" in network
+    # a user's own network.conf (the old guide: pasta) sorts first, so ours wins
+    assert sorted(["network.conf", host_setup.NETWORK_DROPIN])[-1] == host_setup.NETWORK_DROPIN
     assert calls == [
         ["systemctl", "--user", "daemon-reload"],
         ["systemctl", "--user", "restart", "docker.service"],
@@ -185,3 +216,35 @@ def test_install_reports_its_steps(monkeypatch):
     assert steps[0] == "checking requirements" and steps[-1] == "done"
     assert any(s.startswith("building and starting") for s in steps)
     assert {"type": "log", "line": "#5 [web 3/7] RUN npm ci"} in events
+
+
+# ------------------------------------------------------------------ loopback-only ports
+def _ss(lines):
+    return _result("".join(f"LISTEN 0 4096 {a} 0.0.0.0:*\n" for a in lines))
+
+
+@pytest.mark.parametrize(
+    ("listeners", "exposed"),
+    [
+        (["127.0.0.1:8088"], False),
+        (["[::1]:8088", "127.0.0.1:8088"], False),
+        ([], False),
+        (["0.0.0.0:8088"], True),
+        (["*:8088"], True),
+        (["[::]:8088"], True),
+        (["192.168.1.20:8088"], True),
+    ],
+)
+def test_ports_beyond_loopback_stop_the_app(monkeypatch, tmp_path, listeners, exposed):
+    app = registry.get("ansible-ui")
+    calls = []
+    monkeypatch.setattr(runner, "which", lambda p: "/usr/bin/" + p)
+    monkeypatch.setattr(runner, "run", lambda cmd, timeout=0, env=None: _ss(listeners))
+    monkeypatch.setattr(compose, "run_action", lambda project, files, action, env, on_line=None: calls.append(action))
+    if exposed:
+        with pytest.raises(NexusError, match="whole network"):
+            lifecycle._ensure_loopback_only(app, [], tmp_path / ".env", seconds=0)
+        assert calls == ["stop"]
+    else:
+        lifecycle._ensure_loopback_only(app, [], tmp_path / ".env", seconds=0)
+        assert calls == []

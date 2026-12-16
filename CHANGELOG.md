@@ -158,6 +158,11 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- **Security: rootless Docker on pasta exposed "127.0.0.1" ports to the network.** The rootless
+  guide had recommended the pasta network, whose only port driver listens on all interfaces.
+  The guide now keeps slirp4netns (with a section for switching back), application Install
+  switches pasta setups to slirp4netns, and applications whose ports listen beyond loopback
+  are stopped after start with an explanation.
 - `docker compose` for Nexus Applications used the docker CLI's default daemon; it now uses the
   same one as the Containers page (the user's rootless daemon when it runs).
 - Containers page and `nexus containers`: "client version 1.43 is too old" with Docker 29
