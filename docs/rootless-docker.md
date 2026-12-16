@@ -17,12 +17,12 @@ under `/usr/share/docker.io/contrib/`.
 
 ```sh
 sudo apt update
-sudo apt install docker.io rootlesskit uidmap slirp4netns dbus-user-session iproute2
+sudo apt install docker.io rootlesskit uidmap passt dbus-user-session iproute2
 ```
 
 `rootlesskit` creates the user namespace (Ubuntu's AppArmor already has a profile that allows
-it), `uidmap` maps the container's users onto a range of your own sub-IDs, and `slirp4netns`
-gives the containers their network.
+it), `uidmap` maps the container's users onto a range of your own sub-IDs, and `passt`
+(its `pasta` command) gives the daemon and containers their network.
 
 ## 2. Check your sub-ID range
 
@@ -50,9 +50,18 @@ user … gid:1000 pw_gid:113*). See **Troubleshooting** below.
 ## 3. Set up the daemon for your user
 
 ```sh
+mkdir -p ~/.config/systemd/user/docker.service.d
+printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=pasta\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=implicit\n' \
+    > ~/.config/systemd/user/docker.service.d/network.conf
 PATH=/usr/share/docker.io/contrib:$PATH dockerd-rootless-setuptool.sh install
+systemctl --user daemon-reload
 systemctl --user enable --now docker
 ```
+
+The first two lines select **pasta** for the rootless network. The default, slirp4netns, timed
+out on DNS on a real NexusOS install (`lookup registry-1.docker.io on 10.0.2.3:53: i/o
+timeout`) where pasta resolved and connected; pasta also passes the client's address through
+to published ports.
 
 The `PATH=` prefix is needed: the tool looks for `dockerd-rootless.sh` on the PATH, and Ubuntu
 installs it next to the tool, not in `/usr/bin`. It writes `~/.config/systemd/user/docker.service`
@@ -102,8 +111,6 @@ first (`sudo apt update && sudo apt upgrade`).
   (`-p 8080:80`); the NexusOS gateway publishes Nexus applications on 80/443 for you.
 * `--privileged` containers get only your own privileges: no loading kernel modules, no raw
   disk access. Most development containers are unaffected.
-* Published ports are forwarded by RootlessKit; the container sees connections as coming
-  from inside its network, not from the client's address.
 * Data lives in `~/.local/share/docker` and counts against your home directory.
 
 ## Troubleshooting
@@ -129,29 +136,11 @@ supplementary group instead (`sudo usermod -aG docker "$USER"`); that is root-eq
 rootless Docker does not need it. Files created while the primary group was wrong belong to
 that group; `find ~ -group 113 -exec sudo chgrp "$USER" {} +` returns them.
 
-**`dial tcp: lookup registry-1.docker.io on 10.0.2.3:53: … i/o timeout`**: the daemon's DNS
-(10.0.2.3, inside the rootless network) gets no answer from your resolver. slirp4netns reads
-`/etc/resolv.conf` once, when the daemon starts, so first restart it after the network is up:
-
-```sh
-systemctl --user restart docker
-docker run --rm hello-world
-```
-
-If it still times out, switch the rootless network to pasta (package `passt`), which forwards
-DNS to the host's resolver itself:
-
-```sh
-sudo apt install passt
-mkdir -p ~/.config/systemd/user/docker.service.d
-printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=pasta\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=implicit\n' \
-    > ~/.config/systemd/user/docker.service.d/network.conf
-systemctl --user daemon-reload && systemctl --user restart docker
-```
-
-Both drivers resolved names in the test (systemd-resolved stub `127.0.0.53` as on a desktop);
-pasta was not tested under AppArmor enforcement. Undo pasta by deleting `network.conf` and
-repeating the last line.
+**`dial tcp: lookup registry-1.docker.io on 10.0.2.3:53: … i/o timeout`**: the rootless network
+is slirp4netns (the default when `network.conf` from step 3 is missing), whose DNS forwarding
+got no answer on a real install. Create `network.conf` as in step 3, install `passt`, then
+`systemctl --user daemon-reload && systemctl --user restart docker`. Check that the setting is
+active with `systemctl --user cat docker | grep ROOTLESSKIT_NET` (prints `…=pasta`).
 
 **`/usr/share/docker.io/contrib/docker: not found`** during step 3: harmless; Ubuntu's copy of
 the tool looks for the CLI next to itself (the reason for step 4).
@@ -163,6 +152,7 @@ finish; fix the error it printed and run it again.
 
 ```sh
 systemctl --user disable --now docker
+rm -r ~/.config/systemd/user/docker.service.d
 PATH=/usr/share/docker.io/contrib:$PATH dockerd-rootless-setuptool.sh uninstall
 docker context use default && docker context rm rootless
 rm -rf ~/.local/share/docker        # deletes your rootless images and containers
@@ -170,8 +160,10 @@ rm -rf ~/.local/share/docker        # deletes your rootless images and container
 
 ## How this was checked
 
-On Ubuntu 26.04 packages (docker.io 29.1.3, rootlesskit 2.0.2): a fresh user ran steps 1–5 in
-a disposable systemd container; the daemon reported `name=rootless`, the service was enabled,
+On Ubuntu 26.04 packages (docker.io 29.1.3, rootlesskit 2.0.2, passt): on a real NexusOS
+install with AppArmor enforcing, pasta resolved `registry-1.docker.io` and connected out from
+the rootless network while slirp4netns timed out on DNS. In a disposable systemd container a
+fresh user ran steps 1–5 (and the same with slirp4netns); the daemon reported `name=rootless`, the service was enabled,
 and a container ran with root inside mapped to the user outside. Container-only adjustments
 that a real desktop does not need: `/dev/net/tun` opened to users (udev does this on a
 desktop), a tmpfs for `~/.local/share/docker` (overlay on overlay), and `--skip-iptables`
