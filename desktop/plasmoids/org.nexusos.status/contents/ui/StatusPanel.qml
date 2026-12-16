@@ -28,6 +28,21 @@ Item {
 
     Keys.onEscapePressed: root.expanded = false
 
+    // Every opening starts clean: what was expanded (calendar, Networks, alerts, storage, the
+    // Wi-Fi box) is folded again when the panel closes. The pin is the only state that stays.
+    function resetView() {
+        showCalendar = false
+        networksSection.open = false
+        health.open = false
+        storage.open = false
+        wifiBox.close()
+        flick.contentY = 0
+    }
+    Connections {
+        target: root
+        function onExpandedChanged() { if (!root.expanded) panel.resetView() }
+    }
+
     // ------------------------------------------------------------------ building blocks
     component Tile: Rectangle {
         id: tile
@@ -291,8 +306,6 @@ Item {
                 title: i18n("Networks")
                 iconName: "network-wired"
                 expandable: true
-                open: root.cfg.networksOpen   // remembered: stays open next time if left open
-                onOpenChanged: root.cfg.networksOpen = open
                 summary: root.net.kind === "wifi" ? root.net.name : root.net.kind === "ethernet" ? i18n("Wired")
                        : root.online ? i18n("Connected") : i18n("Not connected")
                 summaryColor: root.online ? panel.tk.accent : panel.tk.textSecondary

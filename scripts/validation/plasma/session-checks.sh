@@ -112,11 +112,6 @@ var r=[]; panels().forEach(function(p){ p.widgets(\"$1\").forEach(function(w){ r
     shot desktop 12
     activate org.nexusos.status; shot status-panel 6
     activate org.nexusos.status; sleep 1
-    # the Networks list (plasma-nm models), opened through its remembered state
-    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
-panels().forEach(function(p){ p.widgets("org.nexusos.status").forEach(function(w){ w.currentConfigGroup=["General"]; w.writeConfig("networksOpen", true) }) })' >/dev/null
-    activate org.nexusos.status; shot status-networks 6
-    activate org.nexusos.status; sleep 1
     activate org.nexusos.launcher; shot launcher-expanded 4
     activate org.nexusos.launcher
 }
