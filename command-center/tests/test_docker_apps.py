@@ -129,7 +129,7 @@ def test_compose_argv_and_env_file(tmp_path, monkeypatch):
 
 def test_repository_registry_is_valid():
     apps = registry.load_registry()
-    assert set(apps) == {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui"}
+    assert set(apps) == {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui", "ollama"}
     assert apps["ansible-ui"].status == "experimental" and apps["ansible-ui"].installable
     assert apps["ansible-ui"].deployment.source_repo == "https://github.com/thrinadsanjay/AnsibleUI"
     for app in apps.values():

@@ -19,3 +19,4 @@ Rules enforced by the schema:
 | cloud-desktop | experimental | CloudDesk Development @ 9fe2ed4 (build from source) |
 | open-webui | available | ghcr.io/open-webui/open-webui:v0.13.3 |
 | ansible-ui | experimental | thrinadsanjay/AnsibleUI built from source; not yet validated |
+| ollama | available | ollama/ollama:0.40.22; model checkboxes (`models` block) |

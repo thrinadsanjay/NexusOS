@@ -55,6 +55,8 @@ def install(
     set_value: list[str] = typer.Option([], "--set", help="KEY=VALUE configuration override"),
     yes: bool = typer.Option(False, "--yes", "-y"),
     propose_route: bool = typer.Option(True),
+    model: list[str] = typer.Option([], "--model", "-m", help="model to download after the install (repeatable)"),
+    default_models: bool = typer.Option(False, "--default-models", help="download the registry's default models"),
 ) -> None:
     """Install an application (fetches the pinned version, generates secrets, loopback-only ports)."""
     a = registry.get(app_id)
@@ -66,10 +68,15 @@ def install(
         raise DependencyMissingError(f"cannot install {a.name}", hint="; ".join(problems))
     for step in plan.steps:
         console.print(f"first: {step}")
+    models = list(model)
+    if default_models and a.models:
+        models += [c.name for c in a.models.choices if c.default and c.name not in models]
+    for name in models:
+        console.print(f"then download model: {name}")
     if not yes and not confirm(f"Install {a.name}?"):
         raise AbortedError("cancelled")
     overrides = dict(v.split("=", 1) for v in set_value)
-    st = lifecycle.install(app_id, overrides)
+    st = lifecycle.install(app_id, overrides, on_event=_print_event, models=models)
     activity.record("apps.install", app_id, "ok")
     console.print(f"[ok]installed[/ok] status={st.status} urls={', '.join(st.urls)}")
     route = lifecycle.suggested_route(a)
@@ -78,6 +85,54 @@ def install(
         console.print(
             f"gateway route {route['hostname']} proposed (pending approval: nexus gateway routes approve {app_id})"
         )
+
+
+def _print_event(event: dict) -> None:
+    """Steps and output lines as they happen; download percentages in steps of 10."""
+    kind = event.get("type")
+    if kind == "step":
+        console.print(f"==> {event.get('message', '')}", markup=False, highlight=False)
+        _print_event.last = -10  # type: ignore[attr-defined]
+    elif kind == "log":
+        console.print(event.get("line", ""), markup=False, highlight=False)
+    elif kind == "progress":
+        percent = int(event.get("percent", -1))
+        if percent >= getattr(_print_event, "last", -10) + 10 or percent == 100:
+            _print_event.last = percent  # type: ignore[attr-defined]
+            console.print(f"   {percent}%  {event.get('message', '')}", markup=False, highlight=False)
+
+
+@app.command("models")
+@handle_errors
+def models_cmd(
+    app_id: str,
+    add: list[str] = typer.Option([], "--add", help="model to download (repeatable)"),
+    remove: list[str] = typer.Option([], "--remove", help="model to delete (repeatable)"),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List the models of an AI application (Ollama), or download/delete some."""
+    a = registry.get(app_id)
+    if not a.models:
+        raise DependencyMissingError(f"{a.name} has no models")
+    if add or remove:
+        for name in remove:
+            console.print(f"delete: {name}")
+        for name in add:
+            console.print(f"download: {name}")
+        if not yes and not confirm("Change these models?"):
+            raise AbortedError("cancelled")
+        lifecycle.set_models(app_id, list(add), list(remove), on_event=_print_event)
+        activity.record("apps.models", app_id, "ok")
+    have = lifecycle.installed_models(app_id)
+    if json_output:
+        print_json({"installed": have, "choices": [c.model_dump() for c in a.models.choices]})
+        return
+    names = {c.name for c in a.models.choices} | {f"{c.name}:latest" for c in a.models.choices}
+    got = set(have)
+    rows = [[c.name, c.label, c.size, "yes" if {c.name, f"{c.name}:latest"} & got else ""] for c in a.models.choices]
+    rows += [[n, "", "", "yes"] for n in have if n not in names]
+    table(f"{a.name} models", ["Model", "Name", "Size", "Downloaded"], rows)
 
 
 def _verb(app_id: str, verb: str) -> None:

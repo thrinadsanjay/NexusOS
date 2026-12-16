@@ -94,7 +94,7 @@ def test_containers_without_docker(cli, monkeypatch, tmp_path):
 def test_apps_list_and_status(cli):
     data = json.loads(cli("apps", "list", "--json").output)
     ids = {item["app"]["id"] for item in data}
-    assert {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui"} == ids
+    assert {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui", "ollama"} == ids
     status = cli("apps", "status", "ansible-ui")
     assert status.exit_code == 0 and "experimental" in status.output
     assert cli("apps", "install", "nope", "--yes").exit_code == 1

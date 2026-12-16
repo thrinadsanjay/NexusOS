@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Ollama** in Nexus Applications: `ollama/ollama:0.40.22` on `127.0.0.1:11434`, with
+  checkboxes for the models to download (Llama 3.2, Gemma 3, Qwen 3, Qwen 2.5 Coder,
+  DeepSeek-R1, Mistral, gpt-oss, Nomic Embed) and live download progress. After the install
+  the same checkboxes add or delete models. CLI: `nexus apps install ollama --model …`,
+  `nexus apps models ollama`.
 - **Ansible UI** in Nexus Applications (experimental): `thrinadsanjay/AnsibleUI`, built from a
   pinned commit, on `127.0.0.1:8088` with generated admin password, named volumes and no
   development reload or source mount.

@@ -1,0 +1,53 @@
+# Ollama -- local model runtime in a container, with the models the user ticks at install.
+# Its API is on 127.0.0.1:11434, the address the Command Center's AI page and chat use.
+id: ollama
+name: Ollama
+version: "0.40.22"
+summary: Run AI models on this computer; choose the models to download.
+description: >-
+  Ollama in a container, on 127.0.0.1:11434 only. Tick the models to download with the
+  install; add or remove models later on this page. The AI page and the chat of the Command
+  Center use it. Models run on the CPU in this container; for GPU acceleration install Ollama
+  on the host instead (docs/installation.md, "Ollama").
+category: AI
+status: available
+homepage: https://github.com/ollama/ollama
+deployment:
+  method: compose
+  project: nexus-ollama
+  files: [compose.yaml]
+  # models are large and can be downloaded again; not part of backups
+  backup_volumes: []
+config:
+  - {key: OLLAMA_IMAGE, default: "ollama/ollama:0.40.22"}
+  - {key: OLLAMA_KEEP_ALIVE, default: "5m", description: "how long a model stays in memory after use"}
+ports:
+  - {name: api, host_port: 11434}
+health:
+  url: http://127.0.0.1:11434/api/version
+models:
+  api: http://127.0.0.1:11434
+  choices:
+    - {name: "llama3.2:3b", label: "Llama 3.2 3B", size: "2.0 GB", note: "general chat, fast on a CPU", default: true}
+    - {name: "llama3.2:1b", label: "Llama 3.2 1B", size: "1.3 GB", note: "smallest chat model"}
+    - {name: "gemma3:4b", label: "Gemma 3 4B", size: "3.3 GB", note: "chat, also reads images"}
+    - {name: "qwen3:8b", label: "Qwen 3 8B", size: "5.2 GB", note: "chat and reasoning"}
+    - {name: "qwen2.5-coder:7b", label: "Qwen 2.5 Coder 7B", size: "4.7 GB", note: "programming"}
+    - {name: "deepseek-r1:8b", label: "DeepSeek-R1 8B", size: "5.2 GB", note: "step-by-step reasoning"}
+    - {name: "mistral:7b", label: "Mistral 7B", size: "4.4 GB", note: "general chat"}
+    - {name: "gpt-oss:20b", label: "gpt-oss 20B", size: "14 GB", note: "large; 16 GB of memory or more"}
+    - {name: "nomic-embed-text", label: "Nomic Embed Text", size: "0.3 GB", note: "embeddings for search (no chat)"}
+dependencies:
+  host_packages: [docker.io, docker-compose-v2]
+  notes:
+    - "Port 11434 must be free: stop an Ollama installed on the host first (sudo systemctl disable --now ollama)."
+    - "Models are downloaded from the Ollama library (registry.ollama.ai) and kept in the ollama volume."
+contract:
+  api_endpoint: http://127.0.0.1:11434
+  health_endpoint: http://127.0.0.1:11434/api/version
+  authentication: none
+  embed: none
+  capabilities: [inference, models]
+resources:
+  memory: "~100 MiB idle; a model needs about its download size in RAM while loaded"
+  disk: "about 9 GB for the image (CPU and GPU runtimes) plus the models you choose"

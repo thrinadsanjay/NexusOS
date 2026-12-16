@@ -5,6 +5,7 @@ import Nexus.Design
 
 Item {
     id: page
+    objectName: "applicationsPage"
     property var controller
     property var confirm
     property string intent: ""
@@ -12,6 +13,35 @@ Item {
     readonly property var app: d.selected || null
     readonly property var st: d.state || null
     Component.onCompleted: if (intent.startsWith("app:")) controller.select(intent.slice(4))
+    readonly property var smokeStates: ["ollama"]   // screenshot of the model checkboxes
+    function applySmokeState(name) { if (name) controller.select(name) }
+
+    // model checkboxes (applications with a model API, e.g. Ollama)
+    readonly property bool installed: !!(st && st.installed)
+    property var picked: ({})
+    readonly property string pickKey: (app ? app.id : "") + "|" + installed + "|" + JSON.stringify(d.models || [])
+    onPickKeyChanged: resetPicks()
+    function present(name) {
+        const have = d.models || []
+        return have.indexOf(name) >= 0 || (name.indexOf(":") < 0 && have.indexOf(name + ":latest") >= 0)
+    }
+    readonly property var modelRows: {
+        if (!app || !app.models) return []
+        const rows = app.models.choices.slice()
+        const names = rows.map(c => c.name)
+        // models downloaded some other way (nexus ai pull, the ollama command) can be removed too
+        for (const n of (installed ? d.models || [] : []))
+            if (names.indexOf(n) < 0 && names.indexOf(n.replace(/:latest$/, "")) < 0)
+                rows.push({ name: n, label: n, size: "", note: "downloaded earlier" })
+        return rows
+    }
+    function resetPicks() {
+        const m = {}
+        for (const r of modelRows) m[r.name] = installed ? present(r.name) : !!r["default"]
+        picked = m
+    }
+    readonly property var toAdd: modelRows.filter(r => picked[r.name] && !(installed && present(r.name))).map(r => r.name)
+    readonly property var toRemove: installed ? modelRows.filter(r => !picked[r.name] && present(r.name)).map(r => r.name) : []
 
     RowLayout {
         anchors.fill: parent
@@ -69,7 +99,7 @@ Item {
                         visible: !!(page.app && page.app.status !== "unavailable")
                         NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
                             onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")]), "Install", false, () => controller.install(page.app.id)) }
+                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")]).concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWith(page.app.id, page.toAdd)) }
                         NxButton { text: "Start"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "start") }
                         NxButton { text: "Stop"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "stop") }
                         NxButton { text: "Restart"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "restart") }
@@ -78,11 +108,42 @@ Item {
                         NxButton { text: "Back up"; visible: !!(page.st && page.st.installed); onClicked: controller.backup(page.app.id) }
                         NxButton { text: "Uninstall"; variant: "danger"; visible: !!(page.st && page.st.installed); onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
                     }
-                    // install progress: current step, apt percentage, live output (kept after it ends)
+                    // models: ticked ones are downloaded with the install; later, Apply downloads/deletes
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: page.modelRows.length > 0
+                        NxSectionTitle { text: page.installed ? "Models" : "Models to download with the install" }
+                        Text { visible: page.installed && !!page.st && page.st.status !== "running"; text: "Start " + (page.app ? page.app.name : "") + " to see and change its models."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
+                        Repeater {
+                            model: page.modelRows
+                            CheckBox {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData.label + (modelData.size ? "  ·  " + modelData.size : "") + (modelData.note ? "  —  " + modelData.note : "")
+                                checked: !!page.picked[modelData.name]
+                                enabled: !(d.op && d.op.running) && !(page.installed && page.st && page.st.status !== "running")
+                                onToggled: { const m = Object.assign({}, page.picked); m[modelData.name] = checked; page.picked = m }
+                                ToolTip.visible: hovered
+                                ToolTip.text: modelData.name
+                            }
+                        }
+                        RowLayout {
+                            visible: page.installed
+                            NxButton {
+                                text: "Apply model changes"
+                                variant: "primary"
+                                enabled: !!((page.toAdd.length || page.toRemove.length) && page.st && page.st.status === "running" && !controller.busy)
+                                onClicked: confirm.ask("Change models of " + page.app.name, "Ticked models are downloaded from the Ollama library; unticked ones are deleted from this computer and must be downloaded again to use them.",
+                                    page.toAdd.map(n => "download: " + n).concat(page.toRemove.map(n => "delete: " + n)), "Apply", page.toRemove.length > 0, () => controller.setModels(page.app.id, page.toAdd, page.toRemove))
+                            }
+                            NxButton { text: "Reset"; enabled: !!(page.toAdd.length || page.toRemove.length); onClicked: page.resetPicks() }
+                        }
+                    }
+                    // progress of an install or a model change: step, percentage, live output (kept after it ends)
                     ColumnLayout {
                         Layout.fillWidth: true
                         visible: !!(d.op && page.app && d.op.app === page.app.id)
-                        Text { text: d.op ? (d.op.running ? "Installing — " : "Install: ") + d.op.step + (d.op.detail && d.op.running && d.op.percent >= 0 ? " — " + d.op.detail : "") : ""; color: d.op && String(d.op.step).startsWith("failed") ? Theme.c.negative : Theme.c.text; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Text { text: d.op ? (d.op.running ? (d.op.title || "Installing") + " — " : (d.op.title === "Updating models" ? "Models: " : "Install: ")) + d.op.step + (d.op.detail && d.op.running && d.op.percent >= 0 ? " — " + d.op.detail : "") : ""; color: d.op && String(d.op.step).startsWith("failed") ? Theme.c.negative : Theme.c.text; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         NxProgress { Layout.fillWidth: true; levels: false; value: d.op && d.op.percent >= 0 ? d.op.percent / 100 : 0; indeterminate: !!(d.op && d.op.running && d.op.percent < 0) }
                         NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
                     }

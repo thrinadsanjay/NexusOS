@@ -13,7 +13,7 @@ from PySide6.QtCore import Slot
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None)
+        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None, models=[])
 
     @Slot()
     def refresh(self) -> None:
@@ -26,12 +26,14 @@ class Controller(ModuleController):
     def select(self, app_id: str) -> None:
         def load() -> dict:
             app = registry.get(app_id)
-            deps, setup = [], []
+            deps, setup, models = [], [], []
             if app_id not in lifecycle.installed_ids():
                 # blockers disable Install; host preparation steps are listed and confirmed with it
                 deps, plan = lifecycle.install_plan(app)
                 setup = plan.steps
-            return {"selected": app, "deps": deps, "setup": setup, "state": lifecycle.status(app_id)}
+            elif app.models:
+                models = lifecycle.installed_models(app_id)  # the checkboxes' current state
+            return {"selected": app, "deps": deps, "setup": setup, "state": lifecycle.status(app_id), "models": models}
 
         self.run(load, lambda d: self.set(**d))
 
@@ -46,20 +48,48 @@ class Controller(ModuleController):
 
     @Slot(str)
     def install(self, app_id: str) -> None:
-        """Install with live progress: each step, apt's percentage and the compose output."""
+        self.installWith(app_id, [])
+
+    @Slot(str, list)
+    def installWith(self, app_id: str, models: list) -> None:
+        """Install with live progress (each step, apt's or a model download's percentage and
+        the compose output); *models* are the ticked model checkboxes."""
+        names = [str(m) for m in models]
+        self._tracked(
+            app_id,
+            "install",
+            "Installing",
+            lambda emit: lifecycle.install(app_id, on_event=emit, models=names),
+            "installed",
+        )
+
+    @Slot(str, list, list)
+    def setModels(self, app_id: str, add: list, remove: list) -> None:
+        """Download and delete models of an installed application (confirmed in the page)."""
+        add, remove = [str(m) for m in add], [str(m) for m in remove]
+        self._tracked(
+            app_id,
+            "models",
+            "Updating models",
+            lambda emit: lifecycle.set_models(app_id, add, remove, on_event=emit),
+            "models updated",
+        )
+
+    def _tracked(self, app_id: str, label: str, title: str, fn, finished: str) -> None:
+        """Run *fn(emit)* with its progress in ``op``: {app, title, running, step, percent, detail, log}."""
         lines: list[str] = []
-        self.set(op={"app": app_id, "running": True, "step": "starting", "percent": -1, "log": ""})
+        self.set(op={"app": app_id, "title": title, "running": True, "step": "starting", "percent": -1, "log": ""})
 
         def work(emit, cancel):
-            return lifecycle.install(app_id, on_event=emit)
+            return fn(emit)
 
         def progress(event: dict) -> None:
             current = dict(self._data.get("op") or {})
             kind = event.get("type")
             if kind == "step":
-                current.update(step=event.get("message", ""), percent=-1)
+                current.update(step=event.get("message", ""), percent=-1, detail="")
                 lines.append("==> " + event.get("message", ""))
-            elif kind == "progress":  # apt through the admin operation
+            elif kind == "progress":  # apt through the admin operation, or a model download
                 current["percent"] = event.get("percent", -1)
                 if event.get("message"):
                     current["detail"] = event["message"]
@@ -69,9 +99,9 @@ class Controller(ModuleController):
             current["log"] = "\n".join(lines)
             self.set(op=current)
 
-        def done(_state) -> None:
-            self.set(op={**(self._data.get("op") or {}), "running": False, "step": "installed", "percent": 100})
-            self.toast.emit("success", f"install: {app_id}")
+        def done(_result) -> None:
+            self.set(op={**(self._data.get("op") or {}), "running": False, "step": finished, "percent": 100})
+            self.toast.emit("success", f"{label}: {app_id}")
             self.refresh()
             self.select(app_id)
 
@@ -79,15 +109,16 @@ class Controller(ModuleController):
             current = dict(self._data.get("op") or {})
             lines.append(f"FAILED: {message}" + (f" ({hint})" if hint else ""))
             self.set(op={**current, "running": False, "step": "failed: " + message, "log": "\n".join(lines)})
+            self.select(app_id)
 
         self.run(
             work,
             done,
             progress=progress,
             on_error=failed,
-            record=("apps.install", app_id),
+            record=(f"apps.{label}", app_id),
             notify_category="applications",
-            label=f"install {app_id}",
+            label=f"{label} {app_id}",
         )
 
     @Slot(str, str)

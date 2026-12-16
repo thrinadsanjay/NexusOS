@@ -15,6 +15,7 @@ health checks, gateway metadata and integration contracts.
 | Cloud Desktop | `thrinadsanjay/CloudDesk` (Development) @ `9fe2ed4` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
 | Open WebUI | `ghcr.io/open-webui/open-webui:v0.13.3` | upstream image | available |
 | Ansible UI | `thrinadsanjay/AnsibleUI` (Development) @ `77952c4` | FastAPI app built from source; Ansible runs in the container (local mode) or on an SSH server (remote mode) | experimental |
+| Ollama | `ollama/ollama:0.40.22` | upstream image; API on `127.0.0.1:11434`; models chosen with checkboxes | available |
 
 Notes taken from the source, not invented:
 
@@ -41,14 +42,24 @@ Notes taken from the source, not invented:
   image's code, keeps data in named volumes, mounts no SSH key and generates `SECRET_KEY` and
   `ADMIN_PASSWORD`. Ansible runs as the container's root: the desktop user with rootless Docker,
   real root with the system Docker (see `applications/ansible-ui/README.md`).
+* **Ollama** — the upstream image, API on `127.0.0.1:11434` (Ollama has no authentication, so
+  it is never published further; no gateway route). The registry's `models` block lists the
+  models offered as checkboxes (name, size, note, default). Install downloads the ticked ones
+  through the Ollama API (`/api/pull`, progress shown on the page) after the application is
+  running and recorded, so a failed download leaves a working Ollama. Once installed, the page
+  shows the downloaded models ticked; **Apply model changes** downloads newly ticked and
+  deletes unticked ones after a confirmation. CLI: `nexus apps install ollama --model
+  llama3.2:3b` (or `--default-models`), `nexus apps models ollama [--add M] [--remove M]`. The
+  Command Center's AI page uses the same address. CPU inference only; the image is about
+  9 GB. Port 11434 must be free (an Ollama installed on the host uses it too).
 
 ## Lifecycle (`nexus_core.apps.lifecycle`, `nexus apps …`, Command Center)
 
 | Step | What happens |
 |------|--------------|
 | Dependency check | Docker + Compose plugin, git for source builds, required host ports, port conflicts, app dependencies; what cannot be fixed blocks Install |
-| Host preparation | missing `host_packages` (never Docker itself) through `apt.install`, and fixed `host_setup` steps (`xrdp-loopback`, `docker-host-loopback`); listed on the page and in the confirmation, run before the deployment |
-| Install | copies deployment files to `~/.local/share/nexusos/apps/<id>/`; fetches the pinned commit (`git fetch --depth 1 <sha>`); generates secrets into `.env` (0600); `docker compose config` validation; `up -d [--build]`; proposes a pending gateway route |
+| Host preparation | missing `host_packages` (never Docker itself) through `apt.install`, and fixed `host_setup` steps (`xrdp-loopback`, `docker-host-loopback`), and moving a rootless Docker on pasta to slirp4netns (pasta opens loopback ports on every interface); listed on the page and in the confirmation, run before the deployment |
+| Install | copies deployment files to `~/.local/share/nexusos/apps/<id>/`; fetches the pinned commit (`git fetch --depth 1 <sha>`); generates secrets into `.env` (0600); `docker compose config` validation; `up -d [--build]`; checks with `ss` that the ports listen on loopback only (stops the app otherwise, also after start/restart/update); downloads chosen models (`models` apps); proposes a pending gateway route |
 | Start / stop / restart | `docker compose` on project `nexus-<id>` |
 | Update | re-copies definitions, re-fetches if the pin changed, keeps existing secrets, pull/rebuild, `up -d` |
 | Status / health | compose services + HTTP health check on loopback |

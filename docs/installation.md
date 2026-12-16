@@ -157,7 +157,9 @@ Not part of any image; install deliberately and review vendor scripts first.
   Prefer `sudo docker …` or rootless Docker; the `docker` group is root-equivalent.
 * **Virtualisation**: packages in `manifests/infrastructure.yaml`; add yourself to
   `libvirt` (and `kvm`) to manage system VMs.
-* **Ollama (CPU)**: follow https://ollama.com/download/linux. Keep it bound to
+* **Ollama (CPU)**: simplest as a Nexus Application (Command Center → Nexus Applications →
+  Ollama: tick the models, Install). On the host instead (needed for GPU acceleration):
+  follow https://ollama.com/download/linux. Keep it bound to
   `127.0.0.1:11434`. Pull models explicitly, e.g. `ollama pull llama3.2:3b`, then
   `nexus ai models`.
 * **Open WebUI**: run as a container bound to localhost, e.g.

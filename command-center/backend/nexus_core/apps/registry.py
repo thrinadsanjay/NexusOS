@@ -98,6 +98,40 @@ class Deployment(BaseModel):
         return self
 
 
+MODEL_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._\-/]{0,100}(:[a-z0-9._\-]{1,64})?$")
+
+
+class ModelChoice(BaseModel):
+    """A model the user may tick for download (Ollama library name, ``name:tag``)."""
+
+    name: str
+    label: str
+    size: str = ""  # approximate download size, shown next to the checkbox
+    note: str = ""
+    default: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not MODEL_NAME_RE.match(v):
+            raise ValueError(f"invalid model name {v!r}")
+        return v
+
+
+class Models(BaseModel):
+    """Models an AI runtime application can download after it starts (Ollama HTTP API)."""
+
+    api: str  # loopback base URL of the application's Ollama API
+    choices: list[ModelChoice] = Field(default_factory=list)
+
+    @field_validator("api")
+    @classmethod
+    def _local(cls, v: str) -> str:
+        if not re.match(r"^http://(127\.0\.0\.1|\[::1\]):\d{1,5}$", v):
+            raise ValueError("the model API must be a loopback URL (http://127.0.0.1:<port>)")
+        return v
+
+
 class Contract(BaseModel):
     """What an application declares to integrate with the Command Center."""
 
@@ -128,6 +162,7 @@ class AppDefinition(BaseModel):
     dependencies: Dependencies = Field(default_factory=Dependencies)
     contract: Contract = Field(default_factory=Contract)
     resources: dict[str, str] = Field(default_factory=dict)
+    models: Models | None = None
 
     @field_validator("id")
     @classmethod

@@ -15,9 +15,9 @@ from pathlib import Path
 import httpx
 from pydantic import BaseModel
 
-from nexus_core import compose, paths, runner
+from nexus_core import compose, ollama, paths, runner
 from nexus_core.apps import host_setup
-from nexus_core.apps.registry import AppDefinition, get, load_registry, registry_dir
+from nexus_core.apps.registry import MODEL_NAME_RE, AppDefinition, get, load_registry, registry_dir
 from nexus_core.errors import DependencyMissingError, NexusError, ValidationError
 
 BACKUP_IMAGE = "busybox:1.37"
@@ -205,15 +205,18 @@ def install(
     config: dict[str, str] | None = None,
     root: Path | None = None,
     on_event=None,
+    models: list[str] | None = None,
 ) -> AppState:
     """Install *app_id*, first preparing the host as host_setup.plan describes (the caller
-    showed that plan to the user and got a confirmation)."""
+    showed that plan to the user and got a confirmation), then download the chosen *models*
+    for applications with a model API (Ollama)."""
     emit = on_event or (lambda event: None)
 
     def step(message: str) -> None:
         emit({"type": "step", "message": message})
 
     app = get(app_id, root)
+    models = _check_models(app, models)
     step("checking requirements")
     problems, plan = install_plan(app)
     if problems:
@@ -259,13 +262,99 @@ def install(
     )
     step("checking that the ports listen on 127.0.0.1 only")
     _ensure_loopback_only(app, files, env_path)
-    step("done")
+    # installed from here on: a failed model download leaves a working application
     _state_file(app.id).write_text(
         json.dumps(
             {"id": app.id, "version": app.version, "installed_at": time.time(), "source_ref": app.deployment.source_ref}
         )
     )
+    if models:
+        _pull_models(app, models, emit)
+    step("done")
     return status(app.id, root)
+
+
+# ------------------------------------------------------------------ models (Ollama API)
+def _check_models(app: AppDefinition, names: list[str] | None) -> list[str]:
+    names = list(dict.fromkeys(names or []))
+    if names and not app.models:
+        raise ValidationError(f"{app.name} has no models to download")
+    for name in names:
+        if not MODEL_NAME_RE.match(name):
+            raise ValidationError(f"invalid model name {name!r}")
+    return names
+
+
+def _wait_model_api(app: AppDefinition, seconds: float = 60.0, transport=None) -> None:
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            with httpx.Client(timeout=3, transport=transport) as client:
+                if client.get(app.models.api + "/api/version").status_code == 200:
+                    return
+        except httpx.HTTPError:
+            pass
+        if time.monotonic() > deadline:
+            raise NexusError(f"{app.name} API did not answer on {app.models.api}", hint=f"nexus apps logs {app.id}")
+        time.sleep(1)
+
+
+def _pull_models(app: AppDefinition, names: list[str], emit, transport=None, cancel=None) -> None:
+    _wait_model_api(app, transport=transport)
+    for i, name in enumerate(names, 1):
+        emit({"type": "step", "message": f"downloading model {name} ({i} of {len(names)})"})
+        last_status = None
+        for event in ollama.pull(name, endpoint=app.models.api, transport=transport, cancel=cancel):
+            status_text = event.get("status", "")
+            total, completed = event.get("total") or 0, event.get("completed") or 0
+            if total:
+                emit(
+                    {
+                        "type": "progress",
+                        "percent": int(completed * 100 / total),
+                        "message": f"{name}: {completed / 1e9:.2f} of {total / 1e9:.2f} GB",
+                    }
+                )
+            # one log line per phase ("pulling <digest>", "verifying sha256 digest", "success")
+            if status_text and status_text != last_status:
+                emit({"type": "log", "line": f"{name}: {status_text}"})
+                last_status = status_text
+
+
+def installed_models(app_id: str, root: Path | None = None, transport=None) -> list[str]:
+    """Names of the models the application has (empty while it is stopped)."""
+    app = get(app_id, root)
+    if not app.models or app_id not in installed_ids():
+        return []
+    try:
+        return [m.name for m in ollama.list_models(endpoint=app.models.api, transport=transport)]
+    except (httpx.HTTPError, ValueError):
+        return []
+
+
+def set_models(
+    app_id: str,
+    add: list[str],
+    remove: list[str],
+    root: Path | None = None,
+    on_event=None,
+    transport=None,
+) -> list[str]:
+    """Download *add* and delete *remove* (the user confirmed both lists); returns the models now present."""
+    emit = on_event or (lambda event: None)
+    app = _require_installed(app_id, root)
+    add, remove = _check_models(app, add), _check_models(app, remove)
+    if set(add) & set(remove):
+        raise ValidationError("a model cannot be both added and removed")
+    _wait_model_api(app, seconds=10, transport=transport)
+    for name in remove:
+        emit({"type": "step", "message": f"removing model {name}"})
+        ollama.delete(name, endpoint=app.models.api, transport=transport)
+        emit({"type": "log", "line": f"{name}: removed"})
+    if add:
+        _pull_models(app, add, emit, transport=transport)
+    emit({"type": "step", "message": "done"})
+    return installed_models(app_id, root, transport=transport)
 
 
 def _require_installed(app_id: str, root: Path | None) -> AppDefinition:
