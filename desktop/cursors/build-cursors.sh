@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build one NexusOS cursor theme into an X cursor theme directory.
 #   build-cursors.sh <source dir> <install dir>
-# <source dir> holds index.theme, cursors.list and src/*.svg, written by
+# <source dir> holds index.theme, cursors.list and svg/*.svg, written by
 # scripts/build/generate_theme_packages.py. Needs rsvg-convert and xcursorgen.
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -eu
@@ -23,7 +23,7 @@ grep -v '^#' "$src/cursors.list" | while read -r name hx hy frames aliases; do
     while [ "$i" -le "$frames" ]; do
       if [ "$frames" -gt 1 ]; then svg=$(printf '%s-%02d' "$name" "$i"); else svg=$name; fi
       png="$work/$svg-$size.png"
-      rsvg-convert -w "$size" -h "$size" "$src/src/$svg.svg" -o "$png"
+      rsvg-convert -w "$size" -h "$size" "$src/svg/$svg.svg" -o "$png"
       if [ "$frames" -gt 1 ]; then
         echo "$size $x $y $png $delay" >> "$work/$name.cfg"
       else

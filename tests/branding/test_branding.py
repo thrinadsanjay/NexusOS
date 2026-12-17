@@ -349,9 +349,9 @@ def test_each_look_fills_every_colors_and_themes_page(vid, name, scheme, style, 
     assert {"left_ptr", "hand2", "xterm", "watch", "fleur"} <= aliases and not aliases & names
     for name_, _x, _y, frames, *_ in entries:
         if int(frames) == 1:
-            assert (cursors / f"src/{name_}.svg").is_file()
+            assert (cursors / f"svg/{name_}.svg").is_file()
         else:
-            assert len(list((cursors / "src").glob(f"{name_}-*.svg"))) == int(frames)
+            assert len(list((cursors / "svg").glob(f"{name_}-*.svg"))) == int(frames)
     # System Sounds: falls back to Ocean for events without a Nexus sound
     sounds = desktop / f"sounds/{style}"
     assert "Inherits=ocean,freedesktop" in (sounds / "index.theme").read_text()
