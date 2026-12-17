@@ -384,3 +384,18 @@ def test_sound_synth_writes_wav_files(tmp_path):
 
     with wave.open(str(tmp_path / "out/bell.wav")) as w:
         assert w.getnchannels() == 2 and w.getframerate() == 44100 and w.getnframes() > 20000
+
+
+def test_raster_check_works_without_git(monkeypatch, capsys):
+    """Package builds and the publish job can run outside a Git checkout."""
+    real_run = validate_branding.subprocess.run
+
+    def no_git(cmd, *args, **kwargs):
+        if cmd[:2] == ["git", "ls-files"]:
+            return validate_branding.subprocess.CompletedProcess(cmd, 128, "", "not a git repository")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(validate_branding.subprocess, "run", no_git)
+    report = validate_branding.Report()
+    validate_branding.check_no_rasters(report)
+    assert report.failures == 0, capsys.readouterr().out

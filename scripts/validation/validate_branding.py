@@ -190,7 +190,13 @@ def check_no_rasters(r: Report) -> None:
         cwd=REPO_ROOT,
         check=False,
     ).stdout.split()
-    candidates = tracked or [str(p.relative_to(REPO_ROOT)) for p in BRANDING.rglob("*")]
+    # without Git (a source tarball, or a checkout Git does not trust) scan the same trees
+    candidates = tracked or [
+        str(p.relative_to(REPO_ROOT))
+        for top in ("branding", "desktop", "configs")
+        for p in (REPO_ROOT / top).rglob("*")
+        if p.is_file()
+    ]
     rasters = [f for f in candidates if Path(f).suffix.lower() in RASTER_SUFFIXES]
     previews = [f for f in rasters if f.startswith(LOGIN_PREVIEWS) and f.endswith(".jpg")]
     rasters = [f for f in rasters if f not in previews]
