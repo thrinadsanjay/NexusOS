@@ -69,6 +69,11 @@ REQUIRED_OS_RELEASE = {
 NEUTRALS = {"#FFFFFF", "#FFF", "#000000", "#000"}
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b")
 RASTER_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+# Login screen previews are renders of the greeter QML
+# (scripts/validation/sddm/render-greeter.py needs PySide6, which the package build lacks),
+# so they are the only committed rasters: one small JPEG per login theme.
+LOGIN_PREVIEWS = "desktop/sddm/previews/"
+LOGIN_PREVIEW_MAX_BYTES = 64 * 1024
 
 
 class Report:
@@ -182,6 +187,15 @@ def check_no_rasters(r: Report) -> None:
     ).stdout.split()
     candidates = tracked or [str(p.relative_to(REPO_ROOT)) for p in BRANDING.rglob("*")]
     rasters = [f for f in candidates if Path(f).suffix.lower() in RASTER_SUFFIXES]
+    previews = [f for f in rasters if f.startswith(LOGIN_PREVIEWS) and f.endswith(".jpg")]
+    rasters = [f for f in rasters if f not in previews]
+    themes = {"nexus"} | {p.name for p in (REPO_ROOT / "desktop/sddm/variants").iterdir() if p.is_dir()}
+    names = {Path(f).stem for f in previews}
+    if names != themes:
+        r.fail(f"login previews {sorted(names)} do not match the login themes {sorted(themes)}")
+    for f in previews:
+        if (REPO_ROOT / f).stat().st_size > LOGIN_PREVIEW_MAX_BYTES:
+            r.fail(f"{f}: larger than {LOGIN_PREVIEW_MAX_BYTES // 1024} KB")
     if rasters:
         r.fail(f"raster files committed (render them at build time instead): {rasters}")
     else:
