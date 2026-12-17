@@ -1,10 +1,19 @@
-# Private Cloud -- Forge self-service portal (independent project: thrinadsanjay/ForgeCloud).
+# Private Cloud -- Nexus Forge self-service portal (independent project: thrinadsanjay/ForgeCloud,
+# formerly "Forge"; the repository may be renamed NexusForge, GitHub redirects the old URL).
+#
+# The pin below is the last Forge release (Proxmox VE only). When the first Nexus Forge release
+# is published on ForgeCloud `main`, move source_ref/version to it and in the same change:
+#   - config: FORGE_ADMIN_PASSWORD -> NEXUS_FORGE_ADMIN_PASSWORD
+#   - compose.nexusos.yaml: service `forge` -> `nexus-forge`
+#   - backup_volumes: forge-db -> nexus-forge-db (existing installs: see "Upgrading from Forge"
+#     in the release README)
+#   - capabilities += kvm-provider; permissions += network:ssh-hypervisors; notes: KVM provider
 id: private-cloud
-name: Private Cloud (Forge)
+name: Private Cloud (Nexus Forge)
 version: "924e6ec"
-summary: Self-service portal for provisioning VMs and containers on Proxmox VE.
+summary: Nexus Forge self-service portal for provisioning VMs and containers on Proxmox VE.
 description: >-
-  Forge is a Node.js application with a PostgreSQL database. NexusOS deploys the published
+  Nexus Forge (formerly Forge) is a Node.js application with a PostgreSQL database. NexusOS deploys the published
   image from the release branch, pinned by digest, publishes the web UI on loopback only and
   generates all secrets.
 category: Infrastructure
@@ -37,7 +46,7 @@ dependencies:
   host_packages: [docker.io, docker-compose-v2, git]
   notes:
     - "Providers implemented upstream: Proxmox VE (API token or password)."
-    - "KVM/libvirt provider: not implemented in ForgeCloud yet."
+    - "KVM/libvirt provider (libvirt over SSH): implemented upstream in Nexus Forge, not in the pinned release yet."
 contract:
   api_endpoint: http://127.0.0.1:4100/api
   health_endpoint: http://127.0.0.1:4100/health
