@@ -90,6 +90,10 @@ class Controller(ModuleController):
         self.run(lambda: json.dumps(self._client().inspect_container(ident), indent=2), lambda t: self.set(inspect=t))
 
     @Slot(str)
+    def environment(self, ident: str) -> None:
+        self.run(lambda: {"id": ident, "vars": self._client().container_env(ident)}, lambda e: self.set(env=e))
+
+    @Slot(str)
     def stats(self, ident: str) -> None:
         self.run(lambda: {"id": ident, **self._client().stats(ident)}, lambda s: self.set(stats=s))
 

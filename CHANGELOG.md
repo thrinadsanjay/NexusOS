@@ -8,6 +8,9 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Container environment variables**: Containers → select a container → Variables (or the
+  Environment tab) lists its variables. Values whose names look like credentials (password, token,
+  secret, `*_KEY`, DSN, …) and passwords inside URLs are masked; the raw values never reach the UI.
 - **Three Nexus looks in System Settings → Colors & Themes**: Nexus (default), Nexus Midnight
   and Nexus Light on every page: Global Theme, Colors, Plasma Style, Window Decorations (Aurorae),
   Icons, Cursors, System Sounds and Splash Screen. All are generated from the design tokens; the

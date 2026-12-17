@@ -28,6 +28,28 @@ def redact_text(text: str) -> str:
     return text
 
 
+# Environment names that hold secrets without saying "password" or "token"
+# (SECRET_KEY, ENCRYPTION_KEY, SENTRY_DSN, PGPASSFILE is fine, DB_PWD...).
+_SECRET_ENV_NAME = re.compile(r"(^|_)(key|dsn|salt|pwd|pin|pat|otp)($|_)", re.I)
+
+
+def env_variables(entries: list[Any]) -> list[dict[str, Any]]:
+    """``NAME=value`` entries as ``{"name", "value", "secret"}``, secret values masked.
+
+    A value is masked when its name looks like a credential; other values still go through
+    :func:`redact_text`, which hides passwords inside URLs and ``key=value`` strings.
+    """
+    out = []
+    for entry in entries or []:
+        if not isinstance(entry, str):
+            continue
+        name, _sep, value = entry.partition("=")
+        secret = bool(SENSITIVE_KEY.search(name) or _SECRET_ENV_NAME.search(name))
+        shown = REDACTED if secret else redact_text(value)
+        out.append({"name": name, "value": shown, "secret": secret or shown != value})
+    return out
+
+
 def _redact_env_entry(entry: str) -> str:
     key, sep, _value = entry.partition("=")
     return f"{key}={REDACTED}" if sep and SENSITIVE_KEY.search(key) else entry

@@ -318,3 +318,31 @@ def test_api_version_negotiated_with_the_daemon(daemon, used):
         c.containers()
         assert c.api_version == used
     assert seen[-1] == f"/v{used}/containers/json"
+
+
+def test_container_environment_masks_secrets():
+    with engine.DockerClient(transport=docker_transport([])) as c:
+        env = c.container_env("web")
+    assert env == [
+        {"name": "DB_PASSWORD", "value": "***redacted***", "secret": True},
+        {"name": "PATH", "value": "/bin", "secret": False},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("entry", "shown", "secret"),
+    [
+        ("TZ=Europe/Berlin", "Europe/Berlin", False),
+        ("SECRET_KEY=abc", "***redacted***", True),
+        ("ENCRYPTION_KEY=abc", "***redacted***", True),
+        ("SENTRY_DSN=https://x@y/1", "***redacted***", True),
+        ("GITHUB_TOKEN=ghp_x", "***redacted***", True),
+        ("DATABASE_URL=postgres://app:hunter2@db/app", "postgres://app:***redacted***@db/app", True),
+        ("MONKEY=banana", "banana", False),
+        ("EMPTY=", "", False),
+    ],
+)
+def test_env_variables_redaction(entry, shown, secret):
+    from nexus_core.redact import env_variables
+
+    assert env_variables([entry]) == [{"name": entry.partition("=")[0], "value": shown, "secret": secret}]

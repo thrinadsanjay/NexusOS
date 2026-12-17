@@ -128,7 +128,7 @@ from typing import Any  # noqa: E402
 
 from nexus_core import validation  # noqa: E402
 from nexus_core.errors import DependencyMissingError, NexusError  # noqa: E402
-from nexus_core.redact import redact  # noqa: E402
+from nexus_core.redact import env_variables, redact  # noqa: E402
 
 DOCKER_SECURITY_NOTE = (
     "Docker administration is root-equivalent: anyone who can start containers can mount the host "
@@ -237,6 +237,11 @@ class DockerClient:
     def inspect_container(self, ident: str) -> dict:
         """Inspection output with environment values and credentials redacted."""
         return redact(self._json("GET", f"/containers/{validation.docker_id(ident)}/json"), redact_all_env=True)
+
+    def container_env(self, ident: str) -> list[dict]:
+        """The container's environment variables; credential values are masked."""
+        data = self._json("GET", f"/containers/{validation.docker_id(ident)}/json")
+        return env_variables((data.get("Config") or {}).get("Env") or [])
 
     def logs(self, ident: str, tail: int = 200, timestamps: bool = False) -> str:
         tail = max(1, min(int(tail), 5000))

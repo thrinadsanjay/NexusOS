@@ -52,13 +52,28 @@ Item {
                     }
                     NxButton { text: "Remove"; variant: "danger"; onClicked: confirm.ask("Remove container", "Remove '" + page.sel.name + "' (forced)? Named volumes are kept.", ["docker rm -f " + page.sel.name], "Remove", true, () => controller.containerAction(page.sel.name, "remove")) }
                     NxButton { text: "Logs"; onClicked: { controller.logs(page.sel.name); detailTabs.currentIndex = 0 } }
-                    NxButton { text: "Inspect"; onClicked: { controller.inspect(page.sel.name); detailTabs.currentIndex = 1 } }
+                    NxButton { text: "Variables"; onClicked: { controller.environment(page.sel.name); detailTabs.currentIndex = 1 } }
+                    NxButton { text: "Inspect"; onClicked: { controller.inspect(page.sel.name); detailTabs.currentIndex = 2 } }
                     NxButton { text: "Usage"; onClicked: controller.stats(page.sel.name) }
                     NxButton { text: "Terminal"; onClicked: controller.openShell(page.sel.name) }
                 }
                 Text { visible: !!d.stats; text: d.stats ? d.stats.id + ": CPU " + d.stats.cpu_percent + " %  ·  memory " + Theme.bytes(d.stats.memory_bytes) + (d.stats.memory_limit ? " / " + Theme.bytes(d.stats.memory_limit) : "") : ""; color: Theme.c.text; font.family: Theme.fontFamily }
-                NxTabBar { id: detailTabs; tabs: ["Logs", "Inspect (secrets redacted)"] }
-                NxLogView { Layout.fillWidth: true; Layout.preferredHeight: 200; text: detailTabs.currentIndex === 0 ? (d.logs || "") : (d.inspect || "") }
+                NxTabBar { id: detailTabs; tabs: ["Logs", "Environment", "Inspect (secrets redacted)"]
+                    // the variables follow the selected container while this tab is open
+                    onCurrentIndexChanged: if (currentIndex === 1 && page.sel) controller.environment(page.sel.name) }
+                Connections {
+                    target: containerTable
+                    function onCurrentIndexChanged() { if (detailTabs.currentIndex === 1 && page.sel) controller.environment(page.sel.name) }
+                }
+                NxLogView { visible: detailTabs.currentIndex !== 1; Layout.fillWidth: true; Layout.preferredHeight: 200; text: detailTabs.currentIndex === 0 ? (d.logs || "") : (d.inspect || "") }
+                NxTable {
+                    id: envTable
+                    visible: detailTabs.currentIndex === 1
+                    Layout.fillWidth: true; Layout.preferredHeight: 200
+                    rows: d.env && page.sel && d.env.id === page.sel.name ? d.env.vars : []
+                    emptyText: page.sel ? "No environment variables" : "Select a container"
+                    columns: [{ title: "Variable", role: "name", width: 0.3, mono: true }, { title: "Value (secrets hidden)", role: "value", width: 0.7, mono: true }]
+                }
             }
             ColumnLayout {
                 RowLayout {
