@@ -13,6 +13,9 @@ The Engineering Edition desktop has two persistent elements and nothing else:
  │▣ │  Virtual Machines (only if virt-manager is installed)    battery  │▮ │
  │☁ │  Cloud Platform                                        CPU/RAM/disk│% │
  │AI│  AI Assistant (only if Ollama is installed)                  expand│‹ │
+ │──│
+ │◆²│  Open applications without a shortcut (window count)
+ │──│
  │› │  All shortcuts (expanded launcher)                notification bell │🔔│
  └──┘                                                                   └──┘
 ```
@@ -24,6 +27,17 @@ The Engineering Edition desktop has two persistent elements and nothing else:
   application), *Remove from panel*, *Move up/down*; or the same in the launcher settings.
   Added applications are stored as `app:<desktop id>` in the widget's `items`. In a horizontal
   panel the icons form a row.
+  **Open applications:** applications that are running but have no shortcut appear under the
+  shortcuts (before *All shortcuts*), between two thin lines, with a badge when they have two or
+  more windows. Hovering any running application, shortcut or not, shows its windows: a live
+  picture of each (Wayland; the application icon on X11 or for a minimised window), the title and
+  a close button. Click a picture to switch to that window. Clicking the icon brings the last used
+  window forward; when the application is already in front it moves to its next window, and a
+  single window in front is minimised. Middle-click opens a new window. **Keep on panel** (in
+  the preview or the right-click menu) turns an open application into a shortcut. The section is
+  the `showRunning` setting of the lower launcher (*Shortcut settings… → Open applications*);
+  `runningSkip` (default `logo,home`) names the shortcuts of the upper launcher, so the Command
+  Center is not listed twice.
 * **Right: System Status rail.** Clock, date, network, Bluetooth, VPN, battery, CPU, memory, disk,
   expand, and the notification bell. A click (or Meta+Alt+S) opens the **System Status panel**:
   header with calendar, pin and settings; Wi-Fi/Bluetooth/VPN/notification tiles; the
@@ -42,7 +56,7 @@ and no extra daemon.
 | Part | Where | What it uses |
 |------|-------|--------------|
 | Layout | `desktop/panels/org.kde.plasma.desktop-layout.js` | two floating vertical panels (`left`, `right`), `lengthMode: fit`, `hiding: dodgewindows` (maximized windows use the full screen; the rail returns when the pointer touches its edge) |
-| Launcher rail | `desktop/plasmoids/org.nexusos.launcher` | TaskManager model (running dots, activation), `kstart` (launch), .desktop + `TryExec` (availability) |
+| Launcher rail | `desktop/plasmoids/org.nexusos.launcher` | TaskManager model (running dots, open applications, activation), KWin screencasting through PipeWire (window previews, `Thumbnail.qml`), `kioclient exec` (launch), .desktop + `TryExec` (availability) |
 | Application menu | `org.kde.plasma.kickoff` | upstream, NexusOS grid icon |
 | System Status | `desktop/plasmoids/org.nexusos.status` | see data sources |
 | Notification bell | `org.kde.plasma.notifications` | upstream; Plasma shows pop-ups only while this applet exists |

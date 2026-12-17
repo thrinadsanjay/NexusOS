@@ -100,6 +100,7 @@ var tools = left.addWidget("org.nexusos.launcher");
 tools.globalShortcut = "Meta+Alt+A";     /* expanded launcher (all shortcuts with names) */
 tools.currentConfigGroup = ["General"];
 tools.writeConfig("items", keptItems.length === 2 ? keptItems[1] : ["files", "terminal", "containers", "vms", "cloud", "ai", "more"]);
+tools.writeConfig("showRunning", true);  /* open applications without a shortcut, under the shortcuts */
 }
 
 /* ---------- Right: System Status rail + notification bell ---------- */

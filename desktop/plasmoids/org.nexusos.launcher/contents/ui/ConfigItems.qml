@@ -15,6 +15,10 @@ KCM.SimpleKCM {
     property var cfg_itemsDefault: []
     property var cfg_hiddenItems: []
     property var cfg_hiddenItemsDefault: []
+    property bool cfg_showRunning
+    property bool cfg_showRunningDefault
+    property var cfg_runningSkip: []
+    property var cfg_runningSkipDefault: []
     readonly property var names: ({
         logo: i18n("NexusOS (Command Center)"), home: i18n("Show Desktop"), files: i18n("Nexus Vault (files)"), terminal: i18n("Nexus Shell (terminal)"),
         containers: i18n("Containers"), vms: i18n("Virtual Machines"), cloud: i18n("Cloud Platform"), ai: i18n("AI Assistant"),
@@ -100,6 +104,14 @@ KCM.SimpleKCM {
                 QQC2.ToolButton { visible: parent.app; icon.name: "list-remove"; onClicked: page.setShown(modelData, false); QQC2.ToolTip.text: i18n("Remove"); QQC2.ToolTip.visible: hovered }
             }
         }
+
+        Kirigami.Heading { level: 4; text: i18n("Open applications"); Layout.topMargin: Kirigami.Units.largeSpacing }
+        QQC2.CheckBox {
+            text: i18n("Show open applications that have no shortcut")
+            checked: page.cfg_showRunning
+            onToggled: page.cfg_showRunning = checked
+        }
+        QQC2.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.75; text: i18n("They appear under the shortcuts with a window count. Hover any running application to see its windows; right-click to keep it on the panel.") }
 
         Kirigami.Heading { level: 4; text: i18n("Add an application"); Layout.topMargin: Kirigami.Units.largeSpacing }
         Kirigami.SearchField {

@@ -240,3 +240,38 @@ def test_rails_dodge_windows_for_new_and_existing_users():
     assert 'panel.hiding = "dodgewindows"' in update
     rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
     assert "shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js" in rules
+
+
+def test_launcher_lists_open_applications_with_window_previews():
+    base = REPO_ROOT / "desktop/plasmoids/org.nexusos.launcher/contents"
+    config = (base / "config/main.xml").read_text()
+    # off by default: only the lower launcher of the left rail lists open applications
+    assert '<entry name="showRunning" type="Bool"><default>false</default>' in config
+    assert '<entry name="runningSkip" type="StringList"><default>logo,home</default>' in config
+    layout = (REPO_ROOT / "desktop/panels/org.kde.plasma.desktop-layout.js").read_text()
+    assert 'tools.writeConfig("showRunning", true)' in layout
+    assert 'head.writeConfig("showRunning"' not in layout
+    # existing desktops: a one-time update turns it on for the launcher ending in "more"
+    update = (REPO_ROOT / "desktop/panels/updates/nexusos-launcher-running-apps.js").read_text()
+    assert 'widgets("org.nexusos.launcher")' in update and 'writeConfig("showRunning", true)' in update
+    rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
+    assert "contents/updates/nexusos-launcher-running-apps.js" in rules
+
+    main = (base / "ui/main.qml").read_text()
+    rail = (base / "ui/Rail.qml").read_text()
+    previews = (base / "ui/WindowPreviews.qml").read_text()
+    thumb = (base / "ui/Thumbnail.qml").read_text()
+    # Wayland reports desktop ids, X11 window classes: both match a shortcut
+    assert "function appKeys(" in main and "LauncherUrlWithoutIcon" in main
+    # the widget-wide tooltip would hide every icon's own tooltip
+    assert 'toolTipMainText: ""' in main
+    # one shared previews item, used as the tooltip of every running icon
+    assert "WindowPreviews { id: previews }" in rail and "mainItem: previews" in rail
+    assert "Plasmoid.configuration.showRunning" in rail
+    # live pictures through KWin screencasting, loaded by file so a missing PipeWire module
+    # only costs the picture, and only while the tooltip is on screen
+    assert "ScreencastingRequest" in thumb and "PipeWireSourceItem" in thumb
+    assert 'source: "Thumbnail.qml"' in previews and "previews.shown" in previews
+    assert "org.kde.pipewire" not in previews and "org.kde.pipewire" not in rail
+    # "Keep on panel" looks the .desktop file up instead of trusting an X11 window class
+    assert 'run("pin"' in main and "StartupWMClass" in main

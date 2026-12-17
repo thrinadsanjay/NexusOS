@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Icon-only shortcuts in a vertical panel: hover for the name, click to start (or bring the
- * running window forward), a dot marks running applications (TaskManager model). Optional
+ * running window forward), a dot marks running applications (TaskManager model). Hovering a
+ * running application shows its windows (live previews, close buttons). With showRunning, open
+ * applications that have no shortcut are listed under the shortcuts, with a window count. Optional
  * tools appear only when installed: an entry is shown when one of its .desktop files exists
  * and its TryExec program is present (checked at start-up and every few minutes).
  * The "more" entry opens the expanded launcher: every shortcut with its name and description.
@@ -27,6 +29,10 @@ PlasmoidItem {
     fullRepresentation: Expanded {}
     Plasmoid.icon: "nexusos"
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
+    // Every icon has its own tooltip (name, or the windows of a running application); the
+    // widget-wide "NexusOS Launcher" tooltip would cover them.
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     // ------------------------------------------------------------------ catalogue
     // desktop: candidate .desktop ids (first installed wins); action: built-in behaviour.
@@ -99,6 +105,8 @@ PlasmoidItem {
     }
 
     // ------------------------------------------------------------------ running applications
+    // One row per application (windows grouped). Pinned shortcuts get a dot and window previews;
+    // applications without a shortcut here are listed under the shortcuts (showRunning).
     TaskManager.TasksModel {
         id: tasks
         groupMode: TaskManager.TasksModel.GroupApplications
@@ -106,21 +114,137 @@ PlasmoidItem {
         filterByScreen: false
         filterByActivity: false
         filterNotMinimized: false
-        onCountChanged: root.refreshRunning()
-        onDataChanged: root.refreshRunning()
+        onCountChanged: refreshTimer.restart()
+        onDataChanged: refreshTimer.restart()
+        onRowsInserted: refreshTimer.restart()
+        onRowsRemoved: refreshTimer.restart()
+        onLayoutChanged: refreshTimer.restart()
     }
-    property var running: ({})   // desktop id -> { row, active }
-    function refreshRunning() {
+    Timer { id: refreshTimer; interval: 60; onTriggered: root.refreshRunning() }
+    readonly property var roles: TaskManager.AbstractTasksModel
+    property var running: ({})       // match key (see appKeys) -> { row, appId, title, icon, active, count, demands }
+    property var otherRunning: []    // running applications without a shortcut on this launcher
+    property int runningRevision: 0  // bumped on every refresh: window previews re-read the model
+    property string runningSig: ""
+    property string otherRunningSig: ""
+
+    // Match keys of an application: its desktop id and the id's last part, lower case. Wayland
+    // reports the desktop id ("org.kde.konsole"), X11 often only the window class ("konsole").
+    function appKeys(desktopId) {
+        const id = String(desktopId || "").replace(/\.desktop$/, "").toLowerCase()
+        if (!id) return []
+        const last = id.slice(id.lastIndexOf(".") + 1)
+        return last && last !== id ? [id, last] : [id]
+    }
+    function taskKeys(idx) {
+        const keys = appKeys(tasks.data(idx, roles.AppId))
+        const url = String(tasks.data(idx, roles.LauncherUrlWithoutIcon) || "")
+        const file = url.slice(url.lastIndexOf("/") + 1).replace(/^applications:/, "")
+        for (const k of appKeys(file)) if (keys.indexOf(k) < 0) keys.push(k)
+        return keys
+    }
+    function pinnedKeys() {
         const out = {}
+        for (const id of visibleItems.concat(cfg.runningSkip || [])) for (const k of appKeys(installed[id])) out[k] = true
+        return out
+    }
+    function refreshRunning() {
+        const out = {}, others = []
+        const pinned = pinnedKeys()
         for (let i = 0; i < tasks.count; i++) {
             const idx = tasks.makeModelIndex(i)
-            if (tasks.data(idx, TaskManager.AbstractTasksModel.IsLauncher)) continue
-            const appId = String(tasks.data(idx, TaskManager.AbstractTasksModel.AppId) || "").replace(/\.desktop$/, "")
-            if (appId) out[appId] = { row: i, active: !!tasks.data(idx, TaskManager.AbstractTasksModel.IsActive) }
+            if (tasks.data(idx, roles.IsLauncher) || tasks.data(idx, roles.IsStartup)) continue
+            const appId = String(tasks.data(idx, roles.AppId) || "").replace(/\.desktop$/, "")
+            // desktop file id from the launcher URL when known (X11 AppId may be a window class)
+            const url = String(tasks.data(idx, roles.LauncherUrlWithoutIcon) || "")
+            const file = url.endsWith(".desktop") ? url.slice(url.lastIndexOf("/") + 1).replace(/^applications:/, "").replace(/\.desktop$/, "") : ""
+            const g = {
+                row: i,
+                appId: file || appId,
+                title: String(tasks.data(idx, roles.AppName) || tasks.data(idx, Qt.DisplayRole) || appId),
+                icon: tasks.data(idx, Qt.DecorationRole),
+                active: !!tasks.data(idx, roles.IsActive),
+                count: Math.max(1, Number(tasks.data(idx, roles.ChildCount) || 0)),
+                demands: !!tasks.data(idx, roles.IsDemandingAttention)
+            }
+            const keys = taskKeys(idx)
+            for (const k of keys) if (!out[k]) out[k] = g
+            if (!keys.some(k => pinned[k])) others.push(g)
         }
-        running = out
+        // Reassign only on a real change: a new list rebuilds the rail icons (and closes an open
+        // preview), while window titles change all the time.
+        const sig = g => [g.appId, g.row, g.count, g.active, g.demands].join("|")
+        const outSig = Object.keys(out).sort().map(k => sig(out[k])).join(";")
+        const othersSig = others.map(sig).join(";")
+        if (outSig !== runningSig) { running = out; runningSig = outSig }
+        if (othersSig !== otherRunningSig) { otherRunning = others; otherRunningSig = othersSig }
+        runningRevision++
     }
-    function runningOf(id) { return installed[id] ? running[installed[id]] : undefined }
+    function runningOf(id) {
+        for (const k of appKeys(installed[id])) if (running[k]) return running[k]
+        return undefined
+    }
+    function groupAt(row) {
+        for (const g of Object.values(running).concat(otherRunning)) if (g.row === row) return g
+        return null
+    }
+    // Windows of an application row: { index, title, active, minimized, uuid, last }.
+    function windowsOf(row) {
+        if (row < 0 || row >= tasks.count) return []
+        const parent = tasks.makeModelIndex(row)
+        const n = Number(tasks.data(parent, roles.ChildCount) || 0)
+        const list = []
+        for (let j = 0; j < Math.max(n, 1); j++) {
+            const idx = n > 0 ? tasks.makeModelIndex(row, j) : parent
+            const ids = tasks.data(idx, roles.WinIdList) || []
+            list.push({
+                index: idx,
+                title: String(tasks.data(idx, Qt.DisplayRole) || ""),
+                active: !!tasks.data(idx, roles.IsActive),
+                minimized: !!tasks.data(idx, roles.IsMinimized),
+                uuid: ids.length > 0 ? String(ids[0]) : "",
+                last: tasks.data(idx, roles.LastActivated)
+            })
+        }
+        return list
+    }
+    // Click on a running application: bring its last used window forward; with several windows
+    // and one already in front, go to the next; a single window already in front is minimised.
+    function activateRow(row) {
+        const wins = windowsOf(row)
+        if (wins.length === 0) return
+        const current = wins.findIndex(w => w.active)
+        if (current >= 0 && wins.length === 1) { tasks.requestToggleMinimized(wins[0].index); return }
+        let pick = 0
+        if (current >= 0) pick = (current + 1) % wins.length
+        else for (let j = 1; j < wins.length; j++) if (wins[j].last > wins[pick].last) pick = j
+        tasks.requestActivate(wins[pick].index)
+        root.expanded = false
+    }
+    function activateWindow(index) { tasks.requestActivate(index); root.expanded = false }
+    function closeWindow(index) { tasks.requestClose(index) }
+    function newWindow(row) { tasks.requestNewInstance(tasks.makeModelIndex(row)) }
+    function closeRow(row) { tasks.requestClose(tasks.makeModelIndex(row)) }
+    // An open application can become a shortcut. Its .desktop file is looked up first: X11 may
+    // report only the window class ("kate" for org.kde.kate.desktop, or a StartupWMClass).
+    function canPin(appId) { return !!appId && appIdPattern.test("app:" + appId) && (cfg.items || []).indexOf("app:" + appId) < 0 }
+    function pin(appId) {
+        if (!canPin(appId)) return
+        // appId matched appIdPattern: letters, digits, ".", "_" and "-" only
+        run("pin", 'a=' + appId + '; dirs="${XDG_DATA_HOME:-$HOME/.local/share} $(echo "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr : " ")"; '
+            + 'for dir in $dirs; do for f in "$dir/applications/$a.desktop" "$dir"/applications/*."$a".desktop; do '
+            + '[ -f "$f" ] && { basename "$f" .desktop; exit 0; }; done; done; '
+            + 'for dir in $dirs; do f=$(grep -lix "StartupWMClass=$a" "$dir"/applications/*.desktop 2>/dev/null | head -1); '
+            + '[ -n "$f" ] && { basename "$f" .desktop; exit 0; }; done')
+    }
+    function addShortcut(desktopId) {
+        const id = "app:" + desktopId
+        if (!appIdPattern.test(id) || (cfg.items || []).indexOf(id) >= 0) return
+        const list = (cfg.items || []).slice()
+        const more = list.indexOf("more")   // keep "All shortcuts" last
+        if (more >= 0) list.splice(more, 0, id); else list.push(id)
+        cfg.items = list
+    }
 
     // ------------------------------------------------------------------ actions
     function activate(id) {
@@ -128,7 +252,7 @@ PlasmoidItem {
         if (e.action === "desktop") { run("launch", "qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut 'Show Desktop'"); return }
         if (e.action === "expand") { root.expanded = !root.expanded; return }
         const r = runningOf(id)
-        if (r) { tasks.requestActivate(tasks.makeModelIndex(r.row)); root.expanded = false; return }
+        if (r) { activateRow(r.row); return }
         launch(id)
     }
     function launch(id) {
@@ -155,6 +279,11 @@ PlasmoidItem {
             const tag = tags[source]
             delete tags[source]
             disconnectSource(source)
+            if (tag === "pin") {
+                const found = (data["stdout"] || "").trim().split("\n")[0]
+                if (found) root.addShortcut(found)
+                return
+            }
             if (tag === "installed") {
                 const map = {}
                 const apps = {}

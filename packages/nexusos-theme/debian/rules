@@ -24,6 +24,8 @@ override_dh_auto_install:
 	# One-time Plasma updates for existing users (layout changes after the first login)
 	install -D -m 0644 shell-updates/nexusos-rails-dodge-windows.js \
 	  $(P)/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js
+	install -D -m 0644 shell-updates/nexusos-launcher-running-apps.js \
+	  $(P)/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-launcher-running-apps.js
 	# Desktop widgets: launcher rail and System Status panel
 	set -e; for w in org.nexusos.launcher org.nexusos.status; do \
 	  (cd plasmoids && find $$w -type f) | while read -r f; do \

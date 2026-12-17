@@ -10,5 +10,11 @@
       <default>files,terminal,containers,vms,cloud,ai,more</default>
     </entry>
     <entry name="hiddenItems" type="StringList"><default></default></entry>
+    <!-- Show open applications that have no shortcut here, under the shortcuts (before "more").
+         The NexusOS layout turns it on for the lower launcher of the left rail only. -->
+    <entry name="showRunning" type="Bool"><default>false</default></entry>
+    <!-- Shortcuts kept on another launcher of the rail: their windows are not listed again under
+         the running applications here. Same entry ids as "items". -->
+    <entry name="runningSkip" type="StringList"><default>logo,home</default></entry>
   </group>
 </kcfg>

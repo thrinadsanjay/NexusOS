@@ -94,6 +94,7 @@ EXPECTED_PATHS = {
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/defaults",
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/layouts/org.kde.plasma.desktop-layout.js",
         "./usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js",
+        "./usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-launcher-running-apps.js",
         "./usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop/contents/previews/preview.png",
         "./usr/share/color-schemes/Nexus.colors",
         "./usr/share/icons/Nexus/index.theme",

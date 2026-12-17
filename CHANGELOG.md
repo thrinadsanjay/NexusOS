@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Open applications on the launcher rail**: applications without a shortcut appear under the
+  shortcuts with a window count, and hovering any running application shows live previews of its
+  windows (switch, close, "Keep on panel"). Existing desktops get it through a one-time Plasma
+  update (`nexusos-launcher-running-apps.js`).
 - **Four login screens, chosen in Settings**: Aurora Glass (default), Centered Minimal,
   Engineering Console and User Spotlight, all from one SDDM greeter. Command Center → System
   Settings → Login screen shows a preview of each; the choice is written by the new admin
