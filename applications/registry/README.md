@@ -17,7 +17,7 @@ Rules enforced by the schema:
 
 | id | status | source |
 |----|--------|--------|
-| private-cloud | unavailable | waiting for the first ForgeCloud image release |
+| private-cloud | experimental | ForgeCloud release `main` @ 4602175 (image sha-924e6ec) |
 | nexusops | experimental | NexusOps release `main` @ 7a0df1b (images sha-d1ea7ab) |
 | cloud-desktop | experimental | CloudDesk release `main` @ b95faec (images sha-b09a0de) |
 | open-webui | available | ghcr.io/open-webui/open-webui:v0.13.3 |

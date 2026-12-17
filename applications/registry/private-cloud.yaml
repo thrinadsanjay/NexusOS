@@ -1,29 +1,31 @@
 # Private Cloud -- Forge self-service portal (independent project: thrinadsanjay/ForgeCloud).
 id: private-cloud
 name: Private Cloud (Forge)
-version: "c7daf85"
+version: "924e6ec"
 summary: Self-service portal for provisioning VMs and containers on Proxmox VE.
 description: >-
   Forge is a Node.js application with a PostgreSQL database. NexusOS deploys the published
   image from the release branch, pinned by digest, publishes the web UI on loopback only and
   generates all secrets.
 category: Infrastructure
-status: unavailable
+status: experimental
 status_reason: >-
-  Waiting for the first image release of ForgeCloud (its main branch, written by CI from
-  the code branch). NexusOS installs applications from release images only and never
-  downloads or builds their source code.
+  Release image not yet validated end to end on NexusOS. ForgeCloud implements a Proxmox VE
+  provider only; connect Proxmox on Forge's Settings page after signing in as admin with
+  FORGE_ADMIN_PASSWORD.
 homepage: https://github.com/thrinadsanjay/ForgeCloud
 deployment:
   method: compose
   project: nexus-private-cloud
+  source_repo: https://github.com/thrinadsanjay/ForgeCloud
+  source_ref: 4602175f971fb28450c3ef8846c7e9e0920f3920
+  upstream_compose: compose.yml
   files: [compose.nexusos.yaml]
   backup_volumes: [forge-db]
 config:
   - {key: DB_PASSWORD, secret: true, generate: password, description: PostgreSQL password}
   - {key: JWT_SECRET, secret: true, generate: token, description: Session signing key}
   - {key: FORGE_ADMIN_PASSWORD, secret: true, generate: password, description: First-run admin password}
-  - {key: PROXMOX_HOST, description: Proxmox VE host (configure later in the app Settings page), default: ""}
 ports:
   - {name: web, host_port: 4100}
 health:
