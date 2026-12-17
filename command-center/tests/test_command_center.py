@@ -237,16 +237,22 @@ def test_optional_tools_appear_in_the_sidebar_only_when_installed():
     from nexus_center.app import discover_modules, sidebar_modules
 
     modules = discover_modules(MODULES)
-    nothing = [m["id"] for m in sidebar_modules(modules, which=lambda _c: None)]
+    nothing = [m["id"] for m in sidebar_modules(modules, which=lambda _c: None, installed_apps=list)]
     assert "containers" not in nothing and "ai" not in nothing and "gateway" not in nothing
     assert "notifications" not in nothing  # the header bell replaces the sidebar entry
     assert "overview" in nothing and "files" in nothing and "packages" in nothing
     everything = [m["id"] for m in sidebar_modules(modules, which=lambda c: f"/usr/bin/{c}")]
     assert {"containers", "ai", "gateway"} <= set(everything)
     podman_only = [
-        m["id"] for m in sidebar_modules(modules, which=lambda c: "/usr/bin/podman" if c == "podman" else None)
+        m["id"]
+        for m in sidebar_modules(
+            modules, which=lambda c: "/usr/bin/podman" if c == "podman" else None, installed_apps=list
+        )
     ]
     assert "containers" in podman_only and "ai" not in podman_only
+    # Ollama as a Nexus Application (a container): no ollama program on the host, AI page shown
+    ollama_app = [m["id"] for m in sidebar_modules(modules, which=lambda _c: None, installed_apps=lambda: ["ollama"])]
+    assert "ai" in ollama_app and "containers" not in ollama_app
 
 
 def test_files_quick_access_and_new_folder(tmp_path):

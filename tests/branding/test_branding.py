@@ -120,11 +120,16 @@ def test_launcher_tools_have_desktop_entries_gated_by_tryexec():
     apps = REPO_ROOT / "packages/nexusos-desktop/applications"
     for name, tryexec in (
         ("org.nexusos.containers.desktop", "docker"),
-        ("org.nexusos.ai-assistant.desktop", "ollama"),
+        # Ollama may run as a Nexus Application (container) with no ollama program on the host;
+        # the AI page explains how to install it when it is missing.
+        ("org.nexusos.ai-assistant.desktop", "nexus-center"),
         ("org.nexusos.cloud.desktop", "nexus-center"),
     ):
         entry = (apps / name).read_text()
         assert f"TryExec={tryexec}\n" in entry and "Exec=nexus-center --page " in entry
+    # the old terminal-only "Nexus AI" entry opens the same page and stays out of the menu
+    old_ai = (apps / "org.nexusos.ai.desktop").read_text()
+    assert "Exec=nexus-center --page ai\n" in old_ai and "NoDisplay=true\n" in old_ai
     launcher = (REPO_ROOT / "desktop/plasmoids/org.nexusos.launcher/contents/ui/main.qml").read_text()
     for desktop_id in ("org.nexusos.containers", "org.nexusos.ai-assistant", "org.nexusos.cloud", "virt-manager"):
         assert f'"{desktop_id}"' in launcher

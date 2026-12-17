@@ -70,18 +70,41 @@ def discover_modules(root: Path | None = None) -> list[dict[str, Any]]:
     return sorted(found, key=lambda m: m.get("order", 100))
 
 
-def module_available(meta: dict[str, Any], which: Callable[[str], str | None] = shutil.which) -> bool:
-    """A module with ``requires.commands`` is shown only once one of those programs is installed."""
-    commands = (meta.get("requires") or {}).get("commands") or []
-    return not commands or any(which(c) for c in commands)
+def _installed_apps() -> list[str]:
+    try:
+        from nexus_core.apps import lifecycle
+
+        return lifecycle.installed_ids()
+    except Exception:  # the sidebar never fails over this
+        return []
 
 
-def sidebar_modules(modules: list[dict[str, Any]], which: Callable[[str], str | None] = shutil.which) -> list[dict]:
+def module_available(
+    meta: dict[str, Any],
+    which: Callable[[str], str | None] = shutil.which,
+    installed_apps: Callable[[], list[str]] = _installed_apps,
+) -> bool:
+    """A module with ``requires`` is shown once one of ``requires.commands`` is installed on the
+    host or one of ``requires.apps`` is installed as a Nexus Application (e.g. Ollama in a
+    container, with no ``ollama`` program on the host)."""
+    requires = meta.get("requires") or {}
+    commands = requires.get("commands") or []
+    apps = requires.get("apps") or []
+    if not commands and not apps:
+        return True
+    return any(which(c) for c in commands) or bool(apps and set(apps) & set(installed_apps()))
+
+
+def sidebar_modules(
+    modules: list[dict[str, Any]],
+    which: Callable[[str], str | None] = shutil.which,
+    installed_apps: Callable[[], list[str]] = _installed_apps,
+) -> list[dict]:
     """Modules for the navigation: installed tools only; the bell replaces the Notifications entry."""
     return [
         {k: v for k, v in m.items() if k != "dir"}
         for m in modules
-        if m.get("sidebar", True) and module_available(m, which)
+        if m.get("sidebar", True) and module_available(m, which, installed_apps)
     ]
 
 

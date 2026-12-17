@@ -8,6 +8,11 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Fixed
+- Local AI: "Nexus AI" in the menu opened a terminal with `nexus ai status` only; it now opens
+  the Command Center AI page (chat and models) and is hidden in favour of "Nexus AI Assistant",
+  which offers the terminal status as a right-click action. The AI page, its menu entry and its
+  sidebar item no longer require an `ollama` program on the host: Ollama installed as a Nexus
+  Application (a container) counts, and the "not installed" banner is gone while Ollama answers.
 - Gateway: saving a route with an invalid field (e.g. an upper-case route id) failed silently and
   closed the dialog; the dialog now stays open and names the problem, and route ids are typed in
   lower case.

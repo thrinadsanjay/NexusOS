@@ -2,11 +2,14 @@
 Type=Application
 Version=1.5
 Name=Nexus AI
-GenericName=NexusOS CLI
-Comment=Local AI (Ollama) status and installed models
-Exec=konsole --profile Nexus --hold -e nexus ai status
-TryExec=nexus
+GenericName=Local AI Chat
+Comment=Chat with local models (Ollama) in the Nexus Command Center
+Exec=nexus-center --page ai
+TryExec=nexus-center
 Icon=nexus-ai
 Terminal=false
 Categories=Utility;
 Keywords=nexus;nexusos;
+StartupWMClass=nexus-center
+# Kept for shortcuts that point at it; "Nexus AI Assistant" is the menu entry.
+NoDisplay=true

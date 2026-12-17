@@ -4,9 +4,14 @@ Name=Nexus AI Assistant
 GenericName=Local AI Chat
 Comment=Chat with local models (Ollama) in the Nexus Command Center
 Exec=nexus-center --page ai
-TryExec=ollama
+TryExec=nexus-center
 Icon=nexus-ai
 Terminal=false
 Categories=Development;
 Keywords=ai;llm;ollama;chat;assistant;
 StartupWMClass=nexus-center
+Actions=status;
+
+[Desktop Action status]
+Name=Ollama status in a terminal
+Exec=konsole --profile Nexus --hold -e nexus ai status

@@ -24,7 +24,7 @@ Item {
         }
         NxBanner {
             kind: "info"
-            text: d.status && !d.status.cli_installed ? "Ollama is not installed. Install it from the official instructions (" + d.installDoc + ") after reviewing the script, or use the Local AI profile. Models are never downloaded automatically." : ""
+            text: d.status && !d.status.cli_installed && !page.online ? "Ollama is not installed. Install the Ollama application in Nexus Applications, use the Local AI profile, or install it from the official instructions (" + d.installDoc + ") after reviewing the script. Models are never downloaded automatically." : ""
         }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
         NxTabBar { id: tabs; Layout.fillWidth: true; tabs: ["Chat", "Models"] }
@@ -59,7 +59,7 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    NxEmptyState { visible: !d.conversation; Layout.alignment: Qt.AlignCenter; title: page.online ? ((d.models || []).length ? "Start a conversation" : "No models installed") : "Ollama is not running"; message: page.online && !(d.models || []).length ? "Download a model in the Models tab, e.g. llama3.2:3b (≈2 GB)." : (page.online ? "" : "Start ollama.service, or install Ollama as described above. Nothing runs until you do.") }
+                    NxEmptyState { visible: !d.conversation; Layout.alignment: Qt.AlignCenter; title: page.online ? ((d.models || []).length ? "Start a conversation" : "No models installed") : "Ollama is not running"; message: page.online && !(d.models || []).length ? "Download a model in the Models tab, e.g. llama3.2:3b (≈2 GB)." : (page.online ? "" : "Start Ollama: the Ollama application in Nexus Applications, or ollama.service. Nothing runs until you do.") }
                     RowLayout {
                         visible: !!d.conversation
                         Text { text: d.conversation ? d.conversation.model : ""; color: Theme.c.textSecondary; font.family: Theme.monoFamily; Layout.fillWidth: true }

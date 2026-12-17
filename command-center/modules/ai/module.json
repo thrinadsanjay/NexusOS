@@ -11,6 +11,9 @@
     "commands": [
       "ollama"
     ],
-    "hint": "Install Ollama to use local models"
+    "apps": [
+      "ollama"
+    ],
+    "hint": "Install Ollama (Nexus Applications or the Local AI profile) to use local models"
   }
 }
