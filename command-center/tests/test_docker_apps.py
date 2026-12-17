@@ -130,8 +130,10 @@ def test_compose_argv_and_env_file(tmp_path, monkeypatch):
 def test_repository_registry_is_valid():
     apps = registry.load_registry()
     assert set(apps) == {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui", "ollama"}
-    assert apps["ansible-ui"].status == "experimental" and apps["ansible-ui"].installable
-    assert apps["ansible-ui"].deployment.source_repo == "https://github.com/thrinadsanjay/AnsibleUI"
+    # The user's own applications wait for their first image release; none points at source code.
+    for app_id in ("ansible-ui", "cloud-desktop", "nexusops", "private-cloud"):
+        assert apps[app_id].status == "unavailable" and not apps[app_id].installable
+        assert apps[app_id].deployment.source_repo is None
     for app in apps.values():
         for port in app.ports:
             assert port.bind == "127.0.0.1"
@@ -149,7 +151,8 @@ def test_nexusops_override_removes_docker_socket(repo_root):
     "mutation",
     [
         lambda d: d["ports"].append({"name": "x", "host_port": 1, "bind": "0.0.0.0"}),
-        lambda d: d["deployment"].update(source_ref="main"),
+        lambda d: d["deployment"].update(source_repo="https://github.com/a/b", source_ref="main"),
+        lambda d: d["deployment"].update(build_from_source=True),
         lambda d: d.update(status="planned", status_reason=""),
         lambda d: d.update(health={"url": "http://10.0.0.1:80/"}),
     ],
@@ -449,38 +452,64 @@ def test_release_problems(tmp_path):
         assert text in problems
 
 
-def test_image_release_needs_a_pinned_repository():
+def test_a_release_is_pinned_and_names_a_top_level_compose_file():
     from nexus_core.apps.registry import Deployment
 
-    with pytest.raises(ValueError, match="image_release"):
-        Deployment(project="nexus-x", image_release=True)
-    with pytest.raises(ValueError, match="image_release"):
+    with pytest.raises(ValueError, match="compose file"):
+        Deployment(project="nexus-x", source_repo="https://github.com/a/b", source_ref="a" * 40)
+    with pytest.raises(ValueError, match="compose file"):
+        Deployment(
+            project="nexus-x", source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="src/c.yml"
+        )
+    with pytest.raises(ValueError):
         Deployment(
             project="nexus-x",
-            image_release=True,
             source_repo="https://github.com/a/b",
             source_ref="a" * 40,
             upstream_compose="compose.yml",
             build_from_source=True,
         )
     Deployment(
-        project="nexus-x",
-        image_release=True,
-        source_repo="https://github.com/a/b",
-        source_ref="a" * 40,
-        upstream_compose="compose.yml",
+        project="nexus-x", source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="compose.yml"
     )
+
+
+def test_fetch_release_keeps_only_release_files(mini_registry, monkeypatch, tmp_path):
+    """Whatever the pinned commit holds, only the release files stay on disk: no code, no .git."""
+    data = yaml.safe_load((mini_registry / "registry/hello.yaml").read_text())
+    data["deployment"].update(source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="compose.yml")
+    (mini_registry / "registry/hello.yaml").write_text(yaml.safe_dump(data))
+    app = lifecycle.get("hello", mini_registry)
+
+    def fake_run(cmd, timeout=0, **kw):
+        if cmd[1] == "init":
+            work = Path(cmd[-1])
+            (work / ".git").mkdir()
+            (work / "compose.yml").write_text("services: {}\n")
+            (work / ".env.example").write_text("A=\n")
+            (work / "config").mkdir()
+            (work / "config" / "app.conf").write_text("x")
+            (work / "src").mkdir()
+            (work / "src" / "server.js").write_text("code")
+            (work / "Dockerfile").write_text("FROM x")
+        return runner.CommandResult(cmd, 0, "", "")
+
+    monkeypatch.setattr(lifecycle.runner, "run", fake_run)
+    d = tmp_path / "hello"
+    (d / "src").mkdir(parents=True)  # a source checkout left by an older NexusOS
+    (d / "src" / "main.py").write_text("old code")
+    lifecycle._fetch_release(app, d)
+    assert sorted(p.name for p in d.iterdir()) == ["release"]
+    assert sorted(p.name for p in (d / "release").iterdir()) == [".env.example", "compose.yml", "config"]
 
 
 def test_install_refuses_a_release_that_builds(mini_registry, monkeypatch):
     data = yaml.safe_load((mini_registry / "registry/hello.yaml").read_text())
-    data["deployment"].update(
-        source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="compose.yml", image_release=True
-    )
+    data["deployment"].update(source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="compose.yml")
     (mini_registry / "registry/hello.yaml").write_text(yaml.safe_dump(data))
     actions = []
     _fake_compose(monkeypatch, actions)
-    monkeypatch.setattr(lifecycle, "_fetch_source", lambda app, target: target.mkdir(parents=True, exist_ok=True))
+    monkeypatch.setattr(lifecycle, "_fetch_release", lambda app, d: (d / "release").mkdir(parents=True, exist_ok=True))
     monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {"web": {"image": "x:1", "build": {}}}})
     with pytest.raises(NexusError, match="cannot be deployed"):
         lifecycle.install("hello", root=mini_registry)

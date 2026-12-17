@@ -96,7 +96,7 @@ def test_apps_list_and_status(cli):
     ids = {item["app"]["id"] for item in data}
     assert {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui", "ollama"} == ids
     status = cli("apps", "status", "ansible-ui")
-    assert status.exit_code == 0 and "experimental" in status.output
+    assert status.exit_code == 0 and "unavailable" in status.output
     assert cli("apps", "install", "nope", "--yes").exit_code == 1
 
 

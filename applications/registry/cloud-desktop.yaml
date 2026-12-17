@@ -4,24 +4,19 @@ name: Cloud Desktop
 version: "9fe2ed4"
 summary: HTML5 remote desktop gateway (guacamole-lite + guacd) for this machine's xrdp session.
 description: >-
-  Architecture from the source repository (Development branch): browser -> Node.js
-  gateway (guacamole-lite) -> guacd -> RDP -> host xrdp on port 3389. NexusOS builds
-  the gateway image at a pinned commit and publishes it on loopback only.
+  Browser -> Node.js gateway (guacamole-lite) -> guacd -> RDP -> host xrdp on port 3389.
+  NexusOS deploys the published images from the release branch, pinned by digest, on
+  loopback only.
 category: Remote access
-status: experimental
+status: unavailable
 status_reason: >-
-  Install sets up the host: xrdp (listening on 127.0.0.1 only) with an X11 Plasma
-  session, and rootless Docker reaching it at 10.0.2.2. Needs rootless Docker. Not yet
-  validated end to end; Plasma does not run two sessions of the same user at once, so
-  sign in through Cloud Desktop with an account that is not logged in on the screen.
+  Waiting for the first image release of CloudDesk (its main branch, written by CI from
+  the code branch). NexusOS installs applications from release images only and never
+  downloads or builds their source code.
 homepage: https://github.com/thrinadsanjay/CloudDesk
 deployment:
   method: compose
   project: nexus-cloud-desktop
-  source_repo: https://github.com/thrinadsanjay/CloudDesk
-  source_ref: 9fe2ed4223d91ff83e34ab715a4ddbd70179efdf
-  build_from_source: true
-  upstream_compose: docker-compose.yml
   files: [compose.nexusos.yaml]
   backup_volumes: []
 config:

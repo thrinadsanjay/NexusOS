@@ -12,8 +12,8 @@ main (release branch, written by CI only)      develop (code, tests, Dockerfiles
 └── config/          optional, mounted read-only
 ```
 
-NexusOS pins a `main` commit in its registry (`deployment.image_release: true`), fetches that
-commit (a few small files, no source code), writes the app's private `.env`, and runs
+NexusOS pins a `main` commit in its registry, downloads that commit and keeps only its release
+files (compose file, .env.example, README.md, LICENSE, config/; no source code, no git history), writes the app's private `.env`, and runs
 `docker compose -p nexus-<id> -f compose.yml -f compose.nexusos.yaml --env-file .env up -d`.
 
 ## Contract for `main` (checked by NexusOS before anything starts)
@@ -47,12 +47,11 @@ deployment:
   project: nexus-<id>
   source_repo: https://github.com/thrinadsanjay/<Repo>
   source_ref: <main commit SHA, 40 characters>
-  image_release: true
   upstream_compose: compose.yml
   files: [compose.nexusos.yaml]
 ```
 
-with `config:` matching `.env.example`. Update in Command Center then pulls the new images and
+with `config:` matching `.env.example` and `status: experimental` (or `available`). Update in Command Center then pulls the new images and
 recreates the containers; data in named volumes is kept.
 
 ## Prompt for each application repository

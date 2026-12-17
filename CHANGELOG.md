@@ -7,8 +7,17 @@ All notable changes to NexusOS are documented here. The format follows
 
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
+### Changed
+- **No application code on disk.** Nexus Applications install only from release branches:
+  NexusOS downloads the pinned commit, keeps just its release files (compose file,
+  .env.example, README.md, LICENSE, config/) in `apps/<id>/release/` and deletes the
+  temporary checkout and any `src/` source tree from earlier versions. Building from source
+  (`build_from_source`, `up --build`) is removed. Ansible UI, Cloud Desktop, NexusOps and
+  Private Cloud show as unavailable until their first image release; their overrides only
+  force loopback ports. Uninstall stops a project by name, so older installs can be removed.
+
 ### Added
-- **Image releases for Nexus Applications** (`deployment.image_release`): an app's `main` branch
+- **Image releases for Nexus Applications**: an app's `main` branch
   holds only compose.yml, .env.example, README and config; NexusOS pulls the images (pinned by
   digest) instead of building, and checks the release before starting it. The contract and the
   CI/CD prompt for the application repositories are in `docs/app-release-contract.md`.

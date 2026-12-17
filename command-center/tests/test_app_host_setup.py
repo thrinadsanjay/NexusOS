@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from nexus_agent import ops
 from nexus_core import compose, runner
 from nexus_core.apps import host_setup, lifecycle, registry
@@ -163,16 +165,37 @@ def test_configure_rootless_writes_user_dropins(monkeypatch, tmp_path):
 
 
 # ------------------------------------------------------------------ install
-def test_install_prepares_the_host_then_deploys(monkeypatch, tmp_path):
+@pytest.fixture
+def released_registry(tmp_path):
+    """The real registry with Cloud Desktop pointing at an (imaginary) image release."""
+    root = tmp_path / "registry-copy"
+    shutil.copytree(registry.registry_dir(), root)
+    path = root / "registry" / "cloud-desktop.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["status"] = "experimental"
+    data["deployment"].update(
+        source_repo="https://github.com/thrinadsanjay/CloudDesk", source_ref="a" * 40, upstream_compose="compose.yml"
+    )
+    path.write_text(yaml.safe_dump(data))
+    return root
+
+
+def _fake_release(app, d):
+    (Path(d) / "release").mkdir(parents=True)
+    (Path(d) / "release" / "compose.yml").write_text("services: {}\n")
+
+
+def test_install_prepares_the_host_then_deploys(monkeypatch, tmp_path, released_registry):
     order = []
     plan = host_setup.HostPlan(packages=["xrdp"], xrdp_loopback=True, rdp_host="10.0.2.2", steps=["x"])
     monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], plan))
     monkeypatch.setattr(host_setup, "apply", lambda p, on_event=None: order.append("host"))
     monkeypatch.setattr(lifecycle, "_wait_listening", lambda port, seconds=20.0: order.append(f"port {port}") or True)
-    monkeypatch.setattr(lifecycle, "_fetch_source", lambda app, target: Path(target).mkdir(parents=True))
+    monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
+    monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: order.append("compose up"))
-    lifecycle.install("cloud-desktop")
+    lifecycle.install("cloud-desktop", root=released_registry)
     assert order == ["host", "port 3389", "compose up"]
     env = (lifecycle.app_dir("cloud-desktop") / ".env").read_text()
     assert "RDP_HOST=10.0.2.2" in env
@@ -199,22 +222,24 @@ def test_stream_passes_lines_live_and_reports_failures():
     assert slow.timed_out and not slow.ok
 
 
-def test_install_reports_its_steps(monkeypatch):
+def test_install_reports_its_steps(monkeypatch, released_registry):
     events = []
     plan = host_setup.HostPlan()
     monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], plan))
     monkeypatch.setattr(lifecycle, "_wait_listening", lambda port, seconds=20.0: True)
-    monkeypatch.setattr(lifecycle, "_fetch_source", lambda app, target: Path(target).mkdir(parents=True))
+    monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
+    monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
 
     def up(*a, on_line=None, **k):
         on_line("#5 [web 3/7] RUN npm ci")
 
     monkeypatch.setattr(compose, "run_action", up)
-    lifecycle.install("cloud-desktop", on_event=events.append)
+    lifecycle.install("cloud-desktop", root=released_registry, on_event=events.append)
     steps = [e["message"] for e in events if e["type"] == "step"]
     assert steps[0] == "checking requirements" and steps[-1] == "done"
-    assert any(s.startswith("building and starting") for s in steps)
+    assert "downloading and starting the containers" in steps
+    assert any(s.startswith("downloading the release files") for s in steps)
     assert {"type": "log", "line": "#5 [web 3/7] RUN npm ci"} in events
 
 

@@ -57,7 +57,7 @@ def compose_files(app: AppDefinition) -> list[Path]:
     d = app_dir(app.id)
     files = []
     if app.deployment and app.deployment.upstream_compose:
-        files.append(d / "src" / app.deployment.upstream_compose)
+        files.append(d / RELEASE_DIR / app.deployment.upstream_compose)
     files += [
         d / Path(f).name for f in (app.deployment.files if app.deployment else []) if f.endswith((".yaml", ".yml"))
     ]
@@ -97,9 +97,11 @@ def release_problems(config: dict, release_dir: Path) -> list[str]:
 
 
 def _check_release(app: AppDefinition, files: list[Path], env_path: Path) -> None:
-    if not app.deployment.image_release:
+    if not app.deployment.source_repo:
         return
-    problems = release_problems(compose.resolved(app.deployment.project, files, env_path), app_dir(app.id) / "src")
+    problems = release_problems(
+        compose.resolved(app.deployment.project, files, env_path), app_dir(app.id) / RELEASE_DIR
+    )
     if problems:
         raise NexusError(
             f"{app.name} release {app.deployment.source_ref[:12]} cannot be deployed",
@@ -188,22 +190,50 @@ def _read_env(path: Path) -> dict[str, str]:
     return {key.strip(): compose.env_unquote(value) for key, value in pairs}
 
 
-def _fetch_source(app: AppDefinition, target: Path) -> None:
+# An application's release branch holds only these; nothing else is ever kept on disk.
+RELEASE_DIR = "release"
+LEGACY_SOURCE_DIR = "src"  # full source checkouts from NexusOS versions that built images
+RELEASE_FILES = (".env.example", "README.md", "LICENSE", "config")
+
+
+def _fetch_release(app: AppDefinition, app_path: Path) -> None:
+    """Download the pinned release commit and keep only its release files (compose file,
+    .env.example, README.md, LICENSE, config/) in *app_path*/release. No source code, no
+    git history: the temporary checkout is deleted, as is any source tree from older versions."""
     dep = _deployment(app)
-    if not dep.source_repo or not dep.source_ref:
-        raise NexusError(f"{app.name} has no pinned source repository")
-    if target.exists():
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
-    steps = [
-        ["git", "init", "-q", str(target)],
-        ["git", "-C", str(target), "fetch", "-q", "--depth", "1", dep.source_repo, dep.source_ref],
-        ["git", "-C", str(target), "checkout", "-q", "FETCH_HEAD"],
-    ]
-    for cmd in steps:
-        result = runner.run(cmd, timeout=600)
-        if not result.ok:
-            raise NexusError(f"fetching {app.name} source failed", hint=runner.first_line(result.stderr))
+    if not dep.source_repo or not dep.source_ref or not dep.upstream_compose:
+        raise NexusError(f"{app.name} has no pinned release")
+    work = app_path / ".fetch"
+    target = app_path / RELEASE_DIR
+    for old in (work, app_path / LEGACY_SOURCE_DIR):
+        if old.exists():
+            shutil.rmtree(old)
+    work.mkdir(parents=True)
+    try:
+        steps = [
+            ["git", "init", "-q", str(work)],
+            ["git", "-C", str(work), "fetch", "-q", "--depth", "1", dep.source_repo, dep.source_ref],
+            ["git", "-C", str(work), "checkout", "-q", "FETCH_HEAD"],
+        ]
+        for cmd in steps:
+            result = runner.run(cmd, timeout=600)
+            if not result.ok:
+                raise NexusError(f"downloading the {app.name} release failed", hint=runner.first_line(result.stderr))
+        if not (work / dep.upstream_compose).is_file():
+            raise NexusError(f"the {app.name} release has no {dep.upstream_compose}")
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir()
+        for name in (dep.upstream_compose, *RELEASE_FILES):
+            src = work / name
+            if src.is_symlink():
+                continue
+            if src.is_dir():
+                shutil.copytree(src, target / name, symlinks=False)
+            elif src.is_file():
+                shutil.copy2(src, target / name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _listen_addresses(port: int) -> list[str]:
@@ -298,8 +328,8 @@ def install(
     for rel in app.deployment.files:
         shutil.copyfile(reg / app.id / rel, d / Path(rel).name)
     if app.deployment.source_repo:
-        step(f"fetching the source ({app.deployment.source_ref[:12] if app.deployment.source_ref else ''})")
-        _fetch_source(app, d / "src")
+        step(f"downloading the release files ({app.deployment.source_ref[:12]})")
+        _fetch_release(app, d)
     env_path = d / ".env"
     compose.write_env_file(env_path, build_env(app, config, _read_env(env_path)))
     files = compose_files(app)
@@ -307,15 +337,11 @@ def install(
     if not ok:
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
     _check_release(app, files, env_path)
-    step(
-        "building and starting the containers (the first build can take several minutes)"
-        if app.deployment.build_from_source
-        else "downloading and starting the containers"
-    )
+    step("downloading and starting the containers")
     compose.run_action(
         app.deployment.project,
         files,
-        "up-build" if app.deployment.build_from_source else "up",
+        "up",
         env_path,
         on_line=(lambda line: emit({"type": "log", "line": line})) if on_event else None,
     )
@@ -491,7 +517,7 @@ def configure(
 
 
 def update(app_id: str, root: Path | None = None) -> AppState:
-    """Re-deploy at the version pinned in the current registry (pull images / rebuild at new ref)."""
+    """Re-deploy at the version pinned in the current registry (new release files, pulled images)."""
     app = _require_installed(app_id, root)
     _deployment(app)
     d = app_dir(app.id)
@@ -499,17 +525,18 @@ def update(app_id: str, root: Path | None = None) -> AppState:
     for rel in app.deployment.files:
         shutil.copyfile(reg / app.id / rel, d / Path(rel).name)
     state = json.loads(_state_file(app.id).read_text())
-    if app.deployment.source_repo and state.get("source_ref") != app.deployment.source_ref:
-        _fetch_source(app, d / "src")
+    if app.deployment.source_repo and (
+        state.get("source_ref") != app.deployment.source_ref
+        or not (d / RELEASE_DIR).exists()
+        or (d / LEGACY_SOURCE_DIR).exists()
+    ):
+        _fetch_release(app, d)
     env_path = d / ".env"
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
     files = compose_files(app)
     _check_release(app, files, env_path)
-    if not app.deployment.build_from_source:
-        compose.run_action(app.deployment.project, files, "pull", env_path)
-    compose.run_action(
-        app.deployment.project, files, "up-build" if app.deployment.build_from_source else "up", env_path
-    )
+    compose.run_action(app.deployment.project, files, "pull", env_path)
+    compose.run_action(app.deployment.project, files, "up", env_path)
     _ensure_loopback_only(app, files, env_path)
     state.update(version=app.version, source_ref=app.deployment.source_ref, updated_at=time.time())
     _state_file(app.id).write_text(json.dumps(state))
@@ -519,13 +546,15 @@ def update(app_id: str, root: Path | None = None) -> AppState:
 def uninstall(app_id: str, delete_data: bool = False, root: Path | None = None) -> None:
     app = _require_installed(app_id, root)
     _deployment(app)
-    compose.run_action(
-        app.deployment.project, compose_files(app), "down-volumes" if delete_data else "down", app_dir(app.id) / ".env"
-    )
+    # By project name only: works for any release, and for installs from older NexusOS versions.
+    compose.run_action(app.deployment.project, [], "down-volumes" if delete_data else "down")
     if delete_data:
         shutil.rmtree(app_dir(app.id))
     else:
         _state_file(app.id).unlink()
+        legacy = app_dir(app.id) / LEGACY_SOURCE_DIR
+        if legacy.exists():
+            shutil.rmtree(legacy)
 
 
 def health(app: AppDefinition, transport: httpx.BaseTransport | None = None) -> str:
@@ -579,7 +608,7 @@ def backup(app_id: str, destination: Path, root: Path | None = None) -> Path:
     work.mkdir(mode=0o700)
     with tarfile.open(work / "config.tar.gz", "w:gz") as tar:
         for item in app_dir(app.id).iterdir():
-            if item.name != "src":
+            if item.name not in (RELEASE_DIR, LEGACY_SOURCE_DIR, ".fetch"):
                 tar.add(item, arcname=item.name)
     for volume in app.deployment.backup_volumes:
         full = f"{app.deployment.project}_{volume}"

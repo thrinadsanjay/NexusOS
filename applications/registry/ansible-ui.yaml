@@ -4,25 +4,20 @@ name: Ansible UI
 version: "77952c4"
 summary: Web UI to run Ansible playbooks, with inventories, schedules, execution history and RBAC.
 description: >-
-  FastAPI application from the source repository (Development branch). Ansible runs inside
-  the container (local mode) against playbooks, roles and inventories in its own data
-  volume; remote mode (an Ansible server over SSH) can be set up in the application.
-  NexusOS builds the image at a pinned commit and publishes it on loopback only.
+  FastAPI application with Ansible inside the container (local mode) running playbooks,
+  roles and inventories from its own data volume; remote mode (an Ansible server over SSH)
+  can be set up in the application. NexusOS deploys the published image from the release
+  branch, pinned by digest, on loopback only.
 category: Automation
-status: experimental
+status: unavailable
 status_reason: >-
-  Not yet validated on NexusOS. Ansible runs in the container as the container's root, which
-  is your own user with rootless Docker and real root with the system Docker; give it SSH
-  keys only for the machines it should manage. Sign in as admin with the password in the
-  file ~/.local/share/nexusos/apps/ansible-ui/.env (ADMIN_PASSWORD).
+  Waiting for the first image release of AnsibleUI (its main branch, written by CI from
+  the code branch). NexusOS installs applications from release images only and never
+  downloads or builds their source code.
 homepage: https://github.com/thrinadsanjay/AnsibleUI
 deployment:
   method: compose
   project: nexus-ansible-ui
-  source_repo: https://github.com/thrinadsanjay/AnsibleUI
-  source_ref: 77952c46394a3f6dbaf0565929d6a0a8ac322881
-  build_from_source: true
-  upstream_compose: docker-compose.yml
   files: [compose.nexusos.yaml]
   backup_volumes: [ansible_data, app_data, app_config]
 config:

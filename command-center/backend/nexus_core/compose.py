@@ -72,7 +72,6 @@ def ps(project: str, files: list[Path], env_file: Path | None = None) -> list[di
 
 ACTIONS = {
     "up": ["up", "-d", "--remove-orphans"],
-    "up-build": ["up", "-d", "--build", "--remove-orphans"],
     "start": ["start"],
     "stop": ["stop"],
     "restart": ["restart"],

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from nexus_core import paths
 from nexus_core.errors import NexusError, ValidationError
@@ -82,14 +82,15 @@ class Dependencies(BaseModel):
 
 
 class Deployment(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # e.g. a stale build_from_source is an error
+
     method: Literal["compose"] = "compose"
     project: str
     source_repo: str | None = None
     source_ref: str | None = None
-    build_from_source: bool = False
-    # The pinned commit is a release branch with only compose.yml, .env.example, README and
-    # config files; the images it names are pulled (pinned by digest), nothing is built.
-    image_release: bool = False
+    # source_repo/source_ref pin a commit of the application's release branch (main), which
+    # holds only compose.yml, .env.example, README and config files. NexusOS downloads those
+    # files, never source code, and pulls the images they name (pinned by digest).
     upstream_compose: str | None = Field(default=None, description="compose file path inside the source repo")
     files: list[str] = Field(default_factory=list, description="NexusOS deployment files (relative to the app dir)")
     backup_volumes: list[str] = Field(default_factory=list)
@@ -101,8 +102,8 @@ class Deployment(BaseModel):
                 raise ValueError("source repositories must be https GitHub URLs")
             if not self.source_ref or not SHA_RE.match(self.source_ref):
                 raise ValueError("source_ref must pin a full 40-character commit SHA")
-        if self.image_release and (not self.source_repo or self.build_from_source or not self.upstream_compose):
-            raise ValueError("image_release needs source_repo and upstream_compose, and builds nothing")
+            if not self.upstream_compose or "/" in self.upstream_compose:
+                raise ValueError("a release names its compose file at the top of the release branch")
         return self
 
 

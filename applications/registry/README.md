@@ -6,7 +6,10 @@ Deployment files live in `applications/<id>/`.
 
 Rules enforced by the schema:
 
-* `source_ref` pins a full commit SHA; source code stays in the application's own repository.
+* `source_repo` + `source_ref` pin a commit of the application's **release branch** (`main`:
+  compose.yml, .env.example, README, config/). NexusOS downloads only those files and pulls the
+  images they name (pinned by digest); it never downloads or builds source code, and neither
+  this repository nor the ISO contains application code. See `docs/app-release-contract.md`.
 * Published ports bind to loopback only; LAN access goes through the NexusOS Gateway.
 * Health checks target loopback URLs.
 * Secrets are generated at install time into `~/.local/share/nexusos/apps/<id>/.env` (0600).
@@ -14,9 +17,9 @@ Rules enforced by the schema:
 
 | id | status | source |
 |----|--------|--------|
-| private-cloud | experimental | ForgeCloud @ c7daf85 (build from source) |
-| nexusops | experimental | NexusOps @ c6ff361 (GHCR images) |
-| cloud-desktop | experimental | CloudDesk Development @ 9fe2ed4 (build from source) |
+| private-cloud | unavailable | waiting for the first ForgeCloud image release |
+| nexusops | unavailable | waiting for the first NexusOps image release |
+| cloud-desktop | unavailable | waiting for the first CloudDesk image release |
 | open-webui | available | ghcr.io/open-webui/open-webui:v0.13.3 |
-| ansible-ui | experimental | thrinadsanjay/AnsibleUI built from source; not yet validated |
+| ansible-ui | unavailable | waiting for the first AnsibleUI image release |
 | ollama | available | ollama/ollama:0.40.22; model checkboxes (`models` block) |

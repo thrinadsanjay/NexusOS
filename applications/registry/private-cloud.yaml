@@ -4,23 +4,19 @@ name: Private Cloud (Forge)
 version: "c7daf85"
 summary: Self-service portal for provisioning VMs and containers on Proxmox VE.
 description: >-
-  Forge is a Node.js application with a PostgreSQL database. NexusOS deploys the
-  upstream compose file at a pinned commit, builds the image locally, publishes the
-  web UI on loopback only and generates all secrets.
+  Forge is a Node.js application with a PostgreSQL database. NexusOS deploys the published
+  image from the release branch, pinned by digest, publishes the web UI on loopback only and
+  generates all secrets.
 category: Infrastructure
-status: experimental
+status: unavailable
 status_reason: >-
-  Built from source at a pinned commit; not yet tested end-to-end on NexusOS.
-  The upstream code implements a Proxmox VE provider only -- a KVM/libvirt provider
-  and Cloud Desktop integration do not exist in the source yet.
+  Waiting for the first image release of ForgeCloud (its main branch, written by CI from
+  the code branch). NexusOS installs applications from release images only and never
+  downloads or builds their source code.
 homepage: https://github.com/thrinadsanjay/ForgeCloud
 deployment:
   method: compose
   project: nexus-private-cloud
-  source_repo: https://github.com/thrinadsanjay/ForgeCloud
-  source_ref: c7daf85b2d2968bc24377a948f7fa6639b97aa98
-  build_from_source: true
-  upstream_compose: docker-compose.yml
   files: [compose.nexusos.yaml]
   backup_volumes: [forge-db]
 config:

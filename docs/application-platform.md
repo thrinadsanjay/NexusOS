@@ -10,21 +10,20 @@ health checks, gateway metadata and integration contracts.
 
 | App | Source (pinned) | What the source actually is | Status |
 |-----|-----------------|-----------------------------|--------|
-| Private Cloud | `thrinadsanjay/ForgeCloud` @ `c7daf85` | "Forge" self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | experimental (build from source) |
-| NexusOps | `thrinadsanjay/NexusOps` @ `c6ff361` | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP; GHCR images | experimental |
-| Cloud Desktop | `thrinadsanjay/CloudDesk` (Development) @ `9fe2ed4` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
+| Private Cloud | `thrinadsanjay/ForgeCloud` release branch | "Forge" self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | unavailable (waiting for the first image release) |
+| NexusOps | `thrinadsanjay/NexusOps` release branch | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP | unavailable (waiting for the first image release) |
+| Cloud Desktop | `thrinadsanjay/CloudDesk` release branch | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | unavailable (waiting for the first image release) |
 | Open WebUI | `ghcr.io/open-webui/open-webui:v0.13.3` | upstream image | available |
-| Ansible UI | `thrinadsanjay/AnsibleUI` (Development) @ `77952c4` | FastAPI app built from source; Ansible runs in the container (local mode) or on an SSH server (remote mode) | experimental |
+| Ansible UI | `thrinadsanjay/AnsibleUI` release branch | FastAPI app; Ansible runs in the container (local mode) or on an SSH server (remote mode) | unavailable (waiting for the first image release) |
 | Ollama | `ollama/ollama:0.40.22` | upstream image; API on `127.0.0.1:11434`; models chosen with checkboxes | available |
 
 Notes taken from the source, not invented:
 
 * **Private Cloud** — KVM/libvirt provider, container lifecycle beyond Proxmox and Cloud
   Desktop integration are not in the ForgeCloud code yet; the registry says so.
-* **NexusOps** — upstream compose publishes on `0.0.0.0` and mounts the Docker socket. The
-  NexusOS override publishes everything on loopback and **removes the Docker socket mount**
-  (NexusOps' "manage compose services" feature is therefore unavailable). Upstream
-  default passwords are replaced by generated secrets. Its DHCP service uses host
+* **NexusOps** — the release never mounts the Docker socket (NexusOps' "manage compose
+  services" feature is therefore unavailable); the NexusOS override publishes everything on
+  loopback, and its secrets are generated. Its DHCP service uses host
   networking with `NET_ADMIN` and stays disabled until enabled in NexusOps.
 * **Cloud Desktop** — Install prepares the host after showing each step: installs `xrdp`,
   `xorgxrdp`, `plasma-session-x11` and `kwin-x11` (admin, password box), makes xrdp listen on
@@ -37,10 +36,8 @@ Notes taken from the source, not invented:
   Plasma does not run two sessions of one user at once: sign in through Cloud Desktop with an
   account that is not logged in on the screen. The X11 session starts by itself
   (`plasma-session-x11` makes `startplasma-x11` the `x-session-manager`).
-* **Ansible UI** — upstream compose is a development setup (`--reload`, source mounted, `8088`
-  on every interface, `admin123`). The NexusOS override publishes on `127.0.0.1:8088`, runs the
-  image's code, keeps data in named volumes, mounts no SSH key and generates `SECRET_KEY` and
-  `ADMIN_PASSWORD`. Ansible runs as the container's root: the desktop user with rootless Docker,
+* **Ansible UI** — the release keeps data in named volumes and mounts no SSH key; the NexusOS
+  override publishes on `127.0.0.1:8088`, and `SECRET_KEY` and `ADMIN_PASSWORD` are generated. Ansible runs as the container's root: the desktop user with rootless Docker,
   real root with the system Docker (see `applications/ansible-ui/README.md`).
 * **Ollama** — the upstream image, API on `127.0.0.1:11434` (Ollama has no authentication, so
   it is never published further; no gateway route). The registry's `models` block lists the
@@ -61,16 +58,19 @@ Notes taken from the source, not invented:
 | Host preparation | missing `host_packages` (never Docker itself) through `apt.install`, and fixed `host_setup` steps (`xrdp-loopback`, `docker-host-loopback`), and moving a rootless Docker on pasta to slirp4netns (pasta opens loopback ports on every interface); listed on the page and in the confirmation, run before the deployment |
 | Install | copies deployment files to `~/.local/share/nexusos/apps/<id>/`; fetches the pinned commit (`git fetch --depth 1 <sha>`); generates secrets into `.env` (0600); `docker compose config` validation; `up -d [--build]`; checks with `ss` that the ports listen on loopback only (stops the app otherwise, also after start/restart/update); downloads chosen models (`models` apps); proposes a pending gateway route |
 | Start / stop / restart | `docker compose` on project `nexus-<id>` |
-| Settings | the registry's `config` keys, stored in `~/.local/share/nexusos/apps/<id>/.env` (0600) and passed with `docker compose --env-file`; the upstream project's own `.env` (in `src/`) is not read. Command Center → Nexus Applications → Settings or `nexus apps config <id> [--set KEY=VALUE] [--reset KEY]`: secrets are never shown, only replaced or regenerated; `length` keys must have exactly that many characters (a stored value of the wrong length is regenerated on the next save or update); values with `$`, `#` or spaces are single-quoted so Compose reads them literally. Saving runs `up -d` (recreates containers); restart alone keeps the old values. Only declared keys can be set: they are the variables the Compose files read |
+| Settings | the registry's `config` keys, stored in `~/.local/share/nexusos/apps/<id>/.env` (0600) and passed with `docker compose --env-file`; a `.env` shipped by the application is never read. Command Center → Nexus Applications → Settings or `nexus apps config <id> [--set KEY=VALUE] [--reset KEY]`: secrets are never shown, only replaced or regenerated; `length` keys must have exactly that many characters (a stored value of the wrong length is regenerated on the next save or update); values with `$`, `#` or spaces are single-quoted so Compose reads them literally. Saving runs `up -d` (recreates containers); restart alone keeps the old values. Only declared keys can be set: they are the variables the Compose files read |
 | Update | re-copies definitions, re-fetches if the pin changed, keeps existing secrets (except values of the wrong `length`), pull/rebuild, `up -d` |
 | Status / health | compose services + HTTP health check on loopback |
 | Logs | `docker compose logs` (secrets redacted) |
 | Backup / restore | config archive + named volumes via a `busybox:1.37` helper container; archive 0600; restore requires confirmation |
 | Uninstall | `down` (data kept) or `down --volumes` + delete (`--delete-data`) |
 
-Image releases (`deployment.image_release: true`): the pinned commit is the app's `main`
-release branch (compose.yml, .env.example, README, config), images are pulled, and Install and
-Update refuse a release that builds, uses an image without a digest, mounts the Docker socket,
+No application code on disk: neither this repository nor the ISO contains application code,
+and NexusOS never downloads or builds it. `source_repo` + `source_ref` pin a commit of the
+app's `main` release branch; Install and Update download it and keep only the release files
+(compose file, .env.example, README.md, LICENSE, config/) in
+`~/.local/share/nexusos/apps/<id>/release/`, delete the temporary checkout and any `src/`
+source tree left by older NexusOS versions, pull the images, and refuse a release that builds, uses an image without a digest, mounts the Docker socket,
 runs privileged or writes into the release directory. See `docs/app-release-contract.md`.
 
 Registry rules (schema + `scripts/validation/validate_apps.py`): full 40-char commit SHA

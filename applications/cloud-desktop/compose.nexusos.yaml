@@ -1,4 +1,5 @@
-# NexusOS overrides for CloudDesk's docker-compose.yml: loopback-only publishing.
+# NexusOS overrides for the CloudDesk release (compose.yml on its main branch):
+# loopback-only publishing whatever WEB_BIND / TLS_BIND say.
 services:
   web:
     ports: !override

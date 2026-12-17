@@ -1,7 +1,20 @@
-# NexusOS overrides for NexusOps' docker-compose.yml.
-# * Removes the Docker socket mount: NexusOS never hands the Docker daemon (root-equivalent)
-#   to application containers. NexusOps' "manage compose services" feature is unavailable.
+# NexusOS overrides for the NexusOps release (compose.yml on its main branch):
+# loopback-only publishing whatever the *_BIND variables say. The release never mounts the
+# Docker socket; NexusOS adds no override that would.
 services:
   backend:
-    volumes: !override
-      - dhcp_data:/var/lib/nexusops-dhcp:Z
+    ports: !override
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${SMTP_PORT:-2525}:2525"
+  frontend:
+    ports: !override
+      - "127.0.0.1:5173:5173"
+  postgres:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+  redis:
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+  openldap:
+    ports: !override
+      - "127.0.0.1:${LDAP_PORT:-389}:389"
