@@ -15,7 +15,7 @@ Optional system tools (the setup script lists which are missing; install them yo
 
 ```bash
 sudo apt install dpkg-dev debhelper dh-python pybuild-plugin-pyproject python3-all \
-    lintian librsvg2-bin optipng webp fonts-inter fonts-jetbrains-mono \
+    lintian librsvg2-bin optipng vorbis-tools x11-apps webp fonts-inter fonts-jetbrains-mono \
     shellcheck xorriso squashfs-tools desktop-file-utils docker.io
 ```
 

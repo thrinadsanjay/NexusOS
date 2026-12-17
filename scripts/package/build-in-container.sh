@@ -45,7 +45,7 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
         command -v update-ca-certificates >/dev/null && update-ca-certificates >/dev/null 2>&1 || true
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends \
-            ca-certificates build-essential dpkg-dev debhelper lintian librsvg2-bin optipng plymouth-theme-spinner fonts-inter fonts-jetbrains-mono \
+            ca-certificates build-essential dpkg-dev debhelper lintian librsvg2-bin optipng vorbis-tools x11-apps plymouth-theme-spinner fonts-inter fonts-jetbrains-mono \
             dh-python python3-all python3-setuptools pybuild-plugin-pyproject git >/dev/null
         useradd --create-home builder
         # copy the checkout without build/ (ISOs, package caches, test disks: gigabytes)
