@@ -1,22 +1,24 @@
 # NexusOps -- infrastructure operations platform (independent project: thrinadsanjay/NexusOps).
 id: nexusops
 name: NexusOps
-version: "c6ff361"
+version: "d1ea7ab"
 summary: IPAM, DNS, DHCP, LDAP, PKI, inventory and network operations for homelabs and small sites.
 description: >-
   NexusOS deploys the published images from the release branch, pinned by digest,
   publishes every port on loopback, never mounts the Docker socket and generates every
   password and signing key. NexusOps business logic stays in NexusOps.
 category: Infrastructure
-status: unavailable
+status: experimental
 status_reason: >-
-  Waiting for the first image release of NexusOps (its main branch, written by CI from
-  the code branch). NexusOS installs applications from release images only and never
-  downloads or builds their source code.
+  Release image not yet validated end to end on NexusOS. The DHCP service uses host networking
+  with NET_ADMIN and stays idle until DHCP is enabled inside NexusOps.
 homepage: https://github.com/thrinadsanjay/NexusOps
 deployment:
   method: compose
   project: nexus-nexusops
+  source_repo: https://github.com/thrinadsanjay/NexusOps
+  source_ref: 7a0df1b1453eda740247b31711daf712a96f26d7
+  upstream_compose: compose.yml
   files: [compose.nexusos.yaml]
   backup_volumes: [postgres_data, redis_data, ldap_data, ldap_config, dhcp_data]
 config:

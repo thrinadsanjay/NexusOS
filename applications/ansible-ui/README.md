@@ -1,4 +1,4 @@
-# Ansible UI (awaiting its first image release)
+# Ansible UI (experimental)
 
 Source: [thrinadsanjay/AnsibleUI](https://github.com/thrinadsanjay/AnsibleUI). NexusOS never
 downloads or builds the code: it installs the release branch (`main`: `compose.yml`,

@@ -1,24 +1,28 @@
 # Cloud Desktop -- browser access to a desktop session (independent project: thrinadsanjay/CloudDesk).
 id: cloud-desktop
 name: Cloud Desktop
-version: "9fe2ed4"
+version: "b09a0de"
 summary: HTML5 remote desktop gateway (guacamole-lite + guacd) for this machine's xrdp session.
 description: >-
   Browser -> Node.js gateway (guacamole-lite) -> guacd -> RDP -> host xrdp on port 3389.
   NexusOS deploys the published images from the release branch, pinned by digest, on
   loopback only.
 category: Remote access
-status: unavailable
+status: experimental
 status_reason: >-
-  Waiting for the first image release of CloudDesk (its main branch, written by CI from
-  the code branch). NexusOS installs applications from release images only and never
-  downloads or builds their source code.
+  Install sets up the host: xrdp (listening on 127.0.0.1 only) with an X11 Plasma session, and
+  rootless Docker reaching it at 10.0.2.2. Needs rootless Docker. Not yet validated end to end;
+  Plasma does not run two sessions of the same user at once, so sign in through Cloud Desktop
+  with an account that is not logged in on the screen.
 homepage: https://github.com/thrinadsanjay/CloudDesk
 deployment:
   method: compose
   project: nexus-cloud-desktop
+  source_repo: https://github.com/thrinadsanjay/CloudDesk
+  source_ref: b95faecd43f1bf74e38ae6a2a2472f22d9f9ad0f
+  upstream_compose: compose.yml
   files: [compose.nexusos.yaml]
-  backup_volumes: []
+  backup_volumes: [clouddesk-data, clouddesk-logos, clouddesk-certs]
 config:
   - {key: TOKEN_KEY, secret: true, generate: hex16, length: 32, description: Session encryption key (exactly 32 characters)}
   - {key: ADMIN_PASSWORD, secret: true, generate: password}

@@ -18,8 +18,8 @@ Rules enforced by the schema:
 | id | status | source |
 |----|--------|--------|
 | private-cloud | unavailable | waiting for the first ForgeCloud image release |
-| nexusops | unavailable | waiting for the first NexusOps image release |
-| cloud-desktop | unavailable | waiting for the first CloudDesk image release |
+| nexusops | experimental | NexusOps release `main` @ 7a0df1b (images sha-d1ea7ab) |
+| cloud-desktop | experimental | CloudDesk release `main` @ b95faec (images sha-b09a0de) |
 | open-webui | available | ghcr.io/open-webui/open-webui:v0.13.3 |
-| ansible-ui | unavailable | waiting for the first AnsibleUI image release |
+| ansible-ui | experimental | AnsibleUI release `main` @ ec6355a (images sha-3ad4cea) |
 | ollama | available | ollama/ollama:0.40.22; model checkboxes (`models` block) |

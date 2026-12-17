@@ -15,6 +15,9 @@ All notable changes to NexusOS are documented here. The format follows
   (`build_from_source`, `up --build`) is removed. Ansible UI, Cloud Desktop, NexusOps and
   Private Cloud show as unavailable until their first image release; their overrides only
   force loopback ports. Uninstall stops a project by name, so older installs can be removed.
+- First image releases: Ansible UI (`main` ec6355a, images sha-3ad4cea), Cloud Desktop
+  (`main` b95faec, sha-b09a0de) and NexusOps (`main` 7a0df1b, sha-d1ea7ab) are installable
+  again from their release branches; Cloud Desktop data now lives in the `clouddesk-*` volumes.
 
 ### Added
 - **Image releases for Nexus Applications**: an app's `main` branch

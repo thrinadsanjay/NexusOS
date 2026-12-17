@@ -130,10 +130,13 @@ def test_compose_argv_and_env_file(tmp_path, monkeypatch):
 def test_repository_registry_is_valid():
     apps = registry.load_registry()
     assert set(apps) == {"private-cloud", "nexusops", "cloud-desktop", "open-webui", "ansible-ui", "ollama"}
-    # The user's own applications wait for their first image release; none points at source code.
-    for app_id in ("ansible-ui", "cloud-desktop", "nexusops", "private-cloud"):
-        assert apps[app_id].status == "unavailable" and not apps[app_id].installable
-        assert apps[app_id].deployment.source_repo is None
+    # The user's own applications install from their release branches (compose.yml), or wait
+    # for their first image release; none points at source code or builds anything.
+    for app_id in ("ansible-ui", "cloud-desktop", "nexusops"):
+        dep = apps[app_id].deployment
+        assert apps[app_id].installable and dep.upstream_compose == "compose.yml"
+        assert dep.source_repo.startswith("https://github.com/thrinadsanjay/")
+    assert apps["private-cloud"].status == "unavailable" and apps["private-cloud"].deployment.source_repo is None
     for app in apps.values():
         for port in app.ports:
             assert port.bind == "127.0.0.1"
