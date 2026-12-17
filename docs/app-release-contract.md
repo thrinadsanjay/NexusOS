@@ -68,12 +68,14 @@ can deploy it from prebuilt images. Target layout:
   Dockerfiles, tests and CI. Make `develop` the branch new work goes to.
 * Branch `main` becomes a release branch written only by CI. It contains exactly:
   compose.yml, .env.example, README.md, LICENSE (if the repository has one), and config/
-  only if the application needs configuration files. No source code, no Dockerfiles, no
+  only if the application needs configuration files (or a small host helper script such as
+  NexusOps' `nexusops`). No source code, no Dockerfiles, no
   .github directory. Create it as an orphan branch from the first release (do not merge code
   history into it). Do not delete anything from `develop`.
 
 Release files: keep their templates on `develop` in deploy/ (deploy/compose.yml,
-deploy/.env.example, deploy/README.md, deploy/config/...). The release job copies them to
+deploy/.env.example, deploy/README.md, deploy/config/...); every other file in deploy/ except
+render-release.py and nexusos.yml is released as it is. The release job copies them to
 `main` and replaces the image references with the pushed digests.
 
 compose.yml rules (NexusOS refuses a release that breaks the first four):
