@@ -68,6 +68,11 @@ Notes taken from the source, not invented:
 | Backup / restore | config archive + named volumes via a `busybox:1.37` helper container; archive 0600; restore requires confirmation |
 | Uninstall | `down` (data kept) or `down --volumes` + delete (`--delete-data`) |
 
+Image releases (`deployment.image_release: true`): the pinned commit is the app's `main`
+release branch (compose.yml, .env.example, README, config), images are pulled, and Install and
+Update refuse a release that builds, uses an image without a digest, mounts the Docker socket,
+runs privileged or writes into the release directory. See `docs/app-release-contract.md`.
+
 Registry rules (schema + `scripts/validation/validate_apps.py`): full 40-char commit SHA
 for source repos, loopback-only ports and health URLs, reasons for planned/unavailable
 apps, no Docker socket mounts, no `0.0.0.0` publishing.

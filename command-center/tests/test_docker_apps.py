@@ -404,3 +404,84 @@ def test_fixed_length_secret_is_repaired(mini_registry):
 def test_cloud_desktop_token_key_is_32_characters():
     field = next(f for f in registry.get("cloud-desktop").config if f.key == "TOKEN_KEY")
     assert field.generate == "hex16" and field.length == 32
+
+
+DIGEST = "@sha256:" + "a" * 64
+
+
+def test_release_problems(tmp_path):
+    src = tmp_path / "src"
+    good = {
+        "services": {
+            "web": {
+                "image": "ghcr.io/thrinadsanjay/clouddesk-web:1.2.0" + DIGEST,
+                "volumes": [
+                    {"type": "volume", "source": "data", "target": "/app/data"},
+                    {"type": "bind", "source": str(src / "config"), "target": "/config", "read_only": True},
+                    {"type": "bind", "source": "/run/systemd/sessions", "target": "/host/sessions", "read_only": True},
+                ],
+            },
+            "guacd": {"image": "guacamole/guacd:1.6.0" + DIGEST},
+        }
+    }
+    assert lifecycle.release_problems(good, src) == []
+    bad = {
+        "services": {
+            "web": {
+                "image": "ghcr.io/thrinadsanjay/clouddesk-web:latest",
+                "build": {"context": str(src)},
+                "volumes": [
+                    {"type": "bind", "source": str(src / "data"), "target": "/app/data"},
+                    {"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"},
+                ],
+            },
+            "db": {"image": "postgres:16", "privileged": True},
+        }
+    }
+    problems = " | ".join(lifecycle.release_problems(bad, src))
+    for text in (
+        "db: image postgres:16 is not pinned",
+        "db: runs privileged",
+        "web: builds an image",
+        "web: mounts the Docker socket",
+        "web: writes into the release directory",
+    ):
+        assert text in problems
+
+
+def test_image_release_needs_a_pinned_repository():
+    from nexus_core.apps.registry import Deployment
+
+    with pytest.raises(ValueError, match="image_release"):
+        Deployment(project="nexus-x", image_release=True)
+    with pytest.raises(ValueError, match="image_release"):
+        Deployment(
+            project="nexus-x",
+            image_release=True,
+            source_repo="https://github.com/a/b",
+            source_ref="a" * 40,
+            upstream_compose="compose.yml",
+            build_from_source=True,
+        )
+    Deployment(
+        project="nexus-x",
+        image_release=True,
+        source_repo="https://github.com/a/b",
+        source_ref="a" * 40,
+        upstream_compose="compose.yml",
+    )
+
+
+def test_install_refuses_a_release_that_builds(mini_registry, monkeypatch):
+    data = yaml.safe_load((mini_registry / "registry/hello.yaml").read_text())
+    data["deployment"].update(
+        source_repo="https://github.com/a/b", source_ref="a" * 40, upstream_compose="compose.yml", image_release=True
+    )
+    (mini_registry / "registry/hello.yaml").write_text(yaml.safe_dump(data))
+    actions = []
+    _fake_compose(monkeypatch, actions)
+    monkeypatch.setattr(lifecycle, "_fetch_source", lambda app, target: target.mkdir(parents=True, exist_ok=True))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {"web": {"image": "x:1", "build": {}}}})
+    with pytest.raises(NexusError, match="cannot be deployed"):
+        lifecycle.install("hello", root=mini_registry)
+    assert "up" not in actions, "nothing starts when the release breaks the rules"

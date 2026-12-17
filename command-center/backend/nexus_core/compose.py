@@ -44,6 +44,15 @@ def validate(project: str, files: list[Path], env_file: Path | None = None) -> t
     return result.ok, redact_text(result.stderr.strip())
 
 
+def resolved(project: str, files: list[Path], env_file: Path | None = None) -> dict:
+    """The merged configuration (``docker compose config --format json``)."""
+    require_compose()
+    result = runner.run([*_base(project, files, env_file), "config", "--format", "json"], timeout=60)
+    if not result.ok:
+        raise NexusError("docker compose config failed", hint=redact_text(result.stderr.strip()))
+    return json.loads(result.stdout)
+
+
 def services(project: str, files: list[Path], env_file: Path | None = None) -> list[str]:
     result = runner.run([*_base(project, files, env_file), "config", "--services"], timeout=60)
     return result.stdout.split() if result.ok else []

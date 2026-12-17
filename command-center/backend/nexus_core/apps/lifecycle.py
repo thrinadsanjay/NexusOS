@@ -5,6 +5,7 @@ project (``nexus-<id>``) with its own state directory and generated secrets."""
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import shutil
 import socket
@@ -61,6 +62,49 @@ def compose_files(app: AppDefinition) -> list[Path]:
         d / Path(f).name for f in (app.deployment.files if app.deployment else []) if f.endswith((".yaml", ".yml"))
     ]
     return files
+
+
+DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$")
+DOCKER_SOCKETS = ("/var/run/docker.sock", "/run/docker.sock")
+
+
+def release_problems(config: dict, release_dir: Path) -> list[str]:
+    """What an image release's merged Compose configuration does that NexusOS does not run.
+
+    Images must be pulled and pinned by digest (the release commit then fixes exactly what
+    runs), nothing is built, the Docker socket is never mounted, and no writable bind mount
+    points into the release directory (it is replaced on update: data belongs in volumes).
+    """
+    problems = []
+    release_dir = release_dir.resolve()
+    for name, svc in sorted((config.get("services") or {}).items()):
+        if svc.get("build"):
+            problems.append(f"{name}: builds an image (releases pull images only)")
+        image = str(svc.get("image") or "")
+        if not DIGEST_RE.match(image):
+            problems.append(f"{name}: image {image or '(none)'} is not pinned by digest (name:tag@sha256:...)")
+        if svc.get("privileged"):
+            problems.append(f"{name}: runs privileged")
+        for vol in svc.get("volumes") or []:
+            if not isinstance(vol, dict) or vol.get("type") != "bind":
+                continue
+            source = str(vol.get("source") or "")
+            if source in DOCKER_SOCKETS or source.endswith("/docker.sock"):
+                problems.append(f"{name}: mounts the Docker socket")
+            elif not vol.get("read_only") and Path(source).resolve().is_relative_to(release_dir):
+                problems.append(f"{name}: writes into the release directory ({source}); use a named volume")
+    return problems
+
+
+def _check_release(app: AppDefinition, files: list[Path], env_path: Path) -> None:
+    if not app.deployment.image_release:
+        return
+    problems = release_problems(compose.resolved(app.deployment.project, files, env_path), app_dir(app.id) / "src")
+    if problems:
+        raise NexusError(
+            f"{app.name} release {app.deployment.source_ref[:12]} cannot be deployed",
+            hint="; ".join(problems),
+        )
 
 
 def _port_listening(port: int) -> bool:
@@ -262,6 +306,7 @@ def install(
     ok, message = compose.validate(app.deployment.project, files, env_path)
     if not ok:
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
+    _check_release(app, files, env_path)
     step(
         "building and starting the containers (the first build can take several minutes)"
         if app.deployment.build_from_source
@@ -458,9 +503,10 @@ def update(app_id: str, root: Path | None = None) -> AppState:
         _fetch_source(app, d / "src")
     env_path = d / ".env"
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
-    if not app.deployment.build_from_source:
-        compose.run_action(app.deployment.project, compose_files(app), "pull", env_path)
     files = compose_files(app)
+    _check_release(app, files, env_path)
+    if not app.deployment.build_from_source:
+        compose.run_action(app.deployment.project, files, "pull", env_path)
     compose.run_action(
         app.deployment.project, files, "up-build" if app.deployment.build_from_source else "up", env_path
     )

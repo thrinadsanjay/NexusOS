@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Image releases for Nexus Applications** (`deployment.image_release`): an app's `main` branch
+  holds only compose.yml, .env.example, README and config; NexusOS pulls the images (pinned by
+  digest) instead of building, and checks the release before starting it. The contract and the
+  CI/CD prompt for the application repositories are in `docs/app-release-contract.md`.
 - **Settings for Nexus Applications**: Command Center → Nexus Applications → Settings (and
   `nexus apps config`) shows and changes an app's variables in its private `.env`, then recreates
   the containers. Secrets are never shown, only replaced or regenerated.
