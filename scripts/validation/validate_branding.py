@@ -154,12 +154,17 @@ def check_os_release(r: Report) -> None:
 
 
 def check_generated(r: Report) -> None:
-    script = REPO_ROOT / "scripts/build/generate_theme_colors.py"
-    result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        r.fail("generated colour files out of date: run scripts/build/generate_theme_colors.py")
-    else:
-        r.ok("Nexus.colors and Nexus.colorscheme match design tokens")
+    generators = {
+        "generate_theme_colors.py": "colour schemes and Konsole colours",
+        "generate_theme_packages.py": "global themes, Plasma styles, decorations, icons, cursors and sounds",
+    }
+    for name, what in generators.items():
+        script = REPO_ROOT / "scripts/build" / name
+        result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            r.fail(f"generated {what} out of date: run scripts/build/{name}")
+        else:
+            r.ok(f"{what} match design tokens")
 
 
 def check_kde_metadata(r: Report) -> None:

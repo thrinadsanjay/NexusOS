@@ -8,6 +8,12 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Three Nexus looks in System Settings → Colors & Themes**: Nexus (default), Nexus Midnight
+  and Nexus Light on every page: Global Theme, Colors, Plasma Style, Window Decorations (Aurorae),
+  Icons, Cursors, System Sounds and Splash Screen. All are generated from the design tokens; the
+  cursors and sounds are original and built at package time. The default desktop does not change
+  until a look is chosen. `nexusos-theme` now depends on `kwin-style-aurorae`,
+  `breeze-cursor-theme` and `ocean-sound-theme`.
 - **Open applications on the launcher rail**: applications without a shortcut appear under the
   shortcuts with a window count, and hovering any running application shows live previews of its
   windows (switch, close, "Keep on panel"). Existing desktops get it through a one-time Plasma

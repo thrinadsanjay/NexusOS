@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Nexus
+Comment=NexusOS system sounds for the Nexus look
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

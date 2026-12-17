@@ -1,0 +1,4 @@
+[Icon Theme]
+Name=Nexus Cursors
+Comment=NexusOS cursors for the Nexus look (dark teal (default))
+Inherits=breeze_cursors

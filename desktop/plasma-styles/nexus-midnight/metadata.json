@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Theme",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Description": "Nexus Midnight panels and pop-ups: Breeze shapes in NexusOS colours (navy blue with the teal accent)",
+        "Id": "nexus-midnight",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus Midnight",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

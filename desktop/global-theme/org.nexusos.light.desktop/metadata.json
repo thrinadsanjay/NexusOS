@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Category": "",
+        "Description": "Nexus Light: the NexusOS Engineering Edition desktop (light surfaces with a deeper teal accent, launcher rail on the left, System Status rail on the right)",
+        "Id": "org.nexusos.light.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus Light",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    },
+    "X-Plasma-APIVersion": "2"
+}

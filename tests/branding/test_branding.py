@@ -275,3 +275,112 @@ def test_launcher_lists_open_applications_with_window_previews():
     assert "org.kde.pipewire" not in previews and "org.kde.pipewire" not in rail
     # "Keep on panel" looks the .desktop file up instead of trusting an X11 window class
     assert 'run("pin"' in main and "StartupWMClass" in main
+
+
+# --------------------------------------------------------------------------- Colors & Themes looks
+THEME_LOOKS = [
+    # id, name, colour scheme, style/sound id, icon theme, dark
+    ("nexus", "Nexus", "Nexus", "nexus", "Nexus", True),
+    ("midnight", "Nexus Midnight", "NexusMidnight", "nexus-midnight", "Nexus-Midnight", True),
+    ("light", "Nexus Light", "NexusLight", "nexus-light", "Nexus-Light", False),
+]
+
+
+def _ini(path):
+    sections, current = {}, None
+    for line in path.read_text().splitlines():
+        if line.startswith("["):
+            current = sections.setdefault(line, {})
+        elif "=" in line and current is not None:
+            key, value = line.split("=", 1)
+            current[key] = value
+    return sections
+
+
+@pytest.mark.parametrize(("vid", "name", "scheme", "style", "icons", "dark"), THEME_LOOKS)
+def test_each_look_fills_every_colors_and_themes_page(vid, name, scheme, style, icons, dark):
+    desktop = REPO_ROOT / "desktop"
+    lnf = desktop / f"global-theme/org.nexusos.{vid}.desktop"
+    meta = json.loads((lnf / "metadata.json").read_text())
+    assert meta["KPackageStructure"] == "Plasma/LookAndFeel"
+    assert meta["KPlugin"]["Id"] == f"org.nexusos.{vid}.desktop" and meta["KPlugin"]["Name"] == name
+    defaults = _ini(lnf / "contents/defaults")
+    # the Global Theme applies the matching entry of every other page
+    assert defaults["[kdeglobals][General]"]["ColorScheme"] == scheme
+    assert defaults["[kdeglobals][KDE]"]["widgetStyle"] == "Breeze"  # Qt styles are compiled
+    assert defaults["[kdeglobals][Icons]"]["Theme"] == icons
+    assert defaults["[kdeglobals][Sounds]"]["Theme"] == style
+    assert defaults["[plasmarc][Theme]"]["name"] == style
+    assert defaults["[kcminputrc][Mouse]"]["cursorTheme"] == f"{icons}-cursors"
+    assert defaults["[kwinrc][org.kde.kdecoration2]"] == {
+        "library": "org.kde.kwin.aurorae",
+        "theme": f"__aurorae__svg__{style}",
+    }
+    assert defaults["[KSplash]"]["Theme"] == f"org.nexusos.{vid}.desktop"
+    assert "property int stage" in (lnf / "contents/splash/Splash.qml").read_text()
+    for preview in ("preview.svg", "splash.svg"):
+        ET.parse(lnf / "previews" / preview)
+    # Colors
+    colors = _ini(desktop / f"color-schemes/{scheme}.colors")
+    assert colors["[General]"]["Name"] == name
+    # Plasma Style: Breeze shapes in the look's colours
+    plasma = desktop / f"plasma-styles/{style}"
+    assert json.loads((plasma / "metadata.json").read_text())["KPlugin"]["Id"] == style
+    assert (plasma / "colors").read_text() == (desktop / f"color-schemes/{scheme}.colors").read_text()
+    assert "FallbackTheme=default" in (plasma / "plasmarc").read_text()
+    # Window Decorations: Aurorae needs metadata.desktop besides metadata.json
+    deco = desktop / f"window-decorations/{style}"
+    assert "X-KDE-PluginInfo-Name=" + style in (deco / "metadata.desktop").read_text()
+    assert (deco / f"{style}rc").is_file()
+    for svg in ("decoration", "close", "maximize", "restore", "minimize"):
+        ET.parse(deco / f"{svg}.svg")
+    # Icons: the Nexus category icons over Breeze (Dark)
+    index = _ini(desktop / f"icons/{icons}/index.theme")["[Icon Theme]"]
+    assert index["Inherits"] in ("breeze-dark,hicolor", "breeze,hicolor")
+    assert index["Inherits"].startswith("breeze-dark") == dark
+    assert len(list((desktop / f"icons/{icons}/categories").glob("*.svg"))) == 16
+    # Cursors: original SVG sources, every name in cursors.list has its artwork
+    cursors = desktop / f"cursors/{icons}-cursors"
+    assert "Inherits=breeze_cursors" in (cursors / "index.theme").read_text()
+    entries = [ln.split() for ln in (cursors / "cursors.list").read_text().splitlines() if not ln.startswith("#")]
+    names = {e[0] for e in entries}
+    assert {"default", "pointer", "text", "wait", "not-allowed", "ns-resize", "ew-resize"} <= names
+    aliases = {a for e in entries for a in e[4:]}
+    assert {"left_ptr", "hand2", "xterm", "watch", "fleur"} <= aliases and not aliases & names
+    for name_, _x, _y, frames, *_ in entries:
+        if int(frames) == 1:
+            assert (cursors / f"src/{name_}.svg").is_file()
+        else:
+            assert len(list((cursors / "src").glob(f"{name_}-*.svg"))) == int(frames)
+    # System Sounds: falls back to Ocean for events without a Nexus sound
+    sounds = desktop / f"sounds/{style}"
+    assert "Inherits=ocean,freedesktop" in (sounds / "index.theme").read_text()
+    notes = json.loads((sounds / "notes.json").read_text())
+    assert {"desktop-login", "bell", "dialog-warning", "message-new-instant"} <= set(notes["sounds"])
+
+
+def test_theme_looks_are_packaged():
+    rules = (REPO_ROOT / "packages/nexusos-theme/debian/rules").read_text()
+    control = (REPO_ROOT / "packages/nexusos-theme/debian/control").read_text()
+    assert "VARIANTS := nexus midnight light" in rules
+    assert "STYLES := nexus nexus-midnight nexus-light" in rules
+    assert "usr/share/plasma/desktoptheme/$$s" in rules and "usr/share/aurorae/themes/$$s" in rules
+    assert "cursors/build-cursors.sh" in rules and "sounds/synth-sounds.py" in rules and "oggenc" in rules
+    # cursors and sounds are built from source at package time; no rendered binaries in Git
+    for dep in ("x11-apps", "vorbis-tools", "python3:any", "librsvg2-bin"):
+        assert dep in control.split("Package:")[0]
+    for dep in ("kwin-style-aurorae", "breeze-cursor-theme", "ocean-sound-theme"):
+        assert dep in control.split("Package:")[1]
+
+
+def test_sound_synth_writes_wav_files(tmp_path):
+    synth = load_script("desktop/sounds/synth-sounds.py")
+    spec = json.loads((REPO_ROOT / "desktop/sounds/nexus/notes.json").read_text())
+    spec["sounds"] = {"bell": spec["sounds"]["bell"]}
+    src = tmp_path / "notes.json"
+    src.write_text(json.dumps(spec))
+    assert synth.main(["synth", str(src), str(tmp_path / "out")]) == 0
+    import wave
+
+    with wave.open(str(tmp_path / "out/bell.wav")) as w:
+        assert w.getnchannels() == 2 and w.getframerate() == 44100 and w.getnframes() > 20000

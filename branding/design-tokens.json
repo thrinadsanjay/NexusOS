@@ -36,7 +36,8 @@
     "tool-ai-light": "#F7A8D8",
     "navy-deep": "#0A1424",
     "navy": "#10213A",
-    "navy-mist": "#1A3350"
+    "navy-mist": "#1A3350",
+    "on-accent": "#0B171B"
   },
   "typography": {
     "ui": {
@@ -79,5 +80,44 @@
       "emphasis": 4
     },
     "motif": "pointy-top hexagon, 30/60 degree geometry"
+  },
+  "variants": {
+    "midnight": {
+      "name": "Nexus Midnight",
+      "description": "navy blue with the teal accent",
+      "color": {
+        "background-primary": "#0A1424",
+        "background-secondary": "#10213A",
+        "surface": "#0F1C30",
+        "surface-elevated": "#1A3350",
+        "border": "#2A4566",
+        "text-primary": "#E6EEF8",
+        "text-secondary": "#9AAEC6",
+        "accent-primary": "#31C6BD",
+        "accent-primary-hover": "#4FD3CB",
+        "accent-secondary": "#C47750",
+        "on-accent": "#0A1424"
+      }
+    },
+    "light": {
+      "name": "Nexus Light",
+      "description": "light surfaces with a deeper teal accent",
+      "color": {
+        "background-primary": "#F5F9F9",
+        "background-secondary": "#DCEBEC",
+        "surface": "#EBF2F3",
+        "surface-elevated": "#FFFFFF",
+        "border": "#C3D5D8",
+        "text-primary": "#0B171B",
+        "text-secondary": "#4A6166",
+        "accent-primary": "#178A83",
+        "accent-primary-hover": "#1E9C94",
+        "accent-secondary": "#A9592F",
+        "on-accent": "#FFFFFF",
+        "positive": "#23864F",
+        "warning": "#A87412",
+        "negative": "#B93A33"
+      }
+    }
   }
 }

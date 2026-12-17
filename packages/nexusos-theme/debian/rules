@@ -3,24 +3,58 @@
 include /usr/share/dpkg/pkg-info.mk
 
 P := debian/nexusos-theme
-LNF := $(P)/usr/share/plasma/look-and-feel/org.nexusos.nexus.desktop
+# Global themes, Plasma styles and window decorations: nexus (default), midnight, light
+VARIANTS := nexus midnight light
+STYLES := nexus nexus-midnight nexus-light
+# Icons and cursors of the three looks
+ICON_THEMES := Nexus Nexus-Midnight Nexus-Light
 ICONS := $(P)/usr/share/icons/Nexus
 
 %:
 	dh $@
 
 override_dh_auto_build:
+	# Global Theme and Splash Screen previews, drawn in each look's colours by
+	# scripts/build/generate_theme_packages.py
 	mkdir -p debian/rendered
-	rsvg-convert -w 1920 -h 1080 previews/nexusos-default.svg -o debian/rendered/preview.png
-	optipng -quiet -o2 debian/rendered/preview.png
+	set -e; for v in $(VARIANTS); do src=global-theme/org.nexusos.$$v.desktop/previews; \
+	  rsvg-convert -w 1920 -h 1080 $$src/preview.svg -o debian/rendered/$$v-preview.png; \
+	  rsvg-convert -w 960 -h 540 $$src/splash.svg -o debian/rendered/$$v-splash.png; \
+	  optipng -quiet -o2 debian/rendered/$$v-preview.png debian/rendered/$$v-splash.png; \
+	done
+	# Cursors: SVG sources to X cursors (24-64 px, spinner frames, alias links)
+	set -e; for t in $(ICON_THEMES); do \
+	  sh cursors/build-cursors.sh cursors/$$t-cursors debian/rendered/cursors/$$t-cursors; \
+	done
+	# System sounds: notes played into WAV files, encoded to Ogg Vorbis
+	set -e; for s in $(STYLES); do \
+	  python3 sounds/synth-sounds.py sounds/$$s/notes.json debian/rendered/wav/$$s; \
+	  mkdir -p debian/rendered/sounds/$$s; \
+	  for w in debian/rendered/wav/$$s/*.wav; do \
+	    n=$$(basename "$$w" .wav); oggenc -Q -q 4 -o debian/rendered/sounds/$$s/$$n.oga "$$w"; \
+	  done; \
+	done
 
 override_dh_auto_install:
-	# Look-and-feel package
-	install -D -m 0644 lookandfeel/metadata.json $(LNF)/metadata.json
-	install -D -m 0644 lookandfeel/contents/defaults $(LNF)/contents/defaults
-	install -D -m 0644 lookandfeel/contents/layouts/org.kde.plasma.desktop-layout.js \
-	  $(LNF)/contents/layouts/org.kde.plasma.desktop-layout.js
-	install -D -m 0644 debian/rendered/preview.png $(LNF)/contents/previews/preview.png
+	# Global themes (look-and-feel packages), each with its splash screen and the desktop layout
+	set -e; for v in $(VARIANTS); do \
+	  lnf=$(P)/usr/share/plasma/look-and-feel/org.nexusos.$$v.desktop; src=global-theme/org.nexusos.$$v.desktop; \
+	  install -D -m 0644 $$src/metadata.json $$lnf/metadata.json; \
+	  install -D -m 0644 $$src/contents/defaults $$lnf/contents/defaults; \
+	  install -D -m 0644 $$src/contents/splash/Splash.qml $$lnf/contents/splash/Splash.qml; \
+	  install -D -m 0644 icons/nexus-n.svg $$lnf/contents/splash/images/nexus-n.svg; \
+	  install -D -m 0644 layout/org.kde.plasma.desktop-layout.js $$lnf/contents/layouts/org.kde.plasma.desktop-layout.js; \
+	  install -D -m 0644 debian/rendered/$$v-preview.png $$lnf/contents/previews/preview.png; \
+	  install -D -m 0644 debian/rendered/$$v-splash.png $$lnf/contents/previews/splash.png; \
+	done
+	# Plasma styles (Breeze shapes in Nexus colours) and window decorations (Aurorae)
+	set -e; for s in $(STYLES); do \
+	  for f in metadata.json colors plasmarc; do \
+	    install -D -m 0644 plasma-styles/$$s/$$f $(P)/usr/share/plasma/desktoptheme/$$s/$$f; \
+	  done; \
+	  install -d $(P)/usr/share/aurorae/themes/$$s; \
+	  install -m 0644 window-decorations/$$s/* $(P)/usr/share/aurorae/themes/$$s/; \
+	done
 	# One-time Plasma updates for existing users (layout changes after the first login)
 	install -D -m 0644 shell-updates/nexusos-rails-dodge-windows.js \
 	  $(P)/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/nexusos-rails-dodge-windows.js
@@ -33,7 +67,8 @@ override_dh_auto_install:
 	  done; \
 	done
 	# Colour scheme
-	install -D -m 0644 color-schemes/Nexus.colors $(P)/usr/share/color-schemes/Nexus.colors
+	install -d $(P)/usr/share/color-schemes
+	install -m 0644 color-schemes/*.colors $(P)/usr/share/color-schemes/
 	# Icon theme: brand icons over breeze-dark
 	install -D -m 0644 icons/Nexus/index.theme $(ICONS)/index.theme
 	install -D -m 0644 icons/nexus-n.svg $(ICONS)/apps/scalable/nexusos.svg
@@ -42,6 +77,27 @@ override_dh_auto_install:
 	install -m 0644 icons/Nexus/categories/*.svg $(ICONS)/categories/scalable/
 	set -e; for name in start-here start-here-kde start-here-kde-plasma distributor-logo; do \
 	  install -D -m 0644 icons/nexus-n.svg $(ICONS)/places/scalable/$$name.svg; \
+	done
+	# Nexus Midnight and Nexus Light icons: the same set in their colours
+	set -e; for t in Nexus-Midnight Nexus-Light; do \
+	  dir=$(P)/usr/share/icons/$$t; \
+	  install -D -m 0644 icons/$$t/index.theme $$dir/index.theme; \
+	  install -D -m 0644 icons/nexus-n.svg $$dir/apps/scalable/nexusos.svg; \
+	  install -m 0644 icons/$$t/apps/*.svg $$dir/apps/scalable/; \
+	  install -d $$dir/categories/scalable; \
+	  install -m 0644 icons/$$t/categories/*.svg $$dir/categories/scalable/; \
+	  for name in start-here start-here-kde start-here-kde-plasma distributor-logo; do \
+	    install -D -m 0644 icons/nexus-n.svg $$dir/places/scalable/$$name.svg; \
+	  done; \
+	done
+	# Cursor themes (built in dh_auto_build); cp -P keeps the alias links
+	install -d $(P)/usr/share/icons
+	cp -RP debian/rendered/cursors/. $(P)/usr/share/icons/
+	# Sound themes for System Settings > System Sounds
+	set -e; for s in $(STYLES); do \
+	  install -D -m 0644 sounds/$$s/index.theme $(P)/usr/share/sounds/$$s/index.theme; \
+	  install -d $(P)/usr/share/sounds/$$s/stereo; \
+	  install -m 0644 debian/rendered/sounds/$$s/*.oga $(P)/usr/share/sounds/$$s/stereo/; \
 	done
 	# Login screens: one greeter (Main.qml), four SDDM themes that pick its layout in
 	# theme.conf: nexus (Aurora Glass, selected by nexusos-desktop), nexus-minimal,

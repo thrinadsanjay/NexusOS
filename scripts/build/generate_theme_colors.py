@@ -4,8 +4,14 @@
 Single source of truth: ``branding/design-tokens.json``.
 
 Outputs (committed, so the Debian source package does not need Python at build time):
-  * ``desktop/color-schemes/Nexus.colors``      -- KDE colour scheme (kdeglobals format)
-  * ``configs/kde/konsole/Nexus.colorscheme``   -- Konsole terminal palette
+  * ``desktop/color-schemes/Nexus.colors``          -- KDE colour scheme (kdeglobals format)
+  * ``desktop/color-schemes/NexusMidnight.colors``  -- the Midnight variant (navy)
+  * ``desktop/color-schemes/NexusLight.colors``     -- the Light variant
+  * ``configs/kde/konsole/Nexus.colorscheme``       -- Konsole terminal palette
+
+The variants (``variants`` in the tokens) override some colours of the default palette; every
+other NexusOS theme generator (Plasma style, window decorations, icons, cursors, splash) reads
+them through ``theme_variants()`` so the three looks stay consistent.
 
 Run ``--check`` in CI to fail when generated files drift from the tokens.
 """
@@ -19,7 +25,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOKENS_FILE = REPO_ROOT / "branding" / "design-tokens.json"
-COLORS_OUT = REPO_ROOT / "desktop" / "color-schemes" / "Nexus.colors"
+COLORS_DIR = REPO_ROOT / "desktop" / "color-schemes"
+COLORS_OUT = COLORS_DIR / "Nexus.colors"
 KONSOLE_OUT = REPO_ROOT / "configs" / "kde" / "konsole" / "Nexus.colorscheme"
 
 HEADER = (
@@ -45,6 +52,35 @@ def load_tokens() -> dict[str, str]:
     return tokens
 
 
+class Variant(dict):
+    """Colour tokens of one look, plus ``id`` ("nexus", "midnight", "light"), ``name``, ``scheme``
+    (colour scheme file name without .colors), ``description`` and ``dark``."""
+
+
+def theme_variants() -> list[Variant]:
+    data = json.loads(TOKENS_FILE.read_text(encoding="utf-8"))
+    base = load_tokens()
+    out = [Variant(base, id="nexus", name="Nexus", scheme="Nexus", description="dark teal (default)")]
+    for vid, spec in data.get("variants", {}).items():
+        out.append(
+            Variant(
+                {**base, **spec["color"]},
+                id=vid,
+                name=spec["name"],
+                scheme=spec["name"].replace(" ", ""),
+                description=spec["description"],
+            )
+        )
+    for v in out:
+        v["dark"] = luminance(v["background-primary"]) < 0.4
+    return out
+
+
+def luminance(hex_color: str) -> float:
+    r, g, b = (int(hex_color.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def _foregrounds(t: dict[str, str]) -> dict[str, str]:
     return {
         "DecorationFocus": rgb(t["accent-primary"]),
@@ -65,8 +101,13 @@ def _section(name: str, values: dict[str, str]) -> str:
     return f"[{name}]\n{body}\n"
 
 
-def render_color_scheme(t: dict[str, str]) -> str:
+def render_color_scheme(
+    t: dict[str, str], scheme: str = "Nexus", name: str = "Nexus", complementary: dict[str, str] | None = None
+) -> str:
+    """``complementary``: palette of the Complementary group (dark areas such as the lock screen);
+    a light scheme passes the default dark palette."""
     fg = _foregrounds(t)
+    comp = complementary or t
     groups: dict[str, tuple[str, str]] = {
         # group: (BackgroundNormal, BackgroundAlternate)
         "Colors:Button": (t["surface-elevated"], t["background-secondary"]),
@@ -106,8 +147,12 @@ def render_color_scheme(t: dict[str, str]) -> str:
         ),
     ]
     for group, (normal, alternate) in groups.items():
+        colours = fg
+        if group == "Colors:Complementary":
+            colours = _foregrounds(comp)
+            normal, alternate = comp["background-primary"], comp["background-secondary"]
         sections.append(
-            _section(group, {**fg, "BackgroundNormal": rgb(normal), "BackgroundAlternate": rgb(alternate)})
+            _section(group, {**colours, "BackgroundNormal": rgb(normal), "BackgroundAlternate": rgb(alternate)})
         )
     # Selection uses dark text on the teal accent for WCAG-friendly contrast.
     sections.append(
@@ -117,16 +162,15 @@ def render_color_scheme(t: dict[str, str]) -> str:
                 **fg,
                 "BackgroundNormal": rgb(t["accent-primary"]),
                 "BackgroundAlternate": rgb(t["background-secondary"]),
-                "ForegroundActive": rgb(t["background-primary"]),
+                "ForegroundActive": rgb(t["on-accent"]),
                 "ForegroundInactive": rgb(t["surface-elevated"]),
                 "ForegroundLink": rgb(t["background-secondary"]),
-                "ForegroundNormal": rgb(t["background-primary"]),
+                "ForegroundNormal": rgb(t["on-accent"]),
             },
         )
     )
     sections.append(
-        "[General]\nColorScheme=Nexus\nName=Nexus\nshadeSortColumn=true\n"
-        f"AccentColor={rgb(t['accent-primary'])}\n"
+        f"[General]\nColorScheme={scheme}\nName={name}\nshadeSortColumn=true\nAccentColor={rgb(t['accent-primary'])}\n"
     )
     sections.append("[KDE]\ncontrast=4\n")
     sections.append(
@@ -181,7 +225,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     tokens = load_tokens()
-    outputs = {COLORS_OUT: render_color_scheme(tokens), KONSOLE_OUT: render_konsole(tokens)}
+    outputs = {KONSOLE_OUT: render_konsole(tokens)}
+    for v in theme_variants():
+        outputs[COLORS_DIR / f"{v['scheme']}.colors"] = render_color_scheme(
+            v, v["scheme"], v["name"], None if v["dark"] else tokens
+        )
     stale = []
     for path, content in outputs.items():
         current = path.read_text(encoding="utf-8") if path.exists() else None

@@ -4,7 +4,10 @@ Priority: optional
 Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
 Build-Depends: debhelper-compat (= 13),
                librsvg2-bin,
-               optipng
+               optipng,
+               python3:any,
+               vorbis-tools,
+               x11-apps
 Standards-Version: 4.7.0
 Homepage: https://github.com/thrinadsanjay/NexusOS
 Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
@@ -17,8 +20,11 @@ Multi-Arch: foreign
 Depends: ${misc:Depends},
          nexusos-branding (= ${source:Version}),
          breeze-icon-theme,
+         breeze-cursor-theme,
+         ocean-sound-theme,
          plasma-workspace,
          plasma-desktop,
+         kwin-style-aurorae,
          plasma-nm,
          network-manager,
          kde-cli-tools,

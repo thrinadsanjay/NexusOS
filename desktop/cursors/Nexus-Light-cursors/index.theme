@@ -1,0 +1,4 @@
+[Icon Theme]
+Name=Nexus Light Cursors
+Comment=NexusOS cursors for the Nexus Light look (light surfaces with a deeper teal accent)
+Inherits=breeze_cursors

@@ -7,18 +7,21 @@ ColorScheme=Nexus
 [kdeglobals][Icons]
 Theme=Nexus
 
+[kdeglobals][Sounds]
+Theme=nexus
+
 [plasmarc][Theme]
-name=default
+name=nexus
 
 [Wallpaper]
 Image=NexusOS
 
 [kcminputrc][Mouse]
-cursorTheme=breeze_cursors
+cursorTheme=Nexus-cursors
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
+library=org.kde.kwin.aurorae
+theme=__aurorae__svg__nexus
 
 [KSplash]
-Theme=org.kde.Breeze
+Theme=org.nexusos.nexus.desktop

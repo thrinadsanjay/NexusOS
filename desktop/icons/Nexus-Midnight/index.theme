@@ -1,0 +1,28 @@
+[Icon Theme]
+Name=Nexus Midnight
+Comment=Nexus Midnight icon theme: Breeze Dark with the NexusOS launcher and category icons
+Inherits=breeze-dark,hicolor
+Example=nexusos
+DisplayDepth=32
+Directories=apps/scalable,places/scalable,categories/scalable
+
+[apps/scalable]
+Size=48
+MinSize=16
+MaxSize=512
+Context=Applications
+Type=Scalable
+
+[places/scalable]
+Size=48
+MinSize=16
+MaxSize=512
+Context=Places
+Type=Scalable
+
+[categories/scalable]
+Size=48
+MinSize=16
+MaxSize=512
+Context=Categories
+Type=Scalable
