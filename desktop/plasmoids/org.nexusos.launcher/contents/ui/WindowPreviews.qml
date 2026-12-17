@@ -21,6 +21,8 @@ Item {
     readonly property real thumbHeight: Math.round(cardWidth * 10 / 16)
     // live pictures only while the tooltip window is on screen
     readonly property bool shown: Window.window !== null && Window.window.visible
+    // Only ever drawn inside a tooltip window; never inside the panel.
+    visible: parent !== null
 
     function show(newRow, shortcutId) {
         row = newRow

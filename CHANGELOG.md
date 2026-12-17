@@ -7,6 +7,18 @@ All notable changes to NexusOS are documented here. The format follows
 
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
+### Fixed
+- Gateway: saving a route with an invalid field (e.g. an upper-case route id) failed silently and
+  closed the dialog; the dialog now stays open and names the problem, and route ids are typed in
+  lower case.
+- Launcher rail: the shared window-preview item was drawn inside the panel (a window picture
+  behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
+
+### Added
+- Gateway route dialog: **Container** picker listing running containers that publish a port on
+  this host; choosing one fills the backend (127.0.0.1:<port>) and, for Nexus Applications, the
+  route id, suggested hostname and WebSocket option. Ollama is not offered (no authentication).
+
 ### Changed
 - **No application code on disk.** Nexus Applications install only from release branches:
   NexusOS downloads the pinned commit, keeps just its release files (compose file,

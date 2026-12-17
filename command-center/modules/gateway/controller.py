@@ -6,8 +6,9 @@ import json
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client, notifications, paths
-from nexus_core.gateway import certs, status
+from nexus_core.gateway import certs, status, targets
 from nexus_core.gateway.model import Route
+from pydantic import ValidationError as PydanticValidationError
 from PySide6.QtCore import Slot
 
 OP_LABELS = {
@@ -26,7 +27,9 @@ OP_LABELS = {
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(status=None, routes=[], certs=[], checks={}, output="", logs="", agent=agent_client.available())
+        self.set(
+            status=None, routes=[], certs=[], checks={}, output="", logs="", agent=agent_client.available(), targets=[]
+        )
 
     @Slot()
     def refresh(self) -> None:
@@ -74,10 +77,26 @@ class Controller(ModuleController):
             label=label,
         )
 
-    @Slot(str)
-    def saveRoute(self, route_json: str) -> None:
-        route = Route(**json.loads(route_json))  # validate in-process first for immediate feedback
+    @Slot()
+    def loadTargets(self) -> None:
+        """Running containers with a published port, for the route dialog's backend picker."""
+        self.run(lambda: targets.targets(), lambda found: self.set(targets=found))
+
+    @Slot(str, result=str)
+    def saveRoute(self, route_json: str) -> str:
+        """Validate in-process and return the problem (the dialog stays open), or "" once the
+        save is handed to the agent."""
+        try:
+            route = Route(**json.loads(route_json))
+        except PydanticValidationError as exc:
+            return "; ".join(
+                f"{'.'.join(str(p) for p in e['loc']) or 'route'}: {e['msg'].removeprefix('Value error, ')}"
+                for e in exc.errors()
+            )
+        except (ValueError, TypeError) as exc:
+            return str(exc)
         self._agent("gateway.route.save", {"route": route.model_dump()}, f"save route {route.id}")
+        return ""
 
     @Slot(str)
     def approve(self, route_id: str) -> None:

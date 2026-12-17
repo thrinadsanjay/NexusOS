@@ -80,8 +80,11 @@ Item {
         }
     }
 
-    // One previews item, shown in the tooltip of whichever running application is hovered
-    WindowPreviews { id: previews }
+    // One previews item, shown in the tooltip of whichever running application is hovered. It
+    // has no parent: the tooltip window takes it as its content while open. (As a child of the
+    // rail it was drawn inside the panel whenever the tooltip let go of it, e.g. while the
+    // Application Launcher's own tooltip was showing.)
+    readonly property WindowPreviews previews: WindowPreviews {}
 
     readonly property var items: root.visibleItems
     readonly property bool moreLast: items.length > 0 && items[items.length - 1] === "more"

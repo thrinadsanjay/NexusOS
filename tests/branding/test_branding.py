@@ -265,8 +265,10 @@ def test_launcher_lists_open_applications_with_window_previews():
     assert "function appKeys(" in main and "LauncherUrlWithoutIcon" in main
     # the widget-wide tooltip would hide every icon's own tooltip
     assert 'toolTipMainText: ""' in main
-    # one shared previews item, used as the tooltip of every running icon
-    assert "WindowPreviews { id: previews }" in rail and "mainItem: previews" in rail
+    # one shared previews item, used as the tooltip of every running icon; parentless, so it is
+    # never drawn inside the panel itself (only inside the tooltip window)
+    assert "readonly property WindowPreviews previews: WindowPreviews {}" in rail and "mainItem: previews" in rail
+    assert "WindowPreviews { id: previews }" not in rail and "visible: parent !== null" in previews
     assert "Plasmoid.configuration.showRunning" in rail
     # live pictures through KWin screencasting, loaded by file so a missing PipeWire module
     # only costs the picture, and only while the tooltip is on screen

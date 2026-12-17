@@ -104,15 +104,44 @@ Item {
         anchors.centerIn: parent
         width: Math.min(page.width - 60, 640)
         property var base: null
+        property string error: ""
         function load(r) {
             base = r
+            error = ""
+            rTarget.currentIndex = -1
+            controller.loadTargets()
             rId.text = r ? r.id : ""; rHost.text = r ? r.hostname : ""; rPath.text = r ? r.path_prefix : "/"; rScheme.currentIndex = r && r.backend_scheme === "https" ? 1 : 0
             rBHost.text = r ? r.backend_host : "127.0.0.1"; rBPort.value = r ? r.backend_port : 8080; rTls.currentIndex = Math.max(0, ["none", "internal-ca", "self-signed", "letsencrypt", "imported"].indexOf(r ? r.tls : "internal-ca"))
             rCert.text = r && r.certificate ? r.certificate : ""; rAccess.currentIndex = ["lan", "localhost", "public"].indexOf(r ? r.access : "lan"); rWs.checked = r ? r.websocket : false; rRedirect.checked = r ? r.redirect_http : true; rPublicBackend.checked = r ? r.allow_public_backend : false
         }
+        function useTarget(t) {
+            if (!t) return
+            rBHost.text = t.backend_host; rBPort.value = t.backend_port; rScheme.currentIndex = 0
+            if (!rId.text || !base) rId.text = t.route_id
+            if (t.hostname && (!rHost.text || !base)) rHost.text = t.hostname
+            if (t.path_prefix) rPath.text = t.path_prefix
+            rWs.checked = t.websocket
+            rPublicBackend.checked = false
+        }
         ColumnLayout {
             width: parent.width
-            NxFormRow { label: "Route id"; NxTextField { id: rId; width: parent.width; placeholderText: "e.g. private-cloud" } }
+            NxFormRow {
+                label: "Container"
+                RowLayout {
+                    width: parent.width
+                    ComboBox {
+                        id: rTarget
+                        Layout.fillWidth: true
+                        model: d.targets || []
+                        textRole: "label"
+                        displayText: currentIndex < 0 ? ((d.targets || []).length ? "Choose a running container (optional)" : "No running container publishes a port") : currentText
+                        onActivated: index => routeDialog.useTarget((d.targets || [])[index])
+                    }
+                    NxButton { text: "Refresh"; onClicked: controller.loadTargets() }
+                }
+            }
+            Text { text: "Only containers that publish a port on this host can be reached by NGINX; the backend becomes 127.0.0.1:<port>."; color: Theme.c.textSecondary; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+            NxFormRow { label: "Route id"; NxTextField { id: rId; width: parent.width; placeholderText: "e.g. open-webui (a-z, 0-9, -)"; onTextEdited: { const v = text.toLowerCase().replace(/[^a-z0-9-]/g, "-"); if (v !== text) text = v } } }
             NxFormRow { label: "Hostname"; NxTextField { id: rHost; width: parent.width; placeholderText: "cloud.nexus.lan or cloud.example.com" } }
             NxFormRow { label: "Path prefix"; NxTextField { id: rPath; width: parent.width } }
             NxFormRow { label: "Backend"; RowLayout { ComboBox { id: rScheme; model: ["http", "https"] } NxTextField { id: rBHost; Layout.fillWidth: true } SpinBox { id: rBPort; from: 1; to: 65535; editable: true } } }
@@ -120,15 +149,16 @@ Item {
             NxFormRow { label: "Access"; ComboBox { id: rAccess; model: ["lan", "localhost", "public"] } }
             Text { visible: rAccess.currentText === "public"; text: "Public access exposes the application to anyone who can reach this host. Make sure it has authentication."; color: Theme.c.warning; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.family: Theme.fontFamily }
             NxFormRow { label: "Options"; ColumnLayout { CheckBox { id: rWs; text: "WebSocket" } CheckBox { id: rRedirect; text: "Redirect HTTP to HTTPS" } CheckBox { id: rPublicBackend; text: "Allow a public backend address (not recommended)" } } }
+            Text { visible: !!routeDialog.error; text: routeDialog.error; color: Theme.c.negative; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.family: Theme.fontFamily }
             Text { text: "New and edited routes need approval and an Apply before NGINX serves them."; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
         }
         footer: DialogButtonBox {
             NxButton { text: "Cancel"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             NxButton { text: "Save"; variant: "primary"; onClicked: {
-                controller.saveRoute(JSON.stringify({ id: rId.text, hostname: rHost.text, path_prefix: rPath.text, backend_scheme: rScheme.currentText, backend_host: rBHost.text, backend_port: rBPort.value,
+                routeDialog.error = controller.saveRoute(JSON.stringify({ id: rId.text, hostname: rHost.text, path_prefix: rPath.text, backend_scheme: rScheme.currentText, backend_host: rBHost.text, backend_port: rBPort.value,
                     tls: rTls.currentText, certificate: rCert.text || null, access: rAccess.currentText, websocket: rWs.checked, redirect_http: rRedirect.checked, allow_public_backend: rPublicBackend.checked,
                     approved: false, enabled: true, app_id: routeDialog.base ? routeDialog.base.app_id : null, description: routeDialog.base ? routeDialog.base.description : "" }))
-                routeDialog.close() } }
+                if (!routeDialog.error) routeDialog.close() } }
         }
     }
 }

@@ -199,3 +199,57 @@ def test_backend_check_uses_ssrf_guard():
     transport = httpx.MockTransport(lambda req: httpx.Response(204))
     check = status.test_backend(route(), transport=transport)
     assert check.ok and check.status_code == 204
+
+
+# ------------------------------------------------------------------ backend picker
+def _containers(*items):
+    from nexus_core.models import ContainerInfo, DockerStatus
+
+    return DockerStatus(
+        cli_installed=True,
+        socket_path="x",
+        reachable=True,
+        containers=[ContainerInfo(id=str(i), status="Up", image="img", **c) for i, c in enumerate(items)],
+    )
+
+
+def test_targets_offer_published_ports_with_app_hints():
+    from nexus_core.gateway import targets
+
+    st = _containers(
+        {"name": "nexus-open-webui-open-webui-1", "state": "running", "ports": ["127.0.0.1:3000->8080/tcp"]},
+        {"name": "nexus-ollama-ollama-1", "state": "running", "ports": ["127.0.0.1:11434->11434/tcp"]},
+        {"name": "My_App", "state": "running", "ports": ["0.0.0.0:8080->80/tcp", ":::8080->80/tcp", "5432/tcp"]},
+        {"name": "lan-only", "state": "running", "ports": ["192.168.1.5:9000->9000/tcp"]},
+        {"name": "stopped", "state": "exited", "ports": ["127.0.0.1:1234->1/tcp"]},
+    )
+    found = {t["container"]: t for t in targets.targets(st)}
+    assert set(found) == {"nexus-open-webui-open-webui-1", "My_App"}  # no Ollama, unpublished, LAN-only, stopped
+    webui = found["nexus-open-webui-open-webui-1"]
+    assert (webui["backend_host"], webui["backend_port"], webui["route_id"]) == ("127.0.0.1", 3000, "open-webui")
+    assert webui["hostname"] == "chat.nexus.lan" and webui["websocket"] and webui["app_id"] == "open-webui"
+    other = found["My_App"]
+    assert (other["backend_port"], other["route_id"], other["hostname"], other["app_id"]) == (8080, "my-app", "", None)
+
+
+def test_save_route_reports_validation_problems_instead_of_failing_silently():
+    import json
+
+    pytest.importorskip("PySide6")
+    from nexus_center.app import discover_modules, load_controller_class
+    from nexus_center.tasks import TaskRunner
+    from PySide6.QtCore import QCoreApplication
+
+    QCoreApplication.instance() or QCoreApplication([])
+    modules = Path(__file__).resolve().parents[1] / "modules"
+    meta = next(m for m in discover_modules(modules) if m["id"] == "gateway")
+    runner = TaskRunner()
+    controller = load_controller_class(meta)(runner, None)
+    calls = []
+    controller._agent = lambda op, params, label, after=None: calls.append(op)
+    bad = {"id": "OLLAMA", "hostname": "chat.nexus.local", "backend_port": 3000}
+    problem = controller.saveRoute(json.dumps(bad))
+    assert "route id" in problem and calls == []
+    assert controller.saveRoute(json.dumps({**bad, "id": "ollama"})) == ""
+    assert calls == ["gateway.route.save"]
+    runner.wait(3000)
