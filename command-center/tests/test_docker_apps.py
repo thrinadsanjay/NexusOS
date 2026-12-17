@@ -346,3 +346,61 @@ def test_env_variables_redaction(entry, shown, secret):
     from nexus_core.redact import env_variables
 
     assert env_variables([entry]) == [{"name": entry.partition("=")[0], "value": shown, "secret": secret}]
+
+
+def _fake_compose(monkeypatch, actions):
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(
+        compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
+    )
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: [{"Service": "web", "State": "running", "Health": ""}])
+    monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
+
+
+def test_settings_and_configure(mini_registry, monkeypatch):
+    actions = []
+    _fake_compose(monkeypatch, actions)
+    lifecycle.install("hello", root=mini_registry)
+    env_file = lifecycle.app_dir("hello") / ".env"
+    secret = lifecycle._read_env(env_file)["SECRET_KEY"]
+
+    rows = {r["key"]: r for r in lifecycle.settings("hello", root=mini_registry)}
+    assert rows["SECRET_KEY"]["value"] is None and rows["SECRET_KEY"]["is_set"]  # never sent to the UI
+    assert rows["MODE"]["value"] == "prod" and rows["MODE"]["default"] == "prod"
+
+    # values Compose would otherwise interpolate or cut at '#' are written single-quoted
+    lifecycle.configure("hello", {"MODE": "a $HOME #b"}, root=mini_registry)
+    assert "MODE='a $HOME #b'" in env_file.read_text()
+    assert lifecycle._read_env(env_file) == {"SECRET_KEY": secret, "MODE": "a $HOME #b"}
+    assert actions[-1] == "up", "containers are recreated, not just restarted"
+
+    lifecycle.configure("hello", reset=["SECRET_KEY", "MODE"], root=mini_registry)
+    env = lifecycle._read_env(env_file)
+    assert env["SECRET_KEY"] != secret and env["MODE"] == "prod"
+
+    with pytest.raises(ValidationError, match="unknown configuration keys"):
+        lifecycle.configure("hello", {"PATH": "/tmp"}, root=mini_registry)
+    with pytest.raises(ValidationError, match="single quote"):
+        lifecycle.configure("hello", {"MODE": "it's"}, root=mini_registry)
+    with pytest.raises(ValidationError, match="single line"):
+        lifecycle.configure("hello", {"MODE": "a\nB=1"}, root=mini_registry)
+
+
+def test_fixed_length_secret_is_repaired(mini_registry):
+    data = yaml.safe_load((mini_registry / "registry/hello.yaml").read_text())
+    data["config"][0] = {"key": "SECRET_KEY", "secret": True, "generate": "hex16", "length": 32}
+    (mini_registry / "registry/hello.yaml").write_text(yaml.safe_dump(data))
+    app = registry.get("hello", mini_registry)
+    key = lifecycle.build_env(app)["SECRET_KEY"]
+    assert len(key) == 32 and int(key, 16) >= 0
+    # an older install generated 64 characters: the next save or update replaces it
+    assert len(lifecycle.build_env(app, existing={"SECRET_KEY": "ab" * 32})["SECRET_KEY"]) == 32
+    assert lifecycle.build_env(app, existing={"SECRET_KEY": key})["SECRET_KEY"] == key
+    with pytest.raises(ValidationError, match="exactly 32 characters"):
+        lifecycle.build_env(app, {"SECRET_KEY": "short"})
+
+
+def test_cloud_desktop_token_key_is_32_characters():
+    field = next(f for f in registry.get("cloud-desktop").config if f.key == "TOKEN_KEY")
+    assert field.generate == "hex16" and field.length == 32

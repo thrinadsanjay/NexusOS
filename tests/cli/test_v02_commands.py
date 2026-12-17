@@ -139,3 +139,25 @@ def test_system_settings_rejects_bad_values(cli):
 def test_ai_rejects_bad_model_names(cli, args, monkeypatch):
     monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:9")
     assert cli(*args).exit_code in (2, 4)
+
+
+def test_apps_config_shows_and_changes_settings(cli, monkeypatch):
+    from nexus_core.apps import lifecycle
+
+    rows = [
+        {"key": "TOKEN_KEY", "description": "key", "secret": True, "value": None, "is_set": True},
+        {"key": "DESKTOP_NAME", "description": "", "secret": False, "value": "NexusOS Desktop", "is_set": True},
+    ]
+    monkeypatch.setattr(lifecycle, "settings", lambda app_id: rows)
+    shown = cli("apps", "config", "cloud-desktop")
+    assert shown.exit_code == 0 and "(hidden)" in shown.output and "NexusOS Desktop" in shown.output
+    calls = []
+
+    class State:
+        status = "running"
+
+    monkeypatch.setattr(lifecycle, "configure", lambda app_id, values, reset: calls.append((values, reset)) or State())
+    result = cli("apps", "config", "cloud-desktop", "--set", "DESKTOP_NAME=Lab", "--reset", "TOKEN_KEY", "--yes")
+    assert result.exit_code == 0, result.output
+    assert calls == [({"DESKTOP_NAME": "Lab"}, ["TOKEN_KEY"])]
+    assert cli("apps", "config", "cloud-desktop", "--set", "NOVALUE", "--yes").exit_code != 0

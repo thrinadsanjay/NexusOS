@@ -24,8 +24,11 @@ class ConfigField(BaseModel):
     description: str = ""
     secret: bool = False
     default: str | None = None
-    generate: Literal["none", "password", "token", "hex32"] = "none"
+    # hex16: 16 random bytes as 32 hex characters (AES-256 keys given as text);
+    # hex32: 32 random bytes as 64 hex characters
+    generate: Literal["none", "password", "token", "hex16", "hex32"] = "none"
     required: bool = False
+    length: int | None = None  # exact number of characters the application accepts
 
     @field_validator("key")
     @classmethod

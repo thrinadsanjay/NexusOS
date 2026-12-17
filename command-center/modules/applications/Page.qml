@@ -43,6 +43,27 @@ Item {
     readonly property var toAdd: modelRows.filter(r => picked[r.name] && !(installed && present(r.name))).map(r => r.name)
     readonly property var toRemove: installed ? modelRows.filter(r => !picked[r.name] && present(r.name)).map(r => r.name) : []
 
+    // settings (the app's .env): edits are collected here and saved together
+    property var edits: ({})
+    property var resets: []
+    readonly property string settingsKey: (app ? app.id : "") + "|" + JSON.stringify(d.settings || [])
+    onSettingsKeyChanged: discardSettings()
+    property int settingsRevision: 0   // bumped to reload the fields from the stored values
+    function discardSettings() { edits = {}; resets = []; settingsRevision++ }
+    readonly property var settingsChanges: Object.keys(edits).map(k => k + (edits[k] === "" ? ": cleared" : ": new value"))
+        .concat(resets.map(k => {
+            const r = (d.settings || []).find(x => x.key === k)
+            return k + (r && r.generated ? ": generate a new value" : ": back to default")
+        }))
+    function setEdit(key, value, original) {
+        const e = Object.assign({}, edits)
+        if (value === original) delete e[key]; else e[key] = value
+        edits = e
+    }
+    function toggleReset(key) {
+        resets = resets.indexOf(key) >= 0 ? resets.filter(k => k !== key) : resets.concat([key])
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.margins: Theme.s5
@@ -137,6 +158,67 @@ Item {
                                     page.toAdd.map(n => "download: " + n).concat(page.toRemove.map(n => "delete: " + n)), "Apply", page.toRemove.length > 0, () => controller.setModels(page.app.id, page.toAdd, page.toRemove))
                             }
                             NxButton { text: "Reset"; enabled: !!(page.toAdd.length || page.toRemove.length); onClicked: page.resetPicks() }
+                        }
+                    }
+                    // settings: the variables the app's Compose files read, stored in its private .env
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: page.installed && (d.settings || []).length > 0
+                        NxSectionTitle { text: "Settings" }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: Theme.c.textSecondary
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSmall
+                            text: "Stored in ~/.local/share/nexusos/apps/" + (page.app ? page.app.id : "") + "/.env (mode 600). Saving recreates the containers with the new values. Secret values are never shown: type a new one to replace it."
+                        }
+                        Repeater {
+                            model: d.settings || []
+                            RowLayout {
+                                id: settingRow
+                                required property var modelData
+                                readonly property bool resetting: page.resets.indexOf(modelData.key) >= 0
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                ColumnLayout {
+                                    Layout.preferredWidth: 220
+                                    Layout.maximumWidth: 220
+                                    spacing: 0
+                                    Text { text: settingRow.modelData.key; color: Theme.c.text; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { visible: !!settingRow.modelData.description; text: settingRow.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                }
+                                NxTextField {
+                                    Layout.fillWidth: true
+                                    enabled: !settingRow.resetting && !controller.busy
+                                    echoMode: settingRow.modelData.secret ? TextInput.Password : TextInput.Normal
+                                    // reload the stored value whenever the settings are read again
+                                    text: page.settingsRevision >= 0 && !settingRow.modelData.secret ? (settingRow.modelData.value || "") : ""
+                                    placeholderText: settingRow.resetting ? (settingRow.modelData.generated ? "a new value is generated on save" : "back to " + (settingRow.modelData.default || "empty"))
+                                        : settingRow.modelData.secret ? (settingRow.modelData.is_set ? "hidden (type to replace)" : "not set") : (settingRow.modelData.default ? "default: " + settingRow.modelData.default : "")
+                                    invalid: !!(settingRow.modelData.length && text.length > 0 && text.length !== settingRow.modelData.length)
+                                    onTextEdited: page.setEdit(settingRow.modelData.key, text, settingRow.modelData.secret ? "" : (settingRow.modelData.value || ""))
+                                    ToolTip.visible: invalid && hovered
+                                    ToolTip.text: "Exactly " + settingRow.modelData.length + " characters (" + text.length + " now)"
+                                }
+                                NxButton {
+                                    visible: !!(settingRow.modelData.generated || settingRow.modelData.default !== null)
+                                    text: settingRow.resetting ? "Undo" : (settingRow.modelData.generated ? "Generate" : "Default")
+                                    enabled: !controller.busy
+                                    onClicked: page.toggleReset(settingRow.modelData.key)
+                                }
+                            }
+                        }
+                        RowLayout {
+                            NxButton {
+                                text: "Save and recreate"
+                                variant: "primary"
+                                enabled: !!(page.settingsChanges.length && !controller.busy && !(d.op && d.op.running))
+                                onClicked: confirm.ask("Change settings of " + page.app.name,
+                                    "The new values are written to the app's .env and its containers are recreated (data volumes are kept). Sessions signed in to the app may end.",
+                                    page.settingsChanges, "Save", false, () => controller.configure(page.app.id, page.edits, page.resets))
+                            }
+                            NxButton { text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
                         }
                     }
                     // progress of an install or a model change: step, percentage, live output (kept after it ends)

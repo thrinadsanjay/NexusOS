@@ -74,6 +74,16 @@ Item {
                     emptyText: page.sel ? "No environment variables" : "Select a container"
                     columns: [{ title: "Variable", role: "name", width: 0.3, mono: true }, { title: "Value (secrets hidden)", role: "value", width: 0.7, mono: true }]
                 }
+                Text {
+                    visible: detailTabs.currentIndex === 1
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Theme.c.textSecondary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSmall
+                    text: "Read-only: Docker cannot change the variables of an existing container, it has to be recreated. "
+                        + (page.sel && String(page.sel.name).startsWith("nexus-") ? "For a Nexus Application, change them in Nexus Applications → Settings." : "For a Compose project, edit the project's .env file and deploy it again.")
+                }
             }
             ColumnLayout {
                 RowLayout {

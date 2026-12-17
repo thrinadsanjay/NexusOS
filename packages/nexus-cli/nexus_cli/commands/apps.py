@@ -169,6 +169,45 @@ def logs(app_id: str, tail: int = 200) -> None:
     console.print(lifecycle.logs(app_id, tail), markup=False, highlight=False)
 
 
+@app.command("config")
+@handle_errors
+def config_cmd(
+    app_id: str,
+    set_value: list[str] = typer.Option([], "--set", help="KEY=VALUE (repeatable; KEY= clears an optional value)"),
+    reset: list[str] = typer.Option([], "--reset", help="KEY back to its default, or a newly generated secret"),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show or change an application's settings (its .env); changes recreate the containers."""
+    if not set_value and not reset:
+        rows = lifecycle.settings(app_id)
+        if json_output:
+            print_json(rows)
+            return
+        shown = [
+            [
+                r["key"],
+                ("(hidden)" if r["is_set"] else "(empty)") if r["secret"] else (r["value"] or ""),
+                r["description"],
+            ]
+            for r in rows
+        ]
+        table(f"{app_id} settings", ["Key", "Value", "Description"], shown)
+        return
+    values = {}
+    for item in set_value:
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise typer.BadParameter(f"expected KEY=VALUE, got {item!r}")
+        values[key.strip()] = value
+    keys = sorted(set(values) | set(reset))
+    if not yes and not confirm(f"Change {', '.join(keys)} of {app_id} and recreate its containers?"):
+        raise AbortedError("cancelled")
+    st = lifecycle.configure(app_id, values, reset)
+    activity.record("apps.configure", f"{app_id}: {', '.join(keys)}", "ok")
+    console.print(f"[ok]{app_id}: settings saved[/ok] ({st.status})")
+
+
 @app.command("update")
 @handle_errors
 def update(app_id: str) -> None:

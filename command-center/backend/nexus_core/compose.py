@@ -112,4 +112,23 @@ def write_env_file(path: Path, values: dict[str, str]) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         for key, value in values.items():
-            handle.write(f"{key}={value}\n")
+            handle.write(f"{key}={env_quote(str(value))}\n")
+
+
+_PLAIN_ENV_VALUE = re.compile(r"^[A-Za-z0-9_./:@+,=-]*( [A-Za-z0-9_./:@+,=-]+)*$")
+
+
+def env_quote(value: str) -> str:
+    """A value as Compose reads it back literally: plain when safe, else single-quoted
+    (no ``$`` interpolation, ``#`` comments or quote stripping inside single quotes)."""
+    if _PLAIN_ENV_VALUE.match(value):
+        return value
+    if "'" in value:
+        raise ValidationError("values cannot contain a single quote (')")
+    return f"'{value}'"
+
+
+def env_unquote(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value

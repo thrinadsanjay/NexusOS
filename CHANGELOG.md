@@ -8,6 +8,9 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- **Settings for Nexus Applications**: Command Center → Nexus Applications → Settings (and
+  `nexus apps config`) shows and changes an app's variables in its private `.env`, then recreates
+  the containers. Secrets are never shown, only replaced or regenerated.
 - **Container environment variables**: Containers → select a container → Variables (or the
   Environment tab) lists its variables. Values whose names look like credentials (password, token,
   secret, `*_KEY`, DSN, …) and passwords inside URLs are masked; the raw values never reach the UI.
@@ -180,6 +183,9 @@ All notable changes to NexusOS are documented here. The format follows
   `terminal.save_layout`/`export_note`, `validation.path_within`; first-round Overview mockups.
 
 ### Fixed
+- **Cloud Desktop restarted forever** with "TOKEN_KEY must be exactly 32 characters": the key
+  was generated as 64 hex characters. New installs get 32; an existing install is repaired by
+  Update or by saving its Settings.
 - **Security: rootless Docker on pasta exposed "127.0.0.1" ports to the network.** The rootless
   guide had recommended the pasta network, whose only port driver listens on all interfaces.
   The guide now keeps slirp4netns (with a section for switching back), application Install

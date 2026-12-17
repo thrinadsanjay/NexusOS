@@ -96,9 +96,15 @@ def check_dependencies(app: AppDefinition) -> list[str]:
 def _generate(kind: str) -> str:
     if kind == "password":
         return secrets.token_urlsafe(18)
+    if kind == "hex16":
+        return secrets.token_hex(16)
     if kind == "hex32":
         return secrets.token_hex(32)
     return secrets.token_urlsafe(32)
+
+
+def _fits(field, value: str) -> bool:
+    return field.length is None or len(value) == field.length
 
 
 def build_env(
@@ -109,8 +115,15 @@ def build_env(
     env: dict[str, str] = {}
     for field in app.config:
         if field.key in overrides:
-            env[field.key] = overrides[field.key]
-        elif field.key in existing:
+            value = str(overrides[field.key])
+            if "\n" in value or "\r" in value:
+                raise ValidationError(f"{field.key}: the value must be a single line")
+            if not _fits(field, value):
+                raise ValidationError(f"{field.key} must be exactly {field.length} characters (got {len(value)})")
+            if field.required and not value:
+                raise ValidationError(f"{app.id}: configuration value {field.key} is required")
+            env[field.key] = value
+        elif field.key in existing and (_fits(field, existing[field.key]) or field.generate == "none"):
             env[field.key] = existing[field.key]  # keep secrets stable across updates
         elif field.generate != "none":
             env[field.key] = _generate(field.generate)
@@ -127,7 +140,8 @@ def build_env(
 def _read_env(path: Path) -> dict[str, str]:
     if not path.exists():
         return {}
-    return dict(line.split("=", 1) for line in path.read_text().splitlines() if "=" in line)
+    pairs = (line.split("=", 1) for line in path.read_text().splitlines() if "=" in line and not line.startswith("#"))
+    return {key.strip(): compose.env_unquote(value) for key, value in pairs}
 
 
 def _fetch_source(app: AppDefinition, target: Path) -> None:
@@ -373,6 +387,62 @@ def action(app_id: str, verb: str, root: Path | None = None) -> None:
     compose.run_action(app.deployment.project, files, verb, env_path)
     if verb != "stop":
         _ensure_loopback_only(app, files, env_path)
+
+
+def settings(app_id: str, root: Path | None = None) -> list[dict]:
+    """The application's configuration as stored in its .env; secret values are not returned."""
+    app = _require_installed(app_id, root)
+    current = _read_env(app_dir(app.id) / ".env")
+    out = []
+    for field in app.config:
+        value = current.get(field.key)
+        out.append(
+            {
+                "key": field.key,
+                "description": field.description,
+                "secret": field.secret,
+                "value": None if field.secret else value,
+                "is_set": bool(value),
+                "default": field.default,
+                "generated": field.generate != "none",
+                "length": field.length,
+                "required": field.required,
+            }
+        )
+    return out
+
+
+def configure(
+    app_id: str,
+    values: dict[str, str] | None = None,
+    reset: list[str] | None = None,
+    root: Path | None = None,
+) -> AppState:
+    """Change configuration values and recreate the containers with them.
+
+    *values* sets keys (an empty string clears an optional value); *reset* returns keys to
+    their default or generates a new secret. Only the keys the registry declares can be set:
+    those are the variables the application's Compose files read.
+    """
+    app = _require_installed(app_id, root)
+    _deployment(app)
+    values = {k: str(v) for k, v in (values or {}).items()}
+    reset = list(reset or [])
+    known = {f.key for f in app.config}
+    unknown = (set(values) | set(reset)) - known
+    if unknown:
+        raise ValidationError(
+            f"unknown configuration keys: {', '.join(sorted(unknown))}",
+            hint=f"{app.name} reads: {', '.join(sorted(known))}",
+        )
+    env_path = app_dir(app.id) / ".env"
+    existing = {k: v for k, v in _read_env(env_path).items() if k not in reset}
+    compose.write_env_file(env_path, build_env(app, values, existing))
+    files = compose_files(app)
+    # "up" recreates the containers whose configuration changed; restart would keep the old values
+    compose.run_action(app.deployment.project, files, "up", env_path)
+    _ensure_loopback_only(app, files, env_path)
+    return status(app.id, root)
 
 
 def update(app_id: str, root: Path | None = None) -> AppState:

@@ -25,7 +25,7 @@ deployment:
   files: [compose.nexusos.yaml]
   backup_volumes: []
 config:
-  - {key: TOKEN_KEY, secret: true, generate: hex32, description: Session token encryption key}
+  - {key: TOKEN_KEY, secret: true, generate: hex16, length: 32, description: Session encryption key (exactly 32 characters)}
   - {key: ADMIN_PASSWORD, secret: true, generate: password}
   - {key: GATE_PASSWORD, secret: true, generate: password, description: Extra password before an RDP session}
   - {key: DESKTOP_NAME, default: "NexusOS Desktop"}

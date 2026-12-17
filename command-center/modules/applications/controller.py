@@ -13,7 +13,7 @@ from PySide6.QtCore import Slot
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None, models=[])
+        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None, models=[], settings=[])
 
     @Slot()
     def refresh(self) -> None:
@@ -26,14 +26,23 @@ class Controller(ModuleController):
     def select(self, app_id: str) -> None:
         def load() -> dict:
             app = registry.get(app_id)
-            deps, setup, models = [], [], []
+            deps, setup, models, settings = [], [], [], []
             if app_id not in lifecycle.installed_ids():
                 # blockers disable Install; host preparation steps are listed and confirmed with it
                 deps, plan = lifecycle.install_plan(app)
                 setup = plan.steps
-            elif app.models:
-                models = lifecycle.installed_models(app_id)  # the checkboxes' current state
-            return {"selected": app, "deps": deps, "setup": setup, "state": lifecycle.status(app_id), "models": models}
+            else:
+                settings = lifecycle.settings(app_id)
+                if app.models:
+                    models = lifecycle.installed_models(app_id)  # the checkboxes' current state
+            return {
+                "selected": app,
+                "deps": deps,
+                "setup": setup,
+                "state": lifecycle.status(app_id),
+                "models": models,
+                "settings": settings,
+            }
 
         self.run(load, lambda d: self.set(**d))
 
@@ -124,6 +133,19 @@ class Controller(ModuleController):
     @Slot(str, str)
     def action(self, app_id: str, verb: str) -> None:
         self._op(verb, app_id, lambda: lifecycle.action(app_id, verb))
+
+    @Slot(str, "QVariantMap", list)
+    def configure(self, app_id: str, values: dict, reset: list) -> None:
+        """Save changed settings into the app's .env and recreate its containers."""
+        changes = {str(k): str(v) for k, v in values.items()}
+        keys = sorted(set(changes) | {str(k) for k in reset})
+        self.run(
+            lambda: lifecycle.configure(app_id, changes, [str(k) for k in reset]),
+            lambda _: (self.toast.emit("success", f"{app_id}: settings saved"), self.refresh(), self.select(app_id)),
+            record=("apps.configure", f"{app_id}: {', '.join(keys)}"),  # names only, never values
+            notify_category="applications",
+            label=f"configure {app_id}",
+        )
 
     @Slot(str)
     def update(self, app_id: str) -> None:
