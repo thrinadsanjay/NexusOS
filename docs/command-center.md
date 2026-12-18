@@ -147,6 +147,29 @@ redacted). The outcome is kept as the application's *last operation* (`last-op.j
 secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
 actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
 
+### Health monitoring
+
+Each installed application is checked end to end, link by link, so the report says where it
+breaks (Nexus Applications → **Health**, `nexus apps health [APP] [--json]`):
+
+| Check | Source | Failed means |
+| --- | --- | --- |
+| Containers | Docker Engine (`docker compose ps`, container health checks) | a container exited, restarts or is unhealthy |
+| Service endpoint | the registry's loopback health URL | the service answers with an error or not at all |
+| Web interface | the port the Gateway forwards to | the web UI is down although the containers run |
+| Gateway route | the route saved with Access, its approval and the last Apply | missing, waiting for approval, or not applied yet (warning) |
+| NGINX / Certificate | `nginx.service`, the certificate listing the host name | NGINX stopped; certificate expiring or missing |
+| Through the Gateway | HTTPS request to the local NGINX with the route's host name | 502/503/504: NGINX cannot reach the application |
+
+"This computer only" applications skip the Gateway checks. Stopped applications are reported
+as stopped, not unhealthy, and are not probed. The Command Center checks every installed
+application in the background (default every 60 s, Settings → *Application health checks*,
+0 turns it off) while it runs, keeps the last 50 changes in `health.json` in the application's
+state directory, shows the result on the application cards and next to Gateway routes, and
+sends one notification per change (unhealthy, needs attention, healthy again; category
+*Applications*). `nexus apps health` exits with status 1 when an application is unhealthy, for
+scripts and external monitoring. Checks only read: nothing is restarted automatically.
+
 ### Access (deployment target)
 
 Installing an application with a web interface asks who may reach it; the choice can be changed

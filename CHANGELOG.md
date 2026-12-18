@@ -29,6 +29,11 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Command Center: end-to-end application health (containers, service endpoint, web interface,
+  Gateway route and approval/apply state, NGINX, certificate, request through the Gateway),
+  checked in the background while the Command Center runs, with a Health panel per application,
+  health on the cards and next to Gateway routes, one notification per change, and
+  `nexus apps health [APP] [--json]` (exit status 1 when unhealthy).
 - Command Center: Compose editor (Containers → Compose → Edit Compose…, or Edit Compose on a
   Nexus Application) with a visual form per service (names, image and tag, environment,
   ports, volumes, networks, restart, depends_on, health check, command/entrypoint, CPU and

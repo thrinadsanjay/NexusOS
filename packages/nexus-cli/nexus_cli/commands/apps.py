@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 from nexus_core import activity, agent_client
-from nexus_core.apps import lifecycle, registry
+from nexus_core.apps import health, lifecycle, registry
 from nexus_core.errors import AbortedError, DependencyMissingError
 
 from nexus_cli.core.decorators import handle_errors
@@ -46,6 +46,33 @@ def status(app_id: str, json_output: bool = typer.Option(False, "--json")) -> No
         return
     table("Services", ["Service", "State", "Health"], [[s["name"], s["state"], s["health"]] for s in st.services])
     console.print(f"health: {st.health}  urls: {', '.join(st.urls)}")
+
+
+@app.command("health")
+@handle_errors
+def health_cmd(
+    app_id: str | None = typer.Argument(None, help="Default: every installed application"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """End-to-end health: containers, endpoints, Gateway route and the route through NGINX.
+
+    Exit status 1 if an application is unhealthy (for scripts and monitoring)."""
+    ids = [app_id] if app_id else lifecycle.installed_ids()
+    reports = [health.report(registry.get(i), lifecycle.status(i)) for i in ids]
+    if json_output:
+        print_json(reports)
+    else:
+        for rep in reports:
+            console.print(f"[accent]{rep['app']}[/accent]: {rep['overall']} -- {rep['summary']}")
+            table(
+                "",
+                ["Check", "State", "Detail", "ms"],
+                [[c["label"], c["state"], c["detail"], c["latency_ms"] or ""] for c in rep["checks"]],
+            )
+        if not reports:
+            console.print("no applications installed")
+    if any(r["overall"] == "failed" for r in reports):
+        raise typer.Exit(1)
 
 
 @app.command("install")

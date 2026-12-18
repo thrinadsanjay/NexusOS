@@ -48,11 +48,12 @@ Item {
                     rows: d.routes || []
                     emptyText: "No routes. Add one, or install a Nexus application and propose its route."
                     columns: [
-                        { title: "Hostname", width: 0.25, format: r => r.hostname + (r.path_prefix !== "/" ? r.path_prefix : "") },
-                        { title: "Backend", width: 0.22, format: r => r.backend_scheme + "://" + r.backend_host + ":" + r.backend_port, mono: true },
-                        { title: "TLS", role: "tls", width: 0.12 },
-                        { title: "Access", role: "access", width: 0.1 },
-                        { title: "State", width: 0.16, format: r => !r.approved ? "pending approval" : r.enabled ? "approved" : "disabled" },
+                        { title: "Hostname", width: 0.2, format: r => r.hostname + (r.path_prefix !== "/" ? r.path_prefix : "") },
+                        { title: "Backend", width: 0.18, format: r => r.backend_scheme + "://" + r.backend_host + ":" + r.backend_port, mono: true },
+                        { title: "Application", width: 0.17, format: r => !r.app_id ? "" : (App.appHealth[r.app_id] ? ({ ok: "● healthy", warning: "● needs attention", failed: "● unhealthy", off: "○ stopped" })[App.appHealth[r.app_id].overall] + "  " : "") + r.app_id },
+                        { title: "TLS", role: "tls", width: 0.1 },
+                        { title: "Access", role: "access", width: 0.08 },
+                        { title: "State", width: 0.12, format: r => !r.approved ? "pending approval" : r.enabled ? "approved" : "disabled" },
                         { title: "Backend check", width: 0.15, format: r => d.checks && d.checks[r.id] ? (d.checks[r.id].ok ? "ok " + d.checks[r.id].status_code + " (" + d.checks[r.id].latency_ms + " ms)" : (d.checks[r.id].error || "HTTP " + d.checks[r.id].status_code)) : "" }
                     ]
                 }
@@ -61,6 +62,7 @@ Item {
                     NxButton { admin: true; text: "Edit"; enabled: !!(d.agent && !!page.route); onClicked: { routeDialog.load(page.route); routeDialog.open() } }
                     NxButton { admin: true; text: "Approve"; variant: "primary"; enabled: !!(d.agent && page.route && !page.route.approved); onClicked: confirm.ask("Approve route", "Serve " + page.route.hostname + " (" + page.route.access + " access, TLS " + page.route.tls + ") after the next Apply?", [], "Approve", false, () => controller.approve(page.route.id)) }
                     NxButton { text: "Test backend"; enabled: !!page.route; onClicked: controller.testBackend(page.route.id) }
+                    NxButton { text: "Open application"; iconName: "apps"; visible: !!(page.route && page.route.app_id); onClicked: App.launch("page", "applications", "app:" + page.route.app_id) }
                     NxButton { admin: true; text: "Delete"; variant: "danger"; enabled: !!(d.agent && !!page.route); onClicked: confirm.ask("Delete route", "Delete " + page.route.hostname + "? It stops being served after the next Apply.", [], "Delete", true, () => controller.deleteRoute(page.route.id)) }
                 }
             }

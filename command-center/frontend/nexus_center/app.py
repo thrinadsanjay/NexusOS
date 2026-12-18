@@ -42,6 +42,8 @@ from nexus_center.windowing import (  # noqa: E402
 log = get_logger("center")
 
 # Top level of the two-level navigation; modules name theirs in module.json ("category").
+HEALTH_INTERVAL_S = 60  # background application health checks (Settings; 0 = off)
+
 NAV_CATEGORIES = [
     {
         "id": "favourites",
@@ -190,6 +192,7 @@ class AppController(QObject):
     navChanged = Signal()
     launchersChanged = Signal()
     favouritesChanged = Signal()
+    healthChanged = Signal()
     authRequested = Signal("QVariantMap")  # the floating password box (Main.qml)
     authPreviewClosed = Signal()
 
@@ -217,6 +220,16 @@ class AppController(QObject):
         self._unread_timer.timeout.connect(self.refreshUnread)
         self._unread_timer.start(60_000)  # cheap SQLite count once a minute
         QTimer.singleShot(0, self.refreshUnread)
+        # Application health (Docker, endpoints, Gateway): checked in the background while the
+        # Command Center runs; notifies once per change. 0 in Settings turns it off.
+        self._health: dict[str, dict] = {}
+        self._health_busy = False
+        self._health_interval = int(store.get_setting("ui.health_interval_s", HEALTH_INTERVAL_S))
+        self._health_timer = QTimer(self)
+        self._health_timer.timeout.connect(self.checkHealth)
+        if self._health_interval > 0:
+            self._health_timer.start(self._health_interval * 1000)
+            QTimer.singleShot(8000, self.checkHealth)
         self._access = to_qml(privilege.access())
         self._auth_answer: str | None = None
         self._auth_event = threading.Event()
@@ -437,6 +450,65 @@ class AppController(QObject):
 
     # Pinned pages and applications, resolved for the navigation (titles, icons, availability).
     favourites = Property("QVariantList", _get_favourites, notify=favouritesChanged)
+
+    # ------------------------------------------------------------------ application health
+    def _get_health(self) -> dict:
+        return self._health
+
+    # {app_id: {overall, summary, since, checks, at}} from the last background check.
+    appHealth = Property("QVariantMap", _get_health, notify=healthChanged)
+
+    def _get_health_interval(self) -> int:
+        return self._health_interval
+
+    def _set_health_interval(self, seconds: int) -> None:
+        seconds = max(0, int(seconds))
+        if seconds and seconds < 15:
+            seconds = 15
+        self._health_interval = seconds
+        default_store().set_setting("ui.health_interval_s", seconds)
+        self._health_timer.stop()
+        if seconds:
+            self._health_timer.start(seconds * 1000)
+        self.preferencesChanged.emit()
+
+    healthInterval = Property(int, _get_health_interval, _set_health_interval, notify=preferencesChanged)
+
+    @Slot()
+    def checkHealth(self) -> None:
+        """Check every installed application now (skipped while a check runs, and in smoke runs)."""
+        if self._health_busy or self.smoke:
+            return
+        self._health_busy = True
+        from nexus_core.apps import health
+
+        def done(results: list) -> None:
+            self._health_busy = False
+            fresh = {}
+            for item in results:
+                rep, hist = item["report"], item["history"]
+                fresh[rep["app"]] = to_qml({**rep, "since": hist.get("since")})
+                note = item.get("notification")
+                if note:
+                    notifications.notify(
+                        note["title"],
+                        note["body"],
+                        severity=note["severity"],
+                        category="applications",
+                        source="health",
+                        action="page:applications\napp:" + rep["app"],
+                        dedupe_key=note["dedupe_key"],
+                    )
+            self._health = fresh
+            self.healthChanged.emit()
+            if any(item.get("notification") for item in results):
+                self.refreshUnread()
+
+        def failed(message: str, hint: str) -> None:
+            self._health_busy = False
+            log.warning("health check failed: %s", message)
+
+        self.tasks.submit(health.check_installed, done, failed)
 
     @Slot()
     def refreshFavourites(self) -> None:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
-from nexus_core.apps import lifecycle, registry
+from nexus_core.apps import health, lifecycle, registry
 from PySide6.QtCore import QTimer, Slot
 
 # Operation titles while running, and the step names lifecycle reports, as the UI shows them.
@@ -39,6 +39,22 @@ def _save_route(route: dict, emit) -> None:
     emit({"type": "log", "line": f"route {route['hostname']} saved; approve and apply it in Gateway"})
 
 
+def _health(app, state) -> dict | None:
+    """The selected application's checks, live (the background monitor keeps the history)."""
+    if not state or not state.installed:
+        return None
+    try:
+        rep = health.report(app, state)
+    except Exception as exc:  # the page must still show Docker's state
+        return {"overall": "failed", "summary": str(exc), "checks": [], "events": []}
+    hist = health.history(app.id)
+    return {
+        **rep,
+        "since": hist.get("since") if hist.get("overall") == rep["overall"] else None,
+        "events": hist.get("events", [])[-8:][::-1],
+    }
+
+
 class Controller(ModuleController):
     poll_interval_ms = 5000  # Docker state of the catalogue and the selected app (Settings interval)
 
@@ -56,6 +72,7 @@ class Controller(ModuleController):
             settings=[],
             following="",
             live="",
+            health=None,
         )
         self._polling = False
         self._follow_job: int | None = None
@@ -76,8 +93,9 @@ class Controller(ModuleController):
 
         def load() -> dict:
             apps = [{"app": a, "state": s} for a, s in lifecycle.catalog()]
-            state = next((x["state"] for x in apps if x["app"].id == selected), None)
-            return {"apps": apps, "state": state}
+            pair = next((x for x in apps if x["app"].id == selected), None)
+            state = pair["state"] if pair else None
+            return {"apps": apps, "state": state, "health": _health(pair["app"], state) if pair else None}
 
         def loaded(result: dict) -> None:
             self._polling = False
@@ -85,6 +103,7 @@ class Controller(ModuleController):
             values = {"apps": result["apps"]}
             if result["state"] is not None and current == selected:
                 values["state"] = result["state"]
+                values["health"] = result["health"]
             self.set(**values)
             if self.app is not None and hasattr(self.app, "refreshModules"):
                 self.app.refreshModules()  # installed tools appear in the navigation and favourites
@@ -94,6 +113,13 @@ class Controller(ModuleController):
             self.set_error(message, hint)
 
         self.tasks.submit(load, loaded, failed)
+
+    @Slot()
+    def checkHealth(self) -> None:
+        """Run the background check of every application now (notifications, history)."""
+        if self.app is not None and hasattr(self.app, "checkHealth"):
+            self.app.checkHealth()
+        self.refresh()
 
     @Slot()
     def deactivate(self) -> None:
@@ -120,7 +146,8 @@ class Controller(ModuleController):
                 "selected": app,
                 "deps": deps,
                 "setup": setup,
-                "state": lifecycle.status(app_id),
+                "state": (state := lifecycle.status(app_id)),
+                "health": _health(app, state),
                 "access": lifecycle.exposure(app_id) if app_id in lifecycle.installed_ids() else None,
                 "access_modes": [{"id": k, "label": v} for k, v in lifecycle.EXPOSURES.items()],
                 "models": models,

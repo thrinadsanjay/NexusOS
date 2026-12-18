@@ -126,6 +126,13 @@ Item {
                             }
                             NxStatusBadge { status: modelData.state.installed ? modelData.state.status : modelData.app.status; label: modelData.state.installed ? modelData.state.status : modelData.app.status }
                         }
+                        RowLayout {
+                            readonly property var h: App.appHealth[modelData.app.id]
+                            visible: !!(modelData.state.installed && h && h.overall !== "off")
+                            spacing: Theme.s1
+                            Rectangle { width: 8; height: 8; radius: 4; color: parent.h ? Theme.statusColor(parent.h.overall) : "transparent" }
+                            Text { text: parent.h ? (parent.h.overall === "ok" ? "Healthy" : parent.h.summary) : ""; color: parent.h && parent.h.overall !== "ok" ? Theme.statusColor(parent.h.overall) : Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
                         Text { text: modelData.app.summary; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight }
                     }
                 }
@@ -329,6 +336,56 @@ Item {
                         }
                         NxProgress { Layout.fillWidth: true; levels: false; value: d.op && d.op.percent >= 0 ? d.op.percent / 100 : 0; indeterminate: !!(d.op && d.op.running && d.op.percent < 0) }
                         NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
+                    }
+                    // end-to-end health: Docker, endpoints, Gateway route, through NGINX
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: page.installed && !!d.health
+                        NxSectionTitle { text: "Health"; Layout.fillWidth: true }
+                        NxButton { text: "Check now"; iconName: "refresh"; onClicked: controller.checkHealth() }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        visible: page.installed && !!d.health
+                        implicitHeight: healthCol.implicitHeight + Theme.s3 * 2
+                        radius: Theme.radiusSmall
+                        color: Theme.c.background
+                        border.color: d.health && d.health.overall !== "ok" && d.health.overall !== "off" ? Theme.statusColor(d.health.overall) : Theme.c.border
+                        ColumnLayout {
+                            id: healthCol
+                            anchors.fill: parent; anchors.margins: Theme.s3
+                            spacing: Theme.s2
+                            RowLayout {
+                                spacing: Theme.s2
+                                Rectangle { width: 12; height: 12; radius: 6; color: d.health ? Theme.statusColor(d.health.overall) : "transparent" }
+                                Text {
+                                    text: !d.health ? "" : ({ ok: "Healthy", warning: "Needs attention", failed: "Unhealthy", off: "Stopped" })[d.health.overall] + (d.health.since ? "  ·  since " + (page.tick, page.ago(d.health.since)) : "")
+                                    color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold
+                                }
+                                Text { text: d.health && d.health.overall !== "ok" && d.health.overall !== "off" ? "— " + d.health.summary : ""; color: Theme.c.textSecondary; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            Repeater {
+                                model: d.health ? d.health.checks : []
+                                RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: Theme.s3
+                                    NxIcon { name: modelData.state === "ok" ? "check" : modelData.state === "off" ? "info" : "warn"; size: 15; color: Theme.statusColor(modelData.state) }
+                                    Text { text: modelData.label; color: Theme.c.text; font.family: Theme.fontFamily; Layout.preferredWidth: 160 }
+                                    Text { text: modelData.detail; color: Theme.c.textSecondary; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: modelData.latency_ms !== null && modelData.latency_ms !== undefined ? Math.round(modelData.latency_ms) + " ms" : ""; color: Theme.c.textSecondary; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall }
+                                }
+                            }
+                            RowLayout {
+                                visible: !!(d.health && d.health.checks.some(c => c.id === "route" || c.id === "proxy" || c.id === "nginx") && d.access && d.access.mode !== "local")
+                                NxButton { text: "Open Gateway"; iconName: "globe"; onClicked: App.launch("page", "gateway", "") }
+                            }
+                            Text {
+                                visible: !!(d.health && d.health.events && d.health.events.length)
+                                text: d.health && d.health.events ? "Recent changes: " + d.health.events.slice(0, 4).map(e => ({ ok: "healthy", warning: "needs attention", failed: "unhealthy", off: "stopped" })[e.overall] + " " + (page.tick, page.ago(e.at))).join("  ·  ") : ""
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                            }
+                        }
                     }
                     // models: ticked ones are downloaded with the install; later, Apply downloads/deletes
                     ColumnLayout {
