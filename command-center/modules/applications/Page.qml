@@ -23,6 +23,19 @@ Item {
         return s < 10 ? "just now" : s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago"
              : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(ts * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
     }
+    // access (deployment target): who may reach the app; ports themselves stay on 127.0.0.1
+    property string accessMode: "local"
+    property string accessHost: ""
+    readonly property string accessKey: (app ? app.id : "") + "|" + JSON.stringify(d.access || null)
+    onAccessKeyChanged: resetAccess()
+    function resetAccess() {
+        accessMode = d.access ? d.access.mode : "local"
+        accessHost = d.access && d.access.hostname ? d.access.hostname : (app && app.gateway ? app.gateway.suggested_hostname : "")
+    }
+    readonly property bool accessChanged: !!d.access && (accessMode !== d.access.mode || (accessMode !== "local" && accessHost !== (d.access.hostname || "")))
+    readonly property string accessSummary: accessMode === "local" ? "access: this computer only (127.0.0.1)"
+        : accessMode === "lan" ? "access: private network via the Gateway at https://" + accessHost + " (route pending your approval)"
+        : "access: internet via the Gateway at https://" + accessHost + " (Let's Encrypt; route pending your approval)"
     function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : "" }
     property int tick: 0   // re-evaluates "x min ago"
     Timer { interval: 15000; running: true; repeat: true; onTriggered: page.tick++ }
@@ -198,11 +211,100 @@ Item {
                         text: page.st && page.st.last_op && page.st.last_op.result === "failed" && !page.opRunning && page.st.status !== "running"
                             ? page.st.last_op.verb + " failed: " + page.st.last_op.message : ""
                     }
+                    // Access: local / private network / internet. Never by publishing container ports:
+                    // other machines go through the Nexus Gateway (NGINX, HTTPS, access rules).
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !!(page.app && page.app.status !== "unavailable" && page.app.deployment)
+                        spacing: Theme.s2
+                        NxSectionTitle { text: page.installed ? "Access" : "Access after install" }
+                        Text {
+                            visible: !!(page.app && !page.app.gateway)
+                            text: "No web interface to publish: this application stays on this computer (127.0.0.1)."
+                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                        RowLayout {
+                            visible: !!(page.app && page.app.gateway)
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Repeater {
+                                model: [
+                                    { id: "local", title: "This computer", icon: "lock", text: "127.0.0.1 only. Nothing listens on the network." },
+                                    { id: "lan", title: "Private network", icon: "network", text: "HTTPS through the Gateway; only LAN addresses are let in." },
+                                    { id: "external", title: "Internet", icon: "globe", text: "HTTPS through the Gateway with a public certificate. Needs a public DNS name." }
+                                ]
+                                Rectangle {
+                                    id: accessCard
+                                    required property var modelData
+                                    readonly property bool chosen: page.accessMode === modelData.id
+                                    readonly property bool allowed: modelData.id !== "external" || !(page.app && page.app.contract.authentication === "none")
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.preferredWidth: 1
+                                    implicitHeight: accessCol.implicitHeight + Theme.s3 * 2
+                                    radius: Theme.radius
+                                    opacity: allowed ? 1 : 0.5
+                                    color: chosen ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.12) : Theme.c.background
+                                    border.color: chosen ? Theme.c.accent : Theme.c.border
+                                    border.width: chosen ? 2 : 1
+                                    ColumnLayout {
+                                        id: accessCol
+                                        anchors.fill: parent; anchors.margins: Theme.s3
+                                        spacing: 4
+                                        RowLayout {
+                                            spacing: Theme.s2
+                                            NxIcon { name: accessCard.modelData.icon; size: 16; color: accessCard.chosen ? Theme.c.accent : Theme.c.textSecondary }
+                                            Text { text: accessCard.modelData.title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                        }
+                                        Text {
+                                            text: accessCard.allowed ? accessCard.modelData.text : "Not offered: this application has no sign-in of its own."
+                                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                            wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                        }
+                                    }
+                                    HoverHandler { cursorShape: accessCard.allowed ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                    TapHandler {
+                                        enabled: accessCard.allowed && !page.opRunning
+                                        onTapped: {
+                                            page.accessMode = accessCard.modelData.id
+                                            if (page.accessMode === "external" && page.accessHost.endsWith(".lan")) page.accessHost = ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: !!(page.app && page.app.gateway) && page.accessMode !== "local"
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            Text { text: "Address"; color: Theme.c.text; font.family: Theme.fontFamily }
+                            Text { text: "https://"; color: Theme.c.textSecondary; font.family: Theme.monoFamily }
+                            NxTextField {
+                                Layout.fillWidth: true
+                                text: page.accessHost
+                                placeholderText: page.accessMode === "external" ? "e.g. ai.example.com (public DNS name pointing here)" : "e.g. " + (page.app && page.app.gateway ? page.app.gateway.suggested_hostname : "app.nexus.lan")
+                                onTextEdited: page.accessHost = text.toLowerCase().trim()
+                            }
+                            NxButton {
+                                visible: page.installed
+                                text: "Apply access"
+                                variant: "primary"
+                                enabled: page.accessChanged && !page.opRunning && page.accessHost.length > 0
+                                onClicked: confirm.ask("Change access to " + page.app.name, "The container ports stay on 127.0.0.1. The Gateway route is saved as pending: approve and apply it on the Gateway page.", [page.accessSummary], "Apply", page.accessMode === "external", () => controller.setAccess(page.app.id, page.accessMode, page.accessHost))
+                            }
+                        }
+                        NxButton {
+                            visible: page.installed && page.accessChanged && page.accessMode === "local"
+                            text: "Make it local only (remove the Gateway route)"
+                            enabled: !page.opRunning
+                            onClicked: confirm.ask("Remove network access to " + page.app.name, "The Gateway route is deleted; apply the Gateway configuration afterwards to stop serving it.", [], "Remove", true, () => controller.setAccess(page.app.id, "local", ""))
+                        }
+                    }
                     RowLayout {
                         visible: !!(page.app && page.app.status !== "unavailable")
                         NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
                             onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")]).concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWith(page.app.id, page.toAdd)) }
+                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown"), page.accessSummary]).concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWithAccess(page.app.id, page.toAdd, page.accessMode, page.accessHost)) }
                         NxButton { text: "Open in window"; variant: "primary"; iconName: "popout"; visible: !!(page.st && page.st.installed && page.app.gateway && page.st.urls.length); enabled: page.st && page.st.status === "running"; onClicked: App.openWindow("app", page.app.id) }
                         NxButton { text: "Start"; visible: page.installed; enabled: !page.opRunning && !page.upish; onClicked: controller.action(page.app.id, "start") }
                         NxButton { text: "Stop"; visible: page.installed; enabled: !page.opRunning && page.upish; onClicked: controller.action(page.app.id, "stop") }
@@ -365,7 +467,6 @@ Item {
                     RowLayout {
                         visible: !!(page.st && page.st.installed)
                         Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
-                        NxButton { text: "Propose gateway route"; visible: !!(page.app && !!page.app.gateway); onClicked: controller.proposeRoute(page.app.id) }
                     }
                     NxSectionTitle { text: "Integration contract" }
                     NxFormRow { label: "Authentication"; Text { text: page.app ? page.app.contract.authentication : ""; color: Theme.c.text; font.family: Theme.fontFamily } }

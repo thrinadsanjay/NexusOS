@@ -54,13 +54,19 @@ def install(
     app_id: str,
     set_value: list[str] = typer.Option([], "--set", help="KEY=VALUE configuration override"),
     yes: bool = typer.Option(False, "--yes", "-y"),
-    propose_route: bool = typer.Option(True),
+    propose_route: bool = typer.Option(True, help="with --access lan|external: propose the Gateway route"),
+    access: str = typer.Option(
+        "local", "--access", help="who may reach it: local (127.0.0.1), lan or external (both via the Gateway)"
+    ),
+    hostname: str = typer.Option("", "--hostname", help="Gateway hostname for lan/external access"),
     model: list[str] = typer.Option([], "--model", "-m", help="model to download after the install (repeatable)"),
     default_models: bool = typer.Option(False, "--default-models", help="download the registry's default models"),
 ) -> None:
     """Install an application (fetches the pinned version, generates secrets, loopback-only ports)."""
     a = registry.get(app_id)
+    route = lifecycle.exposure_route(a, access, hostname)  # validated before anything is installed
     console.print(f"{a.name} {a.version}: {a.summary}")
+    console.print(f"access: {lifecycle.EXPOSURES[access]}" + (f" at https://{route['hostname']}" if route else ""))
     if a.deployment and a.deployment.source_repo:
         console.print(f"source {a.deployment.source_repo} @ {a.deployment.source_ref}")
     problems, plan = lifecycle.install_plan(a)
@@ -79,7 +85,7 @@ def install(
     st = lifecycle.install(app_id, overrides, on_event=_print_event, models=models)
     activity.record("apps.install", app_id, "ok")
     console.print(f"[ok]installed[/ok] status={st.status} urls={', '.join(st.urls)}")
-    route = lifecycle.suggested_route(a)
+    route = lifecycle.set_exposure(app_id, access, hostname)
     if propose_route and route and agent_client.available():
         run_agent("gateway.route.save", {"route": route})
         console.print(

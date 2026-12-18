@@ -603,3 +603,26 @@ def test_port_shared_with_another_installed_app_blocks_install_and_update(monkey
     assert "uninstall it first" in exc.value.hint
     monkeypatch.setattr(lifecycle, "installed_ids", lambda: ["ollama"])
     assert lifecycle.port_conflicts(nexus_ai) == []
+
+
+def test_access_choices_build_gateway_routes_only():
+    from nexus_core.errors import ValidationError as VE
+
+    ai = registry.get("ollama")
+    assert lifecycle.exposure_route(ai, "local") is None
+    lan = lifecycle.exposure_route(ai, "lan")
+    assert lan["access"] == "lan" and lan["tls"] == "internal-ca" and lan["backend_host"] == "127.0.0.1"
+    assert lan["backend_port"] == 3000 and lan["hostname"] == "ai.nexus.lan" and lan["approved"] is False
+    ext = lifecycle.exposure_route(ai, "external", "AI.Example.com")
+    assert ext["access"] == "public" and ext["tls"] == "letsencrypt" and ext["hostname"] == "ai.example.com"
+    with pytest.raises(VE, match="not a public DNS name"):
+        lifecycle.exposure_route(ai, "external", "ai.nexus.lan")
+    with pytest.raises(VE, match="unknown access"):
+        lifecycle.exposure_route(ai, "everywhere")
+    bare = ai.model_copy(update={"contract": ai.contract.model_copy(update={"authentication": "none"})})
+    with pytest.raises(VE, match="no sign-in"):
+        lifecycle.exposure_route(bare, "external", "ai.example.com")
+    with pytest.raises(VE, match="no web interface"):
+        lifecycle.exposure_route(ai.model_copy(update={"gateway": None}), "lan")
+    with pytest.raises(VE):
+        lifecycle.exposure_route(ai, "lan", "bad host!")

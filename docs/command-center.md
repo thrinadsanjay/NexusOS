@@ -147,6 +147,21 @@ redacted). The outcome is kept as the application's *last operation* (`last-op.j
 secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
 actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
 
+### Access (deployment target)
+
+Installing an application with a web interface asks who may reach it; the choice can be changed
+later on the same page (`nexus apps install <id> --access local|lan|external --hostname …`):
+
+| Choice | What happens |
+|---|---|
+| This computer (default) | Ports on 127.0.0.1 only; no Gateway route (an existing one is deleted). |
+| Private network | A Gateway route (NGINX on the host) with an internal-CA certificate; only loopback and private (RFC 1918 / ULA) addresses are let in. |
+| Internet | A Gateway route with a Let's Encrypt certificate for a public DNS name. Offered only for applications with their own sign-in. |
+
+Container ports are never published beyond 127.0.0.1, whatever the choice: external access never
+means exposing Docker ports. Routes are saved as *pending*; approve and apply them on the Gateway
+page.
+
 ## Running
 
 ```bash

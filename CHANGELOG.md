@@ -29,6 +29,11 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Install asks for the access (deployment target): this computer only (default), private network
+  or internet, both through the Nexus Gateway (HTTPS; LAN-only rules or a public certificate;
+  internet only for applications with their own sign-in). Container ports always stay on
+  127.0.0.1. The choice can be changed after the install; `nexus apps install --access`.
+  `nexus apps install` no longer proposes a LAN route unless `--access lan` is given.
 - Nexus Applications lifecycle shows the actual Docker state: per-container state, health,
   image and ports, polled automatically; Start/Stop/Restart/Update show their phases
   (Starting/Stopping/Restarting, Pulling → Recreating, checking) and only finish once Docker

@@ -20,8 +20,23 @@ TITLES = {
     "uninstall": "Uninstalling",
     "install": "Installing",
     "models": "Updating models",
+    "access": "Changing access",
 }
 LOG_LINES = 2000
+
+
+def _save_route(route: dict, emit) -> None:
+    """Save a pending route through the privileged agent; without it, say how to add it."""
+    if not agent_client.available():
+        emit(
+            {
+                "type": "log",
+                "line": "the privileged agent is not installed: add the route with nexus gateway routes add",
+            }
+        )
+        return
+    agent_client.call("gateway.route.save", {"route": route}, label="Save gateway route")
+    emit({"type": "log", "line": f"route {route['hostname']} saved; approve and apply it in Gateway"})
 
 
 class Controller(ModuleController):
@@ -106,6 +121,8 @@ class Controller(ModuleController):
                 "deps": deps,
                 "setup": setup,
                 "state": lifecycle.status(app_id),
+                "access": lifecycle.exposure(app_id) if app_id in lifecycle.installed_ids() else None,
+                "access_modes": [{"id": k, "label": v} for k, v in lifecycle.EXPOSURES.items()],
                 "models": models,
                 "settings": settings,
             }
@@ -128,6 +145,49 @@ class Controller(ModuleController):
             lambda emit: lifecycle.install(app_id, on_event=emit, models=names),
             "installed",
         )
+
+    @Slot(str, list, str, str)
+    def installWithAccess(self, app_id: str, models: list, mode: str, hostname: str) -> None:
+        """Install, then record the chosen access and propose its Gateway route (pending approval).
+        The access is validated before anything is installed."""
+        names = [str(m) for m in models]
+        try:
+            lifecycle.exposure_route(registry.get(app_id), mode, hostname)
+        except Exception as exc:  # shown before any download starts
+            self.toast.emit("error", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
+            return
+
+        def work(emit):
+            state = lifecycle.install(app_id, on_event=emit, models=names)
+            route = lifecycle.set_exposure(app_id, mode, hostname)
+            if route:
+                emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
+                _save_route(route, emit)
+            return state
+
+        self._tracked(app_id, "install", "Installing", work, None)
+
+    @Slot(str, str, str)
+    def setAccess(self, app_id: str, mode: str, hostname: str) -> None:
+        """Change who can reach an installed application: local only (the route is removed) or a
+        Gateway route for the private network or the internet (proposed, pending approval)."""
+
+        def work(emit):
+            emit({"type": "step", "message": "checking the access"})
+            route = lifecycle.set_exposure(app_id, mode, hostname)
+            if route:
+                emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
+                _save_route(route, emit)
+                return f"route {route['hostname']} proposed: approve it in Gateway"
+            emit({"type": "step", "message": "removing the Gateway route"})
+            try:
+                agent_client.call("gateway.route.delete", {"id": app_id}, label="Delete gateway route")
+            except Exception as exc:  # no route (never published) is fine
+                if "no route" not in str(exc):
+                    raise
+            return "this computer only"
+
+        self._tracked(app_id, "access", "Changing access", work, None)
 
     @Slot(str, list, list)
     def setModels(self, app_id: str, add: list, remove: list) -> None:
@@ -183,7 +243,7 @@ class Controller(ModuleController):
 
         def done(result) -> None:
             state = getattr(result, "status", None) if finished is None else None
-            step = finished or (state or "done")
+            step = finished or (state or (result if isinstance(result, str) else "done"))
             if label == "backup" and isinstance(result, str):
                 step, lines[:] = "saved", [*lines, f"==> backup written to {result}"]
             self.set(
@@ -316,14 +376,3 @@ class Controller(ModuleController):
         self._tracked(
             app_id, "backup", TITLES["backup"], lambda emit: str(lifecycle.backup(app_id, dest, on_event=emit)), "saved"
         )
-
-    @Slot(str)
-    def proposeRoute(self, app_id: str) -> None:
-        """Register a *pending* gateway route; the user approves hostname and TLS in the Gateway page."""
-        route = lifecycle.suggested_route(registry.get(app_id))
-        if route:
-            self.run(
-                lambda: agent_client.call("gateway.route.save", {"route": route}, label="Save gateway route"),
-                lambda _: self.toast.emit("success", f"route {route['hostname']} proposed; approve it in Gateway"),
-                record=("gateway.route.propose", route["hostname"]),
-            )

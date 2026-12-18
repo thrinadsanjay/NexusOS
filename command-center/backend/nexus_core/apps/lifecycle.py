@@ -906,6 +906,79 @@ def catalog(root: Path | None = None) -> list[tuple[AppDefinition, AppState]]:
     return out
 
 
+# ------------------------------------------------------------------ access (deployment target)
+# Container ports always stay on 127.0.0.1 (Port model, _ensure_loopback_only). Other machines
+# reach an application only through a Gateway route: NGINX on the host, TLS, access rules.
+EXPOSURES = {
+    "local": "This computer only (127.0.0.1)",
+    "lan": "Private network through the Nexus Gateway (HTTPS, LAN addresses only)",
+    "external": "Internet through the Nexus Gateway (HTTPS with a public certificate)",
+}
+
+
+def exposure_route(app: AppDefinition, mode: str, hostname: str = "") -> dict | None:
+    """The Gateway route for *mode* (None for "local"), validated; raises ValidationError.
+
+    External access needs a public DNS name (Let's Encrypt) and an application that has its
+    own sign-in: one without authentication (e.g. a bare API) is never offered to the internet."""
+    from nexus_core.gateway.model import Route, is_non_public_name
+
+    if mode not in EXPOSURES:
+        raise ValidationError(f"unknown access {mode!r}", hint="local, lan or external")
+    if mode == "local":
+        return None
+    if not app.gateway:
+        raise ValidationError(f"{app.name} has no web interface to publish; it stays on this computer")
+    host = (hostname or app.gateway.suggested_hostname).strip().lower()
+    route = {
+        "id": app.id,
+        "hostname": host,
+        "backend_host": "127.0.0.1",
+        "backend_port": app.gateway.backend_port,
+        "websocket": app.gateway.websocket,
+        "path_prefix": app.gateway.path_prefix,
+        "tls": "internal-ca",
+        "access": "lan",
+        "redirect_http": True,
+        "app_id": app.id,
+        "approved": False,
+        "description": f"{app.name} ({'internet' if mode == 'external' else 'private network'})",
+    }
+    if mode == "external":
+        if app.contract.authentication == "none":
+            raise ValidationError(f"{app.name} has no sign-in of its own; it cannot be published to the internet")
+        if is_non_public_name(host):
+            raise ValidationError(
+                f"{host} is not a public DNS name",
+                hint="external access needs a name in public DNS that points to this computer (e.g. ai.example.com)",
+            )
+        route.update(tls="letsencrypt", access="public")
+    try:
+        Route(**route)
+    except ValueError as exc:
+        raise ValidationError(f"invalid route for {app.name}", hint=str(exc).splitlines()[-1]) from exc
+    return route
+
+
+def exposure(app_id: str) -> dict:
+    """The access chosen for an installed application: {mode, hostname}."""
+    try:
+        state = json.loads(_state_file(app_id).read_text())
+    except (OSError, ValueError):
+        return {"mode": "local", "hostname": ""}
+    return state.get("exposure") or {"mode": "local", "hostname": ""}
+
+
+def set_exposure(app_id: str, mode: str, hostname: str = "", root: Path | None = None) -> dict | None:
+    """Record the access choice; returns the route to propose to the Gateway (None: local)."""
+    app = _require_installed(app_id, root)
+    route = exposure_route(app, mode, hostname)
+    state = json.loads(_state_file(app_id).read_text())
+    state["exposure"] = {"mode": mode, "hostname": route["hostname"] if route else ""}
+    _state_file(app_id).write_text(json.dumps(state))
+    return route
+
+
 def suggested_route(app: AppDefinition) -> dict | None:
     """Gateway route proposal (pending approval) for an installed application."""
     if not app.gateway:
