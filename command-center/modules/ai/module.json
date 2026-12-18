@@ -1,6 +1,6 @@
 {
   "id": "ai",
-  "title": "Local AI",
+  "title": "Nexus AI",
   "order": 110,
   "icon": "applications-science",
   "description": "Ollama models and the native chat",

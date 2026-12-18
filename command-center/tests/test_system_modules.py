@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import threading
+from pathlib import Path
 
 import httpx
 import pytest
 from nexus_core import chat, metrics, network, ollama, runner, search, services, settings, storage
 from nexus_core.errors import NexusError, ValidationError
+
+MODULES_DIR = Path(__file__).resolve().parents[1] / "modules"
 
 LSBLK = {
     "blockdevices": [
@@ -220,7 +223,10 @@ def ollama_transport(events):
             if body["model"] == "missing:1b":
                 return httpx.Response(404, json={"error": "not found"})
             return httpx.Response(
-                200, content=b'{"message":{"content":"Hel"}}\n{"message":{"content":"lo"}}\n{"done":true}\n'
+                200,
+                content=b'{"message":{"content":"Hel"}}\n{"message":{"content":"lo"}}\n'
+                b'{"done":true,"eval_count":40,"eval_duration":2000000000,"prompt_eval_count":12,'
+                b'"prompt_eval_duration":500000000,"load_duration":250000000}\n',
             )
         if req.url.path == "/api/delete":
             return httpx.Response(200)
@@ -251,6 +257,9 @@ def test_chat_streaming_and_errors():
         )
     )
     assert "".join(chunks) == "Hello"
+    stats: dict = {}
+    list(ollama.chat_stream("m", [{"role": "user", "content": "hi"}], None, "http://127.0.0.1:11434", t, stats=stats))
+    assert stats == {"tokens": 40, "prompt_tokens": 12, "tokens_per_second": 20.0, "first_token_seconds": 0.75}
     with pytest.raises(NexusError, match="not installed"):
         list(ollama.chat_stream("missing:1b", [{"role": "user", "content": "x"}], None, "http://127.0.0.1:11434", t))
     with pytest.raises(ValidationError):
@@ -267,6 +276,50 @@ def test_chat_store_context_is_bounded(monkeypatch):
     assert chat.conversations()[0].title == "msg 0"
     chat.clear(cid)
     assert chat.messages(cid) == []
+
+
+def test_chat_rename_model_regenerate_and_export():
+    cid = chat.create("a:1b", "")
+    chat.add_message(cid, "user", "first question")
+    chat.add_message(cid, "assistant", "first answer")
+    chat.rename(cid, "  Tray widget  ")
+    chat.set_model(cid, "b:7b")
+    chat.set_system_prompt(cid, "Be brief.")
+    conv = next(c for c in chat.conversations() if c.id == cid)
+    assert (conv.title, conv.model, conv.system_prompt) == ("Tray widget", "b:7b", "Be brief.")
+    md = chat.to_markdown(cid)
+    assert md.startswith("# Tray widget") and "## You\n\nfirst question" in md and "## Nexus AI" in md
+    # regenerate: the trailing reply goes, the question before it comes back
+    assert chat.drop_last_reply(cid) == "first question"
+    assert [m.role for m in chat.messages(cid)] == ["user"]
+    assert chat.drop_last_reply(cid) == "first question"  # nothing to drop, still answerable
+    chat.delete(cid)
+    assert chat.drop_last_reply(cid) is None
+
+
+def test_ai_attachments_are_small_text_files(tmp_path):
+    from importlib import util
+
+    spec = util.spec_from_file_location("ai_controller", MODULES_DIR / "ai" / "controller.py")
+    mod = util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    src = tmp_path / "widget.py"
+    src.write_text("print('hi')\n")
+    a = mod.read_attachment(str(src))
+    assert (a["name"], a["lang"], a["size"]) == ("widget.py", "py", 12)
+    assert mod.compose_message("Fix this", [a]) == "Fix this\n\nAttached file `widget.py`:\n\n```py\nprint('hi')\n```"
+    big = tmp_path / "big.log"
+    big.write_bytes(b"x" * (mod.MAX_ATTACHMENT_BYTES + 1))
+    with pytest.raises(ValueError, match="256 KiB"):
+        mod.read_attachment(str(big))
+    binary = tmp_path / "blob.bin"
+    binary.write_bytes(b"\xff\xfe\x00")
+    with pytest.raises(ValueError, match="not a text file"):
+        mod.read_attachment(str(binary))
+    with pytest.raises(ValueError, match="not a file"):
+        mod.read_attachment(str(tmp_path))
+    assert mod.stopped_reply("Run:\n```bash\nls") == "Run:\n```bash\nls\n```\n\n*(stopped)*"
+    assert mod.stopped_reply("Done.") == "Done.\n\n*(stopped)*"
 
 
 def test_palette_finds_actions_without_running_them():

@@ -214,8 +214,13 @@ def chat_stream(
     endpoint: str | None = None,
     transport: httpx.BaseTransport | None = None,
     cancel=None,
+    stats: dict | None = None,
 ) -> Iterator[str]:
-    """Yield response text chunks as they stream. Setting *cancel* stops generation."""
+    """Yield response text chunks as they stream. Setting *cancel* stops generation.
+
+    When *stats* is given it receives Ollama's final counters: ``tokens`` (generated),
+    ``prompt_tokens``, ``tokens_per_second`` and ``first_token_seconds``.
+    """
     endpoint = endpoint or resolve_endpoint()
     for m in messages:
         if m.get("role") not in ("system", "user", "assistant"):
@@ -242,7 +247,21 @@ def chat_stream(
             if chunk:
                 yield chunk
             if event.get("done"):
+                if stats is not None:
+                    stats.update(_stream_stats(event))
                 return
+
+
+def _stream_stats(event: dict) -> dict:
+    tokens = int(event.get("eval_count") or 0)
+    eval_ns = int(event.get("eval_duration") or 0)
+    load_ns = int(event.get("load_duration") or 0) + int(event.get("prompt_eval_duration") or 0)
+    return {
+        "tokens": tokens,
+        "prompt_tokens": int(event.get("prompt_eval_count") or 0),
+        "tokens_per_second": round(tokens / (eval_ns / 1e9), 1) if eval_ns else 0.0,
+        "first_token_seconds": round(load_ns / 1e9, 2),
+    }
 
 
 def gpu_inference_support() -> dict:

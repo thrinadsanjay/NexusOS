@@ -41,7 +41,7 @@ PAGES = [
     ("storage", "Storage"),
     ("network", "Network"),
     ("files", "Files"),
-    ("ai", "Local AI"),
+    ("ai", "Nexus AI"),
     ("notifications", "Notifications"),
     ("security", "Security"),
     ("activity", "Activity History"),

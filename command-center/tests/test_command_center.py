@@ -42,7 +42,7 @@ TITLES = [
     "Storage",
     "Network",
     "Files",
-    "Local AI",
+    "Nexus AI",
     "Notifications",
     "Security",
     "Activity History",

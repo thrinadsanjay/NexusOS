@@ -88,3 +88,45 @@ def clear(conversation_id: int, store: Store | None = None) -> None:
 def delete(conversation_id: int, store: Store | None = None) -> None:
     store = store or default_store()
     store.execute("DELETE FROM chat_conversations WHERE id=?", (conversation_id,))
+
+
+def rename(conversation_id: int, title: str, store: Store | None = None) -> None:
+    store = store or default_store()
+    store.execute("UPDATE chat_conversations SET title=? WHERE id=?", (title.strip()[:120] or "Chat", conversation_id))
+
+
+def set_model(conversation_id: int, model: str, store: Store | None = None) -> None:
+    store = store or default_store()
+    store.execute("UPDATE chat_conversations SET model=? WHERE id=?", (model, conversation_id))
+
+
+def set_system_prompt(conversation_id: int, prompt: str, store: Store | None = None) -> None:
+    store = store or default_store()
+    store.execute("UPDATE chat_conversations SET system_prompt=? WHERE id=?", (prompt[:4000], conversation_id))
+
+
+def drop_last_reply(conversation_id: int, store: Store | None = None) -> str | None:
+    """Remove the trailing assistant reply (to regenerate it); returns the user message before it."""
+    store = store or default_store()
+    rows = store.query(
+        "SELECT id, role, content FROM chat_messages WHERE conversation_id=? ORDER BY id DESC LIMIT 2",
+        (conversation_id,),
+    )
+    if not rows:
+        return None
+    if rows[0]["role"] == "assistant":
+        store.execute("DELETE FROM chat_messages WHERE id=?", (rows[0]["id"],))
+        rows = rows[1:]
+    return rows[0]["content"] if rows and rows[0]["role"] == "user" else None
+
+
+def to_markdown(conversation_id: int, store: Store | None = None) -> str:
+    """The conversation as a Markdown document (Export)."""
+    store = store or default_store()
+    conv = store.query("SELECT title, model FROM chat_conversations WHERE id=?", (conversation_id,))
+    if not conv:
+        return ""
+    out = [f"# {conv[0]['title']}", "", f"_Model: {conv[0]['model']}_", ""]
+    for m in messages(conversation_id, store):
+        out += [f"## {'You' if m.role == 'user' else 'Nexus AI'}", "", m.content, ""]
+    return "\n".join(out)

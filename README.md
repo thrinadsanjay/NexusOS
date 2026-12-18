@@ -51,7 +51,7 @@ real Plasma session/hardware · **Planned** · **Unsupported**.
 | Storage (inventory, SMART via agent, mount, guarded format via UDisks2) | Implemented; format **Experimental** (mocked by design) |
 | Network (NetworkManager, DNS, routes, diagnostics, checkpoint rollback) | Implemented; rollback **Experimental** |
 | Files (KIO, Dolphin, Baloo, Ark) | Implemented, **Experimental** |
-| Local AI (Ollama models, streaming native chat) | Implemented; real Ollama **Experimental** |
+| Nexus AI (Ollama models, streaming native chat) | Implemented; real Ollama **Experimental** |
 | Notifications, security overview, activity history | Implemented |
 | Embedded terminal / Dolphin / web UIs inside the window | Planned |
 | Installer ISO (erase/LVM, LUKS2, custom, reinstall; BIOS, UEFI, Secure Boot) | **Tested** end-to-end in QEMU; release checklist: [docs/release-1.0.md](docs/release-1.0.md) |

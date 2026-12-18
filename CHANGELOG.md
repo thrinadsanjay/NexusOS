@@ -20,6 +20,14 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Added
+- Nexus AI (formerly "Local AI" in the Command Center): redesigned chat. A message box of fixed
+  height (about four lines; longer text scrolls inside it) with Enter to send and Shift+Enter for
+  a new line, persona (system prompt) and creativity/context pop-ups, text-file attachments
+  (up to four files of 256 KiB) and a Stop button. Chats are grouped by date with search, rename
+  and delete; replies show code blocks with language, line numbers, syntax colours, Copy and
+  Save as…, plus Copy/Regenerate and token speed for the latest reply; an estimated context
+  gauge, model picker with loaded state, "jump to latest", Markdown export and a new-chat screen
+  with suggestions. A reply stopped inside a code block keeps the block closed.
 - Gateway route dialog: **Container** picker listing running containers that publish a port on
   this host; choosing one fills the backend (127.0.0.1:<port>) and, for Nexus Applications, the
   route id, suggested hostname and WebSocket option. Ollama is not offered (no authentication).

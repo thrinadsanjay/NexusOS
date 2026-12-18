@@ -52,7 +52,7 @@ QML pages (modules/<id>/Page.qml)  ──slots/props──►  module controller
 | 8 | Storage | `storage` (lsblk, UDisks2, smartctl via agent) | Inventory/usage Implemented; formatting **Experimental** (mocked only, by design) |
 | 9 | Network | `network` (nmcli, iproute2, NM checkpoints) | Implemented; checkpoint rollback **Experimental** |
 | 10 | Files | `files` (KIO, Dolphin, Baloo, Ark) | Implemented; KIO operations **Experimental** |
-| 11 | Local AI | `ollama`, `chat` | Implemented (API mocked in tests); **Experimental** against a real Ollama |
+| 11 | Nexus AI | `ollama`, `chat` | Implemented (API mocked in tests); **Experimental** against a real Ollama |
 | 12 | Notifications | `notifications` | Implemented (dedupe, preferences) |
 | 13 | Security | `security` | Implemented |
 | 14 | Activity History | `activity` | Implemented |

@@ -2,7 +2,7 @@
 Type=Application
 Version=1.5
 Name=Nexus AI
-GenericName=Local AI Chat
+GenericName=Local AI chat
 Comment=Chat with local models (Ollama) in the Nexus Command Center
 Exec=nexus-center --page ai
 TryExec=nexus-center
