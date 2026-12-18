@@ -20,6 +20,11 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Added
+- Command Center navigation in two levels: a category rail (Favourites, Home, System,
+  Workspace, Infrastructure, AI) and a pages panel with a one-line description per page.
+  **Favourites**: pin any page or Nexus Application (installed or not) with its star or a
+  right-click; pinned items also sit as icons under the rail. The show/hide button for the
+  pages panel moved to the bottom of the rail next to the user, away from the page icons.
 - Command Center navigation: icons on every entry; the panel collapses to icons (button or
   Ctrl+B, names on hover) and has an **Auto-hide** setting (icons; the full panel slides over the
   page while pointed at). Both are remembered.

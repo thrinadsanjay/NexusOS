@@ -4,7 +4,9 @@
   "order": 140,
   "icon": "view-history",
   "glyph": "history",
+  "category": "home",
   "description": "Audit trail of operations started from NexusOS tools",
+  "blurb": "Every operation started from NexusOS tools",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

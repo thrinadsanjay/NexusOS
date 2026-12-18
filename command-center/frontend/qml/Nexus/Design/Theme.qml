@@ -77,8 +77,8 @@ QtObject {
     readonly property int radius: 8
     readonly property int radiusSmall: 4
     readonly property int controlHeight: 32
-    readonly property int sidebarWidth: 232
-    readonly property int railWidth: 60      // navigation panel collapsed to icons
+    readonly property int sidebarWidth: 264  // pages panel of the two-level navigation
+    readonly property int railWidth: 72      // category rail (always shown)
     readonly property int animationMs: 120   // short, functional transitions only
 
     function statusColor(status) {

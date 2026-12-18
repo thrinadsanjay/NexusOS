@@ -4,7 +4,9 @@
   "order": 40,
   "icon": "utilities-terminal",
   "glyph": "terminal",
+  "category": "workspace",
   "description": "Local terminals, SSH profiles, credentials, host keys and SFTP",
+  "blurb": "Terminals, SSH hosts, keys and SFTP",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

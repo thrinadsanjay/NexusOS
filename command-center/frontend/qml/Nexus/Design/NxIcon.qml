@@ -6,6 +6,7 @@ Item {
     property string name: "info"
     property color color: Theme.c.textSecondary
     property int size: 18
+    property bool filled: false   // solid shape (e.g. a pinned star)
     implicitWidth: size
     implicitHeight: size
 
@@ -85,6 +86,7 @@ Item {
         overview: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/>',
         package: '<path d="M16.5 9.4 7.5 4.2M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
         history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+        pin: '<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v6"/>',
         drag: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>'
     })
     Image {
@@ -93,7 +95,7 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         source: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + icon.color
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="' + (icon.filled ? icon.color : "none") + '" stroke="' + icon.color
         + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (icon.paths[icon.name] || icon.paths.info) + '</svg>')
     }
 }

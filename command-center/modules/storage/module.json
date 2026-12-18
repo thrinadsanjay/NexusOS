@@ -4,7 +4,9 @@
   "order": 80,
   "icon": "drive-harddisk",
   "glyph": "disk",
+  "category": "infrastructure",
   "description": "Disks, partitions, filesystems, SMART health and mounts",
+  "blurb": "Disks, mounts, SMART health and usage",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

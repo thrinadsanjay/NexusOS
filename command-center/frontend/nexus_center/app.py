@@ -21,7 +21,7 @@ from typing import Any
 
 PROCESS_START = time.monotonic()
 
-from nexus_core import notifications, privilege, search, services, settings, windows  # noqa: E402
+from nexus_core import favourites, notifications, privilege, search, services, settings, windows  # noqa: E402
 from nexus_core.log import get_logger  # noqa: E402
 from nexus_core.store import default_store  # noqa: E402
 from PySide6.QtCore import Q_ARG, Property, QMetaObject, QObject, QTimer, QUrl, Signal, Slot  # noqa: E402
@@ -40,6 +40,40 @@ from nexus_center.windowing import (  # noqa: E402
 )
 
 log = get_logger("center")
+
+# Top level of the two-level navigation; modules name theirs in module.json ("category").
+NAV_CATEGORIES = [
+    {
+        "id": "favourites",
+        "title": "Favourites",
+        "short": "Pinned",
+        "glyph": "star",
+        "subtitle": "Pages and applications you pinned",
+    },
+    {"id": "home", "title": "Home", "short": "Home", "glyph": "home", "subtitle": "Status, alerts and history"},
+    {
+        "id": "system",
+        "title": "System",
+        "short": "System",
+        "glyph": "desktop",
+        "subtitle": "Software, settings and security",
+    },
+    {
+        "id": "workspace",
+        "title": "Workspace",
+        "short": "Work",
+        "glyph": "terminal",
+        "subtitle": "Files, terminals and remote hosts",
+    },
+    {
+        "id": "infrastructure",
+        "title": "Infrastructure",
+        "short": "Infra",
+        "glyph": "infra",
+        "subtitle": "Containers, apps and the network edge",
+    },
+    {"id": "ai", "title": "Nexus AI", "short": "AI", "glyph": "spark", "subtitle": "Local models and chat"},
+]
 HERE = Path(__file__).resolve().parent
 
 
@@ -138,6 +172,7 @@ class AppController(QObject):
     accessChanged = Signal()
     navChanged = Signal()
     launchersChanged = Signal()
+    favouritesChanged = Signal()
     authRequested = Signal("QVariantMap")  # the floating password box (Main.qml)
     authPreviewClosed = Signal()
 
@@ -157,6 +192,8 @@ class AppController(QObject):
         self._interval = int(store.get_setting("ui.monitoring_interval_ms", 5000))
         self._nav_collapsed = bool(store.get_setting("ui.nav_collapsed", False))
         self._nav_autohide = bool(store.get_setting("ui.nav_autohide", False))
+        self._app_names: dict[str, tuple[str, str]] | None = None
+        self._favourites: list = self._resolve_favourites()
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self.refreshUnread)
         self._unread_timer.start(60_000)  # cheap SQLite count once a minute
@@ -284,6 +321,92 @@ class AppController(QObject):
 
     navAutoHide = Property(bool, _get_nav_autohide, _set_nav_autohide, notify=navChanged)
 
+    @Property("QVariantList", constant=True)
+    def navCategories(self) -> list:
+        return NAV_CATEGORIES
+
+    # ------------------------------------------------------------ favourites
+    def _apps_by_id(self) -> dict[str, tuple[str, str]]:
+        if self._app_names is None:
+            try:
+                from nexus_core.apps import registry
+
+                self._app_names = {a.id: (a.name, a.summary) for a in registry.load_registry().values()}
+            except Exception as exc:  # a broken registry never breaks the navigation
+                log.warning("favourites: application registry unavailable: %s", exc)
+                self._app_names = {}
+        return self._app_names
+
+    def _resolve_favourites(self) -> list:
+        available = {m["id"] for m in self._sidebar}
+        installed = set(_installed_apps())
+        out = []
+        for kind, ident in favourites.load(default_store()):
+            if kind == "page":
+                meta = next((m for m in self._modules if m["id"] == ident), None)
+                if meta is None:
+                    continue
+                hint = (meta.get("requires") or {}).get("hint", "")
+                out.append(
+                    {
+                        "kind": kind,
+                        "id": ident,
+                        "title": meta.get("title", ident),
+                        "glyph": meta.get("glyph", "info"),
+                        "subtitle": meta.get("blurb", ""),
+                        "available": ident in available or meta.get("sidebar") is False,
+                        "hint": hint,
+                    }
+                )
+            else:
+                name, summary = self._apps_by_id().get(ident, (None, ""))
+                if name is None:
+                    continue
+                ok = ident in installed
+                out.append(
+                    {
+                        "kind": kind,
+                        "id": ident,
+                        "title": name,
+                        "glyph": "apps",
+                        "subtitle": summary,
+                        "available": ok,
+                        "hint": "" if ok else "Not installed: open it in Nexus Applications",
+                    }
+                )
+        return out
+
+    def _get_favourites(self) -> list:
+        return self._favourites
+
+    # Pinned pages and applications, resolved for the navigation (titles, icons, availability).
+    favourites = Property("QVariantList", _get_favourites, notify=favouritesChanged)
+
+    @Slot()
+    def refreshFavourites(self) -> None:
+        fresh = self._resolve_favourites()
+        if fresh != self._favourites:
+            self._favourites = fresh
+            self.favouritesChanged.emit()
+
+    @Slot(str, str, result=bool)
+    def isFavourite(self, kind: str, ident: str) -> bool:
+        return any(f["kind"] == kind and f["id"] == ident for f in self._favourites)
+
+    @Slot(str, str, bool)
+    def setFavourite(self, kind: str, ident: str, pinned: bool) -> None:
+        try:
+            favourites.set_pinned(default_store(), kind, ident, pinned)
+        except ValueError as exc:
+            self.toastRequested.emit("error", str(exc))
+            return
+        self.refreshFavourites()
+
+    @Slot(str, str, int)
+    def moveFavourite(self, kind: str, ident: str, index: int) -> None:
+        favourites.move(default_store(), kind, ident, index)
+        self.refreshFavourites()
+
     # ------------------------------------------------------------ separate windows
     def _launcher_info(self, kind: str, ident: str) -> tuple[str, str, str]:
         if kind == "page":
@@ -370,6 +493,7 @@ class AppController(QObject):
         if fresh != self._sidebar:
             self._sidebar = fresh
             self.modulesChanged.emit()
+        self.refreshFavourites()
 
     # ------------------------------------------------------------ module host
     @Slot(str, result=QObject)
@@ -677,9 +801,28 @@ def main(argv: list[str] | None = None) -> int:
                     )
 
                 QTimer.singleShot(0, go)
+            elif shots:
+                window.setProperty("currentPage", "containers")
+                nav_states(["", "hidden", "flyout"])
             else:
                 window.setProperty("currentPage", "overview")
                 QTimer.singleShot(1000, measure_idle)
+
+        def nav_states(names: list[str]) -> None:
+            """Navigation captures: docked panel, panel hidden, favourites flyout."""
+            if not names:
+                QMetaObject.invokeMethod(window, "applyNavState", Q_ARG("QVariant", ""))
+                window.setProperty("currentPage", "overview")
+                QTimer.singleShot(1000, measure_idle)
+                return
+            QMetaObject.invokeMethod(window, "applyNavState", Q_ARG("QVariant", names[0]))
+            QTimer.singleShot(
+                900,
+                lambda: (
+                    grab(str(shots / f"nav-{names[0] or 'docked'}.png")),
+                    QTimer.singleShot(500, lambda: nav_states(names[1:])),
+                ),
+            )
 
         def measure_idle() -> None:
             before = resource_usage()

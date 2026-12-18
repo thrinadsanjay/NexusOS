@@ -69,6 +69,13 @@ ApplicationWindow {
         return Math.ceil(h)
     }
 
+    // Screenshots of the navigation (--smoke --screenshots): "hidden", "flyout" or "" (back to normal).
+    function applyNavState(name) {
+        sideSlot.previewHidden = name === "hidden" || name === "flyout"
+        sideSlot.flyout = name === "flyout"
+        if (name === "flyout") sideSlot.browse = "favourites"
+    }
+
     // A later `nexus-center [--page X]` start (single instance): show this window, maybe on page X.
     function activateFromOutside(page) {
         if (page && page !== "raise" && !Standalone && App.allModules.some(m => m.id === page)) navigate(page)
@@ -117,186 +124,412 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // ------------------------------------------------------------ sidebar
-            // Full panel, icons only (App.navCollapsed) or auto-hide (App.navAutoHide: icons, and the
-            // full panel slides over the page while the pointer rests on it). Names show on hover.
+            // ------------------------------------------------------------ navigation
+            // Two levels: a category rail (always shown, with pinned favourites under it) and a
+            // pages panel with one-line descriptions. The panel is docked, hidden (App.navCollapsed:
+            // a category click opens it over the page) or auto-hidden (opens while pointed at).
+            // The show/hide toggle sits at the bottom of the rail, next to the user.
             Item {
                 id: sideSlot
                 visible: !Standalone
                 z: 10
                 Layout.fillHeight: true
-                readonly property bool rail: App.navAutoHide || App.navCollapsed
-                property bool peek: false
-                readonly property bool wide: !rail || (App.navAutoHide && peek)
-                Layout.preferredWidth: rail ? Theme.railWidth : Theme.sidebarWidth
+                property bool previewHidden: false   // screenshots only (never stored)
+                readonly property bool docked: !App.navAutoHide && !App.navCollapsed && !previewHidden
+                property bool flyout: false
+                readonly property bool panelShown: docked || flyout
+                property string browse: window.currentMeta ? (window.currentMeta.category || "home") : "home"
+                readonly property var category: App.navCategories.find(c => c.id === browse) || App.navCategories[0]
+                readonly property var pages: browse === "favourites" ? App.favourites
+                    : App.modules.filter(m => (m.category || "home") === browse).map(m => ({
+                        kind: "page", id: m.id, title: m.title, glyph: m.glyph || "info",
+                        subtitle: m.blurb || m.description || "", available: true, hint: "" }))
+                Layout.preferredWidth: Theme.railWidth + (docked ? Theme.sidebarWidth : 0)
+
                 function toggle() {
+                    flyout = false
                     if (App.navAutoHide) { App.navAutoHide = false; App.navCollapsed = false }
                     else App.navCollapsed = !App.navCollapsed
                 }
-                Timer { id: peekOpen; interval: 250; onTriggered: sideSlot.peek = sideHover.hovered && !navMenu.visible }
-                Timer { id: peekClose; interval: 350; onTriggered: if (!sideHover.hovered && !navMenu.visible) sideSlot.peek = false }
+                function pick(catId) {
+                    if (!docked && flyout && browse === catId) { flyout = false; return }
+                    browse = catId
+                    if (!docked) { flyoutClose.stop(); flyout = true }
+                }
+                // Open a favourite or a page row: pages in this window, applications in their own.
+                function launch(entry) {
+                    if (!docked) flyout = false
+                    if (entry.kind === "app") {
+                        if (entry.available) App.openWindow("app", entry.id)
+                        else window.navigate("applications", "app:" + entry.id)
+                    } else if (!entry.available) {
+                        App.toastRequested("info", entry.title + " is not installed yet. " + (entry.hint || ""))
+                        window.navigate("applications")
+                    } else window.navigate(entry.id)
+                }
+                onPanelShownChanged: if (!panelShown) browse = Qt.binding(() => window.currentMeta ? (window.currentMeta.category || "home") : "home")
+
+                Timer { id: flyoutOpen; interval: 220; onTriggered: if (sideHover.hovered) sideSlot.flyout = true }
+                Timer { id: flyoutClose; interval: 380; onTriggered: if (!sideHover.hovered && !navMenu.visible) sideSlot.flyout = false }
+                // The floating panel lies outside this item's bounds: track rail and panel separately.
+                QtObject {
+                    id: sideHover
+                    readonly property bool hovered: railHover.hovered || panelHover.hovered
+                    onHoveredChanged: {
+                        if (sideSlot.docked) return
+                        if (hovered) { flyoutClose.stop(); if (App.navAutoHide) flyoutOpen.restart() }
+                        else { flyoutOpen.stop(); flyoutClose.restart() }
+                    }
+                }
+
+                // ---------------- category rail
+                Rectangle {
+                    id: rail
+                    width: Theme.railWidth
+                    height: parent.height
+                    z: 2
+                    color: Theme.dark ? Qt.darker(Theme.c.surface, 1.18) : Theme.c.surface
+                    HoverHandler { id: railHover }
+                    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.c.border }
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.topMargin: Theme.s3
+                        anchors.bottomMargin: Theme.s3
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 4
+                        Image {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: Theme.s2
+                            source: AppIconUrl
+                            sourceSize.width: 30; sourceSize.height: 30
+                            HoverHandler { id: logoHover }
+                            ToolTip.visible: logoHover.hovered
+                            ToolTip.text: "Nexus Command Center\nNexusOS " + App.version + "\ncrafted by " + App.creator
+                        }
+                        Repeater {
+                            model: App.navCategories
+                            delegate: ItemDelegate {
+                                id: catItem
+                                required property var modelData
+                                readonly property bool current: window.currentMeta && (window.currentMeta.category || "home") === modelData.id
+                                readonly property bool browsing: sideSlot.panelShown && sideSlot.browse === modelData.id
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                padding: 0
+                                Accessible.name: modelData.title
+                                onClicked: sideSlot.pick(modelData.id)
+                                onHoveredChanged: if (hovered && App.navAutoHide && sideSlot.flyout) sideSlot.browse = modelData.id
+                                ToolTip.visible: hovered && !sideSlot.panelShown
+                                ToolTip.delay: 300
+                                ToolTip.text: modelData.title + " — " + modelData.subtitle
+                                contentItem: ColumnLayout {
+                                    spacing: 3
+                                    NxIcon {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        name: catItem.modelData.glyph
+                                        size: 20
+                                        filled: catItem.modelData.id === "favourites" && (catItem.current || catItem.browsing)
+                                        color: catItem.current || catItem.browsing ? Theme.c.accent : catItem.hovered ? Theme.c.text : Theme.c.textSecondary
+                                    }
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: catItem.modelData.short
+                                        color: catItem.current || catItem.browsing ? Theme.c.text : Theme.c.textSecondary
+                                        font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: catItem.browsing ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.16)
+                                         : catItem.current ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.09)
+                                         : catItem.hovered ? Theme.c.surfaceElevated : "transparent"
+                                    Rectangle {
+                                        visible: catItem.current
+                                        x: -8; y: 14; width: 3; height: parent.height - 28; radius: 1.5
+                                        color: Theme.c.accent
+                                    }
+                                }
+                            }
+                        }
+                        // Pinned favourites: one click from anywhere, even with the panel hidden.
+                        Rectangle {
+                            visible: App.favourites.length > 0
+                            Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10
+                            Layout.topMargin: 4; Layout.bottomMargin: 4
+                            height: 1; color: Theme.c.border
+                        }
+                        Flickable {
+                            id: pinFlick
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            contentHeight: pinCol.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            Column {
+                                id: pinCol
+                                width: pinFlick.width
+                                spacing: 4
+                                Repeater {
+                                    model: App.favourites
+                                    delegate: ItemDelegate {
+                                        id: pinItem
+                                        required property var modelData
+                                        readonly property bool current: modelData.kind === "page" && modelData.id === window.currentPage
+                                        width: pinCol.width
+                                        height: 40
+                                        padding: 0
+                                        Accessible.name: modelData.title
+                                        onClicked: sideSlot.launch(modelData)
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 150
+                                        ToolTip.text: modelData.title + (modelData.available ? "" : " (not installed)")
+                                        TapHandler {
+                                            acceptedButtons: Qt.RightButton
+                                            onTapped: navMenu.show(pinItem.modelData)
+                                        }
+                                        contentItem: Item {
+                                            NxIcon {
+                                                anchors.centerIn: parent
+                                                name: pinItem.modelData.glyph
+                                                size: 18
+                                                opacity: pinItem.modelData.available ? 1 : 0.45
+                                                color: pinItem.current ? Theme.c.accent : pinItem.hovered ? Theme.c.text : Theme.c.textSecondary
+                                            }
+                                            Rectangle {
+                                                visible: pinItem.modelData.kind === "app"
+                                                anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                anchors.rightMargin: 9; anchors.bottomMargin: 7
+                                                width: 7; height: 7; radius: 3.5
+                                                color: pinItem.modelData.available ? Theme.c.positive : Theme.c.border
+                                                border.color: rail.color; border.width: 1
+                                            }
+                                        }
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: pinItem.current ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.12)
+                                                 : pinItem.hovered ? Theme.c.surfaceElevated : "transparent"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Show / hide the pages panel: here, next to the user, away from the icons.
+                        NxIconButton {
+                            Layout.alignment: Qt.AlignHCenter
+                            iconName: "sidebar"; iconSize: 17; implicitWidth: 40; implicitHeight: 34
+                            active: sideSlot.docked
+                            tip: App.navAutoHide ? "Auto-hide is on: point at a category to open its pages. Click to keep the panel open (Ctrl+B)"
+                               : sideSlot.docked ? "Hide the pages panel (Ctrl+B)" : "Show the pages panel (Ctrl+B)"
+                            onClicked: sideSlot.toggle()
+                        }
+                        // Who is signed in and what they may do (administrative tasks use their sudo rights).
+                        Rectangle {
+                            id: userChip
+                            readonly property var acc: App.access || ({})
+                            Layout.alignment: Qt.AlignHCenter
+                            width: 36; height: 36; radius: 18
+                            color: acc.admin === "none" ? Theme.c.border : Theme.c.accent
+                            Accessible.name: "Signed in as " + (acc.user || "")
+                            Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
+                            HoverHandler { id: chipHover }
+                            ToolTip.visible: chipHover.hovered
+                            ToolTip.text: (acc.full_name || acc.user || "") + " · "
+                                + (acc.admin === "root" ? "root"
+                                   : acc.admin === "sudo" ? (acc.auth === "not-required" ? "Administrator (sudo, no password)" : "Administrator (sudo)")
+                                   : "Standard user, no admin rights")
+                                + (acc.reason ? "\n" + acc.reason : "")
+                                + (acc.admin === "none" ? "\nAdministrative actions are hidden or disabled." : "")
+                        }
+                    }
+                }
 
                 // shadow while the panel floats over the page
                 Rectangle {
-                    visible: sideSlot.rail && sidePanel.width > Theme.railWidth + 4
-                    x: sidePanel.width; width: 22; height: parent.height
+                    visible: !sideSlot.docked && sidePanel.width > 4
+                    x: rail.width + sidePanel.width; width: 22; height: parent.height
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: Qt.rgba(0, 0, 0, Theme.dark ? 0.35 : 0.12) }
                         GradientStop { position: 1; color: "transparent" }
                     }
                 }
+
+                // ---------------- pages panel
                 Rectangle {
                     id: sidePanel
+                    x: rail.width
                     height: parent.height
-                    width: sideSlot.wide ? Theme.sidebarWidth : Theme.railWidth
-                    Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    readonly property bool compact: width < 150
+                    width: sideSlot.panelShown ? Theme.sidebarWidth : 0
+                    Behavior on width { enabled: !sideSlot.docked; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    visible: width > 0
                     color: Theme.c.surface
                     clip: true
-                    HoverHandler {
-                        id: sideHover
-                        enabled: App.navAutoHide
-                        onHoveredChanged: hovered ? (peekClose.stop(), peekOpen.restart()) : (peekOpen.stop(), peekClose.restart())
-                    }
+                    HoverHandler { id: panelHover }
                     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.c.border }
                     ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: sidePanel.compact ? 8 : Theme.s3
-                        spacing: Theme.s1
-                        RowLayout {
-                            Layout.bottomMargin: sidePanel.compact ? Theme.s1 : Theme.s3
-                            Layout.alignment: sidePanel.compact ? Qt.AlignHCenter : Qt.AlignLeft
-                            spacing: Theme.s2
-                            Image {
-                                source: AppIconUrl
-                                sourceSize.width: 28; sourceSize.height: 28
-                                Layout.leftMargin: sidePanel.compact ? 0 : 0
-                            }
-                            ColumnLayout {
-                                visible: !sidePanel.compact
-                                spacing: 0
-                                Layout.fillWidth: true
-                                Text { text: "Command Center"; color: Theme.c.text; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text { text: "NexusOS " + App.version; color: Theme.c.textSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text { text: "crafted by " + App.creator; color: Theme.c.accentSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
-                            }
-                            NxIconButton {
-                                visible: !sidePanel.compact
-                                Layout.alignment: Qt.AlignTop
-                                iconName: "sidebar"; iconSize: 16; implicitWidth: 28; implicitHeight: 28
-                                tip: App.navAutoHide ? "Keep the panel open (auto-hide is on)" : "Collapse to icons (Ctrl+B)"
-                                onClicked: sideSlot.toggle()
-                            }
+                        width: Theme.sidebarWidth - 1
+                        height: parent.height
+                        spacing: 0
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: Theme.s4
+                            Layout.bottomMargin: Theme.s3
+                            spacing: 2
+                            Text { text: sideSlot.category.title; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle + 1; font.weight: Font.Bold; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: sideSlot.category.subtitle; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall + 1; Layout.fillWidth: true; elide: Text.ElideRight }
                         }
-                        NxIconButton {
-                            visible: sidePanel.compact
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.bottomMargin: Theme.s2
-                            iconName: "sidebar"; iconSize: 16; implicitWidth: 36; implicitHeight: 28
-                            tip: App.navAutoHide ? "Auto-hide is on: rest the pointer here to open, click to keep open" : "Expand the panel (Ctrl+B)"
-                            onClicked: sideSlot.toggle()
-                        }
+                        Rectangle { Layout.fillWidth: true; Layout.leftMargin: Theme.s3; Layout.rightMargin: Theme.s3; height: 1; color: Theme.c.border }
                         ListView {
                             id: nav
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            model: App.modules
+                            Layout.topMargin: Theme.s2
+                            leftMargin: Theme.s2; rightMargin: Theme.s2
+                            model: sideSlot.pages
                             spacing: 2
                             clip: true
                             keyNavigationEnabled: true
                             delegate: ItemDelegate {
                                 id: navItem
                                 required property var modelData
-                                width: nav.width
-                                height: 36
-                                leftPadding: 0; rightPadding: 0
-                                highlighted: modelData.id === window.currentPage
+                                readonly property bool pinned: modelData.kind === "app" || sideSlot.browse === "favourites"
+                                    ? true : App.favourites.some(f => f.kind === "page" && f.id === modelData.id)
+                                width: nav.width - nav.leftMargin - nav.rightMargin
+                                height: 58
+                                padding: 0
+                                highlighted: modelData.kind === "page" && modelData.id === window.currentPage
                                 Accessible.name: modelData.title
-                                onClicked: { window.navigate(modelData.id); if (App.navAutoHide) sideSlot.peek = false }
-                                ToolTip {
-                                    visible: sidePanel.compact && navItem.hovered
-                                    delay: 150
-                                    x: navItem.width + 12
-                                    y: (navItem.height - height) / 2
-                                    text: navItem.modelData.title
-                                }
+                                onClicked: sideSlot.launch(modelData)
                                 TapHandler {
                                     acceptedButtons: Qt.RightButton
-                                    onTapped: { navMenu.pageId = navItem.modelData.id; navMenu.pageTitle = navItem.modelData.title; navMenu.popup() }
+                                    onTapped: navMenu.show(navItem.modelData)
                                 }
-                                contentItem: Item {
-                                    NxIcon {
-                                        x: sidePanel.compact ? (parent.width - width) / 2 : 12
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        name: navItem.modelData.glyph || "info"
-                                        size: 17
-                                        color: navItem.highlighted ? Theme.c.accent : navItem.hovered ? Theme.c.text : Theme.c.textSecondary
+                                contentItem: RowLayout {
+                                    spacing: Theme.s3
+                                    Rectangle {
+                                        Layout.leftMargin: 10
+                                        width: 34; height: 34; radius: 10
+                                        color: navItem.highlighted ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.16) : Theme.c.surfaceElevated
+                                        opacity: navItem.modelData.available ? 1 : 0.55
+                                        NxIcon {
+                                            anchors.centerIn: parent
+                                            name: navItem.modelData.glyph
+                                            size: 17
+                                            color: navItem.highlighted ? Theme.c.accent : navItem.hovered ? Theme.c.text : Theme.c.textSecondary
+                                        }
                                     }
-                                    Text {
-                                        visible: !sidePanel.compact
-                                        x: 40; width: parent.width - 48
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: navItem.modelData.title
-                                        color: navItem.highlighted ? Theme.c.text : Theme.c.textSecondary
-                                        font.pixelSize: Theme.fontBody; font.family: Theme.fontFamily
-                                        elide: Text.ElideRight
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: navItem.modelData.title
+                                            color: navItem.highlighted || navItem.hovered ? Theme.c.text : Qt.lighter(Theme.c.textSecondary, Theme.dark ? 1.15 : 0.85)
+                                            font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold
+                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                        }
+                                        Text {
+                                            text: navItem.modelData.available ? navItem.modelData.subtitle : "Not installed"
+                                            color: navItem.modelData.available ? Theme.c.textSecondary : Theme.c.warning
+                                            font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                        }
+                                    }
+                                    // Pin / unpin (always visible once pinned).
+                                    NxIconButton {
+                                        Layout.rightMargin: 4
+                                        visible: navItem.hovered || pinnedHere
+                                        readonly property bool pinnedHere: sideSlot.browse !== "favourites" && navItem.pinned
+                                        iconName: "star"; iconSize: 15; implicitWidth: 28; implicitHeight: 28
+                                        active: navItem.pinned
+                                        tip: navItem.pinned ? "Remove from Favourites" : "Pin to Favourites"
+                                        onClicked: App.setFavourite(navItem.modelData.kind, navItem.modelData.id, !navItem.pinned)
                                     }
                                 }
                                 background: Rectangle {
-                                    radius: Theme.radiusSmall + 2
-                                    color: navItem.highlighted ? Theme.c.backgroundSecondary : navItem.hovered ? Theme.c.surfaceElevated : "transparent"
-                                    Rectangle { visible: navItem.highlighted && !sidePanel.compact; x: 0; y: 9; width: 3; height: parent.height - 18; radius: 1.5; color: Theme.c.accent }
-                                }
-                            }
-                        }
-                        // Who is signed in and what they may do (administrative tasks use their sudo rights).
-                        Rectangle {
-                            id: userChip
-                            readonly property var acc: App.access || ({})
-                            Layout.fillWidth: true
-                            implicitHeight: sidePanel.compact ? 44 : 52
-                            radius: Theme.radius
-                            color: sidePanel.compact ? "transparent" : Theme.c.background
-                            border.color: sidePanel.compact ? "transparent" : Theme.c.border
-                            Accessible.name: "Signed in as " + (acc.user || "")
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: sidePanel.compact ? 0 : Theme.s2
-                                spacing: Theme.s2
-                                Rectangle {
-                                    Layout.alignment: sidePanel.compact ? Qt.AlignHCenter : Qt.AlignVCenter
-                                    width: 32; height: 32; radius: 16
-                                    color: userChip.acc.admin === "none" ? Theme.c.border : Theme.c.accent
-                                    Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
-                                }
-                                ColumnLayout {
-                                    visible: !sidePanel.compact
-                                    spacing: 0
-                                    Layout.fillWidth: true
-                                    Text { text: userChip.acc.full_name || userChip.acc.user || ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                                    Text {
-                                        text: userChip.acc.admin === "root" ? "root"
-                                            : userChip.acc.admin === "sudo" ? (userChip.acc.auth === "not-required" ? "Administrator · sudo, no password" : "Administrator · sudo")
-                                            : "Standard user · no admin rights"
-                                        color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
+                                    radius: 10
+                                    gradient: navItem.highlighted ? activeGrad : null
+                                    color: navItem.hovered ? Theme.c.surfaceElevated : "transparent"
+                                    Gradient {
+                                        id: activeGrad
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0; color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.15) }
+                                        GradientStop { position: 1; color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.03) }
                                     }
                                 }
                             }
-                            ToolTip.visible: chipHover.hovered
-                            ToolTip.text: (sidePanel.compact ? (userChip.acc.full_name || userChip.acc.user || "") + "\n" : "") + (userChip.acc.reason || "") + (userChip.acc.admin === "none" ? "\nAdministrative actions are hidden or disabled." : "")
-                            HoverHandler { id: chipHover }
+                            // Empty favourites
+                            ColumnLayout {
+                                visible: nav.count === 0
+                                anchors.centerIn: parent
+                                width: parent.width - 2 * Theme.s5
+                                spacing: Theme.s2
+                                NxIcon { Layout.alignment: Qt.AlignHCenter; name: "star"; size: 26 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: sideSlot.browse === "favourites" ? "Nothing pinned yet" : "No pages here yet"
+                                    color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.Wrap
+                                    text: sideSlot.browse === "favourites"
+                                        ? "Use the star next to any page, or Pin to Favourites on a Nexus Application card. Pinned items also appear in the rail."
+                                        : "Tools in this group appear once they are installed."
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall + 1
+                                }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.margins: Theme.s3
+                            implicitHeight: hintRow.implicitHeight + Theme.s2 * 2
+                            radius: 10
+                            color: "transparent"
+                            border.color: Theme.c.border
+                            RowLayout {
+                                id: hintRow
+                                anchors.fill: parent; anchors.margins: Theme.s2
+                                spacing: Theme.s2
+                                NxIcon { name: "popout"; size: 15 }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Right-click a page to pin it or open it in its own window"
+                                    wrapMode: Text.Wrap
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                }
+                            }
                         }
                     }
                 }
                 Menu {
                     id: navMenu
-                    property string pageId: ""
-                    property string pageTitle: ""
+                    property var entry: ({})
                     property bool listed: false
-                    onAboutToShow: listed = App.inMenu("page", pageId)
-                    MenuItem { text: "Open in new window"; onTriggered: App.openWindow("page", navMenu.pageId) }
-                    MenuItem { text: navMenu.listed ? "Remove from application menu" : "Add to application menu"; onTriggered: App.setInMenu("page", navMenu.pageId, !navMenu.listed) }
+                    property bool pinned: false
+                    function show(e) {
+                        entry = e
+                        pinned = App.isFavourite(e.kind, e.id)
+                        listed = e.kind === "page" ? App.inMenu("page", e.id) : false
+                        popup()
+                    }
+                    onClosed: if (!sideSlot.docked && !sideHover.hovered) flyoutClose.restart()
+                    MenuItem { text: "Open"; onTriggered: sideSlot.launch(navMenu.entry) }
+                    MenuItem {
+                        text: navMenu.entry.kind === "app" ? "Show in Nexus Applications" : "Open in new window"
+                        onTriggered: navMenu.entry.kind === "app" ? window.navigate("applications", "app:" + navMenu.entry.id)
+                                                                  : App.openWindow("page", navMenu.entry.id)
+                    }
+                    MenuSeparator {}
+                    MenuItem { text: navMenu.pinned ? "Remove from Favourites" : "Pin to Favourites"; onTriggered: App.setFavourite(navMenu.entry.kind, navMenu.entry.id, !navMenu.pinned) }
+                    MenuItem {
+                        visible: navMenu.entry.kind === "page"
+                        height: visible ? implicitHeight : 0
+                        text: navMenu.listed ? "Remove from application menu" : "Add to application menu"
+                        onTriggered: App.setInMenu("page", navMenu.entry.id, !navMenu.listed)
+                    }
                 }
             }
 

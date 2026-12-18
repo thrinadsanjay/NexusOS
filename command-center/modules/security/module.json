@@ -4,7 +4,9 @@
   "order": 130,
   "icon": "security-high",
   "glyph": "shield",
+  "category": "system",
   "description": "Privilege boundaries, secrets, exposure",
+  "blurb": "Privileges, secrets and network exposure",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

@@ -20,7 +20,12 @@ class Controller(ModuleController):
         def load() -> list:
             return [{"app": a, "state": s} for a, s in lifecycle.catalog()]
 
-        self.run(load, lambda apps: self.set(apps=apps))
+        def loaded(apps: list) -> None:
+            self.set(apps=apps)
+            if self.app is not None and hasattr(self.app, "refreshModules"):
+                self.app.refreshModules()  # installed tools appear in the navigation and favourites
+
+        self.run(load, loaded)
 
     @Slot(str)
     def select(self, app_id: str) -> None:

@@ -90,6 +90,13 @@ Item {
                         anchors.fill: parent
                         RowLayout {
                             Text { text: modelData.app.name; color: Theme.c.text; font.pixelSize: Theme.fontTitle; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
+                            NxIconButton {
+                                readonly property bool pinned: App.favourites.some(f => f.kind === "app" && f.id === modelData.app.id)
+                                iconName: "star"; iconSize: 15; implicitWidth: 26; implicitHeight: 26
+                                active: pinned
+                                tip: pinned ? "Remove from Favourites" : "Pin to Favourites (works before installing)"
+                                onClicked: App.setFavourite("app", modelData.app.id, !pinned)
+                            }
                             NxStatusBadge { status: modelData.state.installed ? modelData.state.status : modelData.app.status; label: modelData.state.installed ? modelData.state.status : modelData.app.status }
                         }
                         Text { text: modelData.app.summary; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight }
@@ -110,6 +117,12 @@ Item {
                     spacing: Theme.s2
                     RowLayout {
                         Text { text: page.app ? page.app.name : ""; color: Theme.c.text; font.pixelSize: Theme.fontDisplay; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                        NxButton {
+                            readonly property bool pinned: !!page.app && App.favourites.some(f => f.kind === "app" && f.id === page.app.id)
+                            variant: "ghost"; iconName: "star"
+                            text: pinned ? "Pinned" : "Pin to Favourites"
+                            onClicked: App.setFavourite("app", page.app.id, !pinned)
+                        }
                         NxStatusBadge { status: page.app ? page.app.status : ""; label: page.app ? page.app.status + "  ·  " + page.app.version : "" }
                     }
                     Text { text: page.app ? page.app.description || page.app.summary : ""; wrapMode: Text.WordWrap; color: Theme.c.text; font.family: Theme.fontFamily; Layout.fillWidth: true }

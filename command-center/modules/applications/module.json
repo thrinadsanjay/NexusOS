@@ -4,7 +4,9 @@
   "order": 60,
   "icon": "applications-other",
   "glyph": "apps",
+  "category": "infrastructure",
   "description": "Optional Nexus applications: registry and lifecycle",
+  "blurb": "Install and run self-hosted Nexus apps",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

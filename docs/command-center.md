@@ -90,10 +90,19 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
 
 ## Navigation panel and separate windows
 
-* **Icons only:** the button next to the title (or **Ctrl+B**) collapses the panel to icons;
-  names show when you point at an icon. **Auto-hide** (Settings → Command Center) keeps the
-  icons and slides the full panel over the page while the pointer rests on it. Both choices are
-  remembered (`ui.nav_collapsed`, `ui.nav_autohide` in the local store).
+* **Two levels:** a category rail (Favourites, Home, System, Workspace, Infrastructure, AI;
+  each module names its `category` and a one-line `blurb` in `module.json`) and a pages panel
+  listing that category's pages with their descriptions.
+* **Favourites:** the star next to a page, right-click → *Pin to Favourites*, or the star on a
+  Nexus Application card pins it, installed or not (stored as `ui.favourites`). Pinned items are
+  listed under *Favourites* and as icons under the category rail, so they are one click away
+  even with the panel hidden. A pinned tool that is not installed shows *Not installed* and
+  opens Nexus Applications.
+* **Show / hide the pages panel:** the button at the bottom of the rail, next to the user
+  avatar (or **Ctrl+B**). With the panel hidden a category click opens it over the page.
+  **Auto-hide** (Settings → Command Center) opens it while the pointer rests on a category and
+  closes it when the pointer leaves. Both choices are remembered (`ui.nav_collapsed`,
+  `ui.nav_autohide`).
 * **Pages in their own window:** the pop-out button in the header, or right-click an entry →
   *Open in new window*, starts `nexus-center --page <id> --standalone`: a separate process
   with only that page, which keeps running when the Command Center closes. It shows in the task

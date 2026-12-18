@@ -75,6 +75,16 @@ def test_modules_match_navigation_spec():
         assert (d / "Page.qml").is_file() and (d / "controller.py").is_file()
 
 
+def test_modules_have_a_navigation_category_and_blurb():
+    from nexus_center.app import NAV_CATEGORIES
+
+    known = {c["id"] for c in NAV_CATEGORIES} - {"favourites"}
+    for p in MODULES.glob("*/module.json"):
+        m = json.loads(p.read_text())
+        assert m.get("category") in known, m["id"]
+        assert m.get("glyph") and 0 < len(m.get("blurb", "")) <= 48, m["id"]
+
+
 def test_pages_never_run_commands_from_qml():
     """QML only calls controller slots: no dynamic code, no network requests, no process spawning."""
     forbidden = re.compile(r"Qt\.createQmlObject|XMLHttpRequest|Qt\.include|eval\(")
