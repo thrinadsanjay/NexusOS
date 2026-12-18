@@ -100,6 +100,8 @@ Item {
             }
             ColumnLayout {
                 NxFormRow { label: "Dark theme"; Switch { checked: App.dark; onToggled: App.dark = checked } }
+                NxFormRow { label: "Navigation icons only"; RowLayout { Switch { checked: App.navCollapsed; enabled: !App.navAutoHide; onToggled: App.navCollapsed = checked } Text { text: "Names show when you point at an icon (Ctrl+B toggles)"; color: Theme.c.textSecondary; font.family: Theme.fontFamily } } }
+                NxFormRow { label: "Auto-hide navigation"; RowLayout { Switch { checked: App.navAutoHide; onToggled: App.navAutoHide = checked } Text { text: "Icons only; the full panel opens while the pointer rests on it"; color: Theme.c.textSecondary; font.family: Theme.fontFamily } } }
                 NxFormRow { label: "Monitoring interval"; RowLayout { SpinBox { from: 1; to: 60; value: Math.round(App.monitoringInterval / 1000); onValueModified: App.monitoringInterval = value * 1000 } Text { text: "seconds (only while a monitoring page is visible)"; color: Theme.c.textSecondary; font.family: Theme.fontFamily } } }
                 // About
                 NxCard {

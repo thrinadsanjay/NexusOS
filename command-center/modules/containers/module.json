@@ -3,6 +3,7 @@
   "title": "Containers",
   "order": 50,
   "icon": "docker",
+  "glyph": "docker",
   "description": "Docker Engine containers, images, volumes, networks and Compose",
   "page": "Page.qml",
   "controller": "controller.py",

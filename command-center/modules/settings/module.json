@@ -3,6 +3,7 @@
   "title": "System Settings",
   "order": 30,
   "icon": "preferences-system",
+  "glyph": "gear",
   "description": "Unified entry point to native settings and KDE settings modules",
   "page": "Page.qml",
   "controller": "controller.py",

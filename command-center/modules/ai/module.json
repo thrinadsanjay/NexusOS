@@ -3,6 +3,7 @@
   "title": "Nexus AI",
   "order": 110,
   "icon": "applications-science",
+  "glyph": "spark",
   "description": "Ollama models and the native chat",
   "page": "Page.qml",
   "controller": "controller.py",

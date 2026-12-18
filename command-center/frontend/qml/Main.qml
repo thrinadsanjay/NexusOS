@@ -9,12 +9,14 @@ import Nexus.Design
 ApplicationWindow {
     id: window
     // Default size follows the screen (the dashboard is designed for ≥ 1600×950; smaller windows scroll).
-    width: Math.min(1680, Math.max(1100, Screen.desktopAvailableWidth * 0.9))
-    height: Math.min(1000, Math.max(720, Screen.desktopAvailableHeight * 0.9))
-    minimumWidth: 960
+    width: Standalone ? Math.min(1280, Math.max(900, Screen.desktopAvailableWidth * 0.75))
+                      : Math.min(1680, Math.max(1100, Screen.desktopAvailableWidth * 0.9))
+    height: Standalone ? Math.min(880, Math.max(640, Screen.desktopAvailableHeight * 0.8))
+                       : Math.min(1000, Math.max(720, Screen.desktopAvailableHeight * 0.9))
+    minimumWidth: Standalone ? 720 : 960
     minimumHeight: 600
     visible: true
-    title: "Nexus Command Center"
+    title: Standalone && currentMeta ? currentMeta.title : "Nexus Command Center"
     color: Theme.c.background
 
     // Full palette from the design tokens: Basic-style controls, dialogs and popups must not
@@ -67,7 +69,14 @@ ApplicationWindow {
         return Math.ceil(h)
     }
 
+    // A later `nexus-center [--page X]` start (single instance): show this window, maybe on page X.
+    function activateFromOutside(page) {
+        if (page && page !== "raise" && !Standalone && App.allModules.some(m => m.id === page)) navigate(page)
+        window.show(); window.raise(); window.requestActivate()
+    }
+
     function navigate(pageId, intent) {
+        if (Standalone && pageId !== currentPage) { App.openInCommandCenter(pageId); return }
         pendingIntent = intent || ""
         currentPage = pageId
     }
@@ -86,6 +95,7 @@ ApplicationWindow {
 
     Shortcut { sequences: ["Ctrl+K", "Ctrl+Shift+P"]; onActivated: commandPalette.openPalette() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+B"; enabled: !Standalone; onActivated: sideSlot.toggle() }
 
     Connections {
         target: App
@@ -108,87 +118,185 @@ ApplicationWindow {
             spacing: 0
 
             // ------------------------------------------------------------ sidebar
-            Rectangle {
+            // Full panel, icons only (App.navCollapsed) or auto-hide (App.navAutoHide: icons, and the
+            // full panel slides over the page while the pointer rests on it). Names show on hover.
+            Item {
+                id: sideSlot
+                visible: !Standalone
+                z: 10
                 Layout.fillHeight: true
-                Layout.preferredWidth: Theme.sidebarWidth
-                color: Theme.c.surface
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.c.border }
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: Theme.s3
-                    spacing: Theme.s1
-                    RowLayout {
-                        Layout.bottomMargin: Theme.s3
-                        spacing: Theme.s2
-                        Image {
-                            source: AppIconUrl
-                            sourceSize.width: 28; sourceSize.height: 28
-                        }
-                        ColumnLayout {
-                            spacing: 0
-                            Text { text: "Command Center"; color: Theme.c.text; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; font.family: Theme.fontFamily }
-                            Text { text: "NexusOS " + App.version; color: Theme.c.textSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily }
-                            Text { text: "crafted by " + App.creator; color: Theme.c.accentSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.maximumWidth: Theme.sidebarWidth - 80 }
-                        }
+                readonly property bool rail: App.navAutoHide || App.navCollapsed
+                property bool peek: false
+                readonly property bool wide: !rail || (App.navAutoHide && peek)
+                Layout.preferredWidth: rail ? Theme.railWidth : Theme.sidebarWidth
+                function toggle() {
+                    if (App.navAutoHide) { App.navAutoHide = false; App.navCollapsed = false }
+                    else App.navCollapsed = !App.navCollapsed
+                }
+                Timer { id: peekOpen; interval: 250; onTriggered: sideSlot.peek = sideHover.hovered && !navMenu.visible }
+                Timer { id: peekClose; interval: 350; onTriggered: if (!sideHover.hovered && !navMenu.visible) sideSlot.peek = false }
+
+                // shadow while the panel floats over the page
+                Rectangle {
+                    visible: sideSlot.rail && sidePanel.width > Theme.railWidth + 4
+                    x: sidePanel.width; width: 22; height: parent.height
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Qt.rgba(0, 0, 0, Theme.dark ? 0.35 : 0.12) }
+                        GradientStop { position: 1; color: "transparent" }
                     }
-                    ListView {
-                        id: nav
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        model: App.modules
-                        spacing: 2
-                        clip: true
-                        keyNavigationEnabled: true
-                        delegate: ItemDelegate {
-                            required property var modelData
-                            width: nav.width
-                            height: 34
-                            highlighted: modelData.id === window.currentPage
-                            Accessible.name: modelData.title
-                            onClicked: window.navigate(modelData.id)
-                            contentItem: RowLayout {
-                                spacing: Theme.s2
-                                Rectangle { Layout.preferredWidth: 3; Layout.preferredHeight: 18; radius: 1.5; color: parent.parent.highlighted ? Theme.c.accent : "transparent" }
-                                Text { text: parent.parent.modelData.title; color: parent.parent.highlighted ? Theme.c.text : Theme.c.textSecondary; font.pixelSize: Theme.fontBody; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
-                            }
-                            background: Rectangle { radius: Theme.radiusSmall; color: parent.highlighted ? Theme.c.backgroundSecondary : parent.hovered ? Theme.c.surfaceElevated : "transparent" }
-                        }
+                }
+                Rectangle {
+                    id: sidePanel
+                    height: parent.height
+                    width: sideSlot.wide ? Theme.sidebarWidth : Theme.railWidth
+                    Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    readonly property bool compact: width < 150
+                    color: Theme.c.surface
+                    clip: true
+                    HoverHandler {
+                        id: sideHover
+                        enabled: App.navAutoHide
+                        onHoveredChanged: hovered ? (peekClose.stop(), peekOpen.restart()) : (peekOpen.stop(), peekClose.restart())
                     }
-                    // Who is signed in and what they may do (administrative tasks use their sudo rights).
-                    Rectangle {
-                        id: userChip
-                        readonly property var acc: App.access || ({})
-                        Layout.fillWidth: true
-                        implicitHeight: 52
-                        radius: Theme.radius
-                        color: Theme.c.background
-                        border.color: Theme.c.border
-                        Accessible.name: "Signed in as " + (acc.user || "")
+                    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.c.border }
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: sidePanel.compact ? 8 : Theme.s3
+                        spacing: Theme.s1
                         RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: Theme.s2
+                            Layout.bottomMargin: sidePanel.compact ? Theme.s1 : Theme.s3
+                            Layout.alignment: sidePanel.compact ? Qt.AlignHCenter : Qt.AlignLeft
                             spacing: Theme.s2
-                            Rectangle {
-                                width: 32; height: 32; radius: 16
-                                color: userChip.acc.admin === "none" ? Theme.c.border : Theme.c.accent
-                                Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
+                            Image {
+                                source: AppIconUrl
+                                sourceSize.width: 28; sourceSize.height: 28
+                                Layout.leftMargin: sidePanel.compact ? 0 : 0
                             }
                             ColumnLayout {
+                                visible: !sidePanel.compact
                                 spacing: 0
                                 Layout.fillWidth: true
-                                Text { text: userChip.acc.full_name || userChip.acc.user || ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                                Text {
-                                    text: userChip.acc.admin === "root" ? "root"
-                                        : userChip.acc.admin === "sudo" ? (userChip.acc.auth === "not-required" ? "Administrator · sudo, no password" : "Administrator · sudo")
-                                        : "Standard user · no admin rights"
-                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
+                                Text { text: "Command Center"; color: Theme.c.text; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: "NexusOS " + App.version; color: Theme.c.textSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { text: "crafted by " + App.creator; color: Theme.c.accentSecondary; font.pixelSize: Theme.fontSmall; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                            }
+                            NxIconButton {
+                                visible: !sidePanel.compact
+                                Layout.alignment: Qt.AlignTop
+                                iconName: "sidebar"; iconSize: 16; implicitWidth: 28; implicitHeight: 28
+                                tip: App.navAutoHide ? "Keep the panel open (auto-hide is on)" : "Collapse to icons (Ctrl+B)"
+                                onClicked: sideSlot.toggle()
+                            }
+                        }
+                        NxIconButton {
+                            visible: sidePanel.compact
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.bottomMargin: Theme.s2
+                            iconName: "sidebar"; iconSize: 16; implicitWidth: 36; implicitHeight: 28
+                            tip: App.navAutoHide ? "Auto-hide is on: rest the pointer here to open, click to keep open" : "Expand the panel (Ctrl+B)"
+                            onClicked: sideSlot.toggle()
+                        }
+                        ListView {
+                            id: nav
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            model: App.modules
+                            spacing: 2
+                            clip: true
+                            keyNavigationEnabled: true
+                            delegate: ItemDelegate {
+                                id: navItem
+                                required property var modelData
+                                width: nav.width
+                                height: 36
+                                leftPadding: 0; rightPadding: 0
+                                highlighted: modelData.id === window.currentPage
+                                Accessible.name: modelData.title
+                                onClicked: { window.navigate(modelData.id); if (App.navAutoHide) sideSlot.peek = false }
+                                ToolTip {
+                                    visible: sidePanel.compact && navItem.hovered
+                                    delay: 150
+                                    x: navItem.width + 12
+                                    y: (navItem.height - height) / 2
+                                    text: navItem.modelData.title
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: { navMenu.pageId = navItem.modelData.id; navMenu.pageTitle = navItem.modelData.title; navMenu.popup() }
+                                }
+                                contentItem: Item {
+                                    NxIcon {
+                                        x: sidePanel.compact ? (parent.width - width) / 2 : 12
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        name: navItem.modelData.glyph || "info"
+                                        size: 17
+                                        color: navItem.highlighted ? Theme.c.accent : navItem.hovered ? Theme.c.text : Theme.c.textSecondary
+                                    }
+                                    Text {
+                                        visible: !sidePanel.compact
+                                        x: 40; width: parent.width - 48
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: navItem.modelData.title
+                                        color: navItem.highlighted ? Theme.c.text : Theme.c.textSecondary
+                                        font.pixelSize: Theme.fontBody; font.family: Theme.fontFamily
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall + 2
+                                    color: navItem.highlighted ? Theme.c.backgroundSecondary : navItem.hovered ? Theme.c.surfaceElevated : "transparent"
+                                    Rectangle { visible: navItem.highlighted && !sidePanel.compact; x: 0; y: 9; width: 3; height: parent.height - 18; radius: 1.5; color: Theme.c.accent }
                                 }
                             }
                         }
-                        ToolTip.visible: chipHover.hovered
-                        ToolTip.text: (userChip.acc.reason || "") + (userChip.acc.admin === "none" ? "\nAdministrative actions are hidden or disabled." : "")
-                        HoverHandler { id: chipHover }
+                        // Who is signed in and what they may do (administrative tasks use their sudo rights).
+                        Rectangle {
+                            id: userChip
+                            readonly property var acc: App.access || ({})
+                            Layout.fillWidth: true
+                            implicitHeight: sidePanel.compact ? 44 : 52
+                            radius: Theme.radius
+                            color: sidePanel.compact ? "transparent" : Theme.c.background
+                            border.color: sidePanel.compact ? "transparent" : Theme.c.border
+                            Accessible.name: "Signed in as " + (acc.user || "")
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: sidePanel.compact ? 0 : Theme.s2
+                                spacing: Theme.s2
+                                Rectangle {
+                                    Layout.alignment: sidePanel.compact ? Qt.AlignHCenter : Qt.AlignVCenter
+                                    width: 32; height: 32; radius: 16
+                                    color: userChip.acc.admin === "none" ? Theme.c.border : Theme.c.accent
+                                    Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
+                                }
+                                ColumnLayout {
+                                    visible: !sidePanel.compact
+                                    spacing: 0
+                                    Layout.fillWidth: true
+                                    Text { text: userChip.acc.full_name || userChip.acc.user || ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text {
+                                        text: userChip.acc.admin === "root" ? "root"
+                                            : userChip.acc.admin === "sudo" ? (userChip.acc.auth === "not-required" ? "Administrator · sudo, no password" : "Administrator · sudo")
+                                            : "Standard user · no admin rights"
+                                        color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
+                                    }
+                                }
+                            }
+                            ToolTip.visible: chipHover.hovered
+                            ToolTip.text: (sidePanel.compact ? (userChip.acc.full_name || userChip.acc.user || "") + "\n" : "") + (userChip.acc.reason || "") + (userChip.acc.admin === "none" ? "\nAdministrative actions are hidden or disabled." : "")
+                            HoverHandler { id: chipHover }
+                        }
                     }
+                }
+                Menu {
+                    id: navMenu
+                    property string pageId: ""
+                    property string pageTitle: ""
+                    property bool listed: false
+                    onAboutToShow: listed = App.inMenu("page", pageId)
+                    MenuItem { text: "Open in new window"; onTriggered: App.openWindow("page", navMenu.pageId) }
+                    MenuItem { text: navMenu.listed ? "Remove from application menu" : "Add to application menu"; onTriggered: App.setInMenu("page", navMenu.pageId, !navMenu.listed) }
                 }
             }
 
@@ -207,10 +315,17 @@ ApplicationWindow {
                         anchors.leftMargin: Theme.s5
                         anchors.rightMargin: Theme.s4
                         spacing: Theme.s2
-                        Text { text: "NexusOS  ›  " + (window.currentMeta ? window.currentMeta.title : ""); color: Theme.c.textSecondary; font.pixelSize: Theme.fontBody; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
+                        NxIcon { visible: Standalone; name: window.currentMeta ? (window.currentMeta.glyph || "info") : "info"; size: 18; color: Theme.c.accent }
+                        Text {
+                            text: Standalone ? (window.currentMeta ? window.currentMeta.title : "") : "NexusOS  ›  " + (window.currentMeta ? window.currentMeta.title : "")
+                            color: Standalone ? Theme.c.text : Theme.c.textSecondary
+                            font.pixelSize: Standalone ? Theme.fontTitle - 1 : Theme.fontBody; font.weight: Standalone ? Font.DemiBold : Font.Normal
+                            font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight
+                        }
                         // Search box look-alike: opens the command palette.
                         Rectangle {
                             id: searchBox
+                            visible: !Standalone
                             Layout.preferredWidth: Math.min(300, Math.max(180, window.width * 0.2))
                             Layout.preferredHeight: Theme.controlHeight
                             radius: Theme.radiusSmall
@@ -233,7 +348,28 @@ ApplicationWindow {
                             TapHandler { onTapped: commandPalette.openPalette() }
                         }
                         NxIconButton {
+                            visible: !Standalone
+                            iconName: "popout"
+                            tip: "Open " + (window.currentMeta ? window.currentMeta.title : "this page") + " in its own window (stays open without the Command Center)"
+                            onClicked: App.openWindow("page", window.currentPage)
+                        }
+                        NxButton {
+                            visible: Standalone
+                            variant: "ghost"
+                            iconName: Win.inMenu ? "check" : "plus"
+                            text: Win.inMenu ? "In application menu" : "Add to application menu"
+                            onClicked: Win.setInMenu(!Win.inMenu)
+                        }
+                        NxButton {
+                            visible: Standalone
+                            variant: "ghost"
+                            iconName: "external"
+                            text: "Command Center"
+                            onClicked: Win.openCommandCenter()
+                        }
+                        NxIconButton {
                             id: bell
+                            visible: !Standalone
                             iconName: "bell"
                             tip: App.unread > 0 ? App.unread + " unread notifications" : "Notifications"
                             badge: App.unread

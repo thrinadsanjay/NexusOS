@@ -21,6 +21,7 @@ Depends: ${misc:Depends},
          python3-nexus-core (= ${source:Version}),
          python3-pyside6.qtcore,
          python3-pyside6.qtgui,
+         python3-pyside6.qtnetwork,
          python3-pyside6.qtqml,
          python3-pyside6.qtquick,
          qml6-module-qtquick,
@@ -39,7 +40,9 @@ Recommends: nexusos-management-agent,
             ark,
             udisks2,
             network-manager,
-            libsecret-tools
+            libsecret-tools,
+            python3-pyside6.qtwebenginequick,
+            qml6-module-qtwebengine
 Suggests: docker.io, docker-compose-v2, nexusos-gateway, smartmontools
 Description: Nexus Command Center (native NexusOS system management)
  One native Qt 6/QML application to manage NexusOS: overview, Software Center

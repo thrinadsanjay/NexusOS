@@ -3,6 +3,7 @@
   "title": "Notifications",
   "order": 120,
   "icon": "preferences-desktop-notification",
+  "glyph": "bell",
   "description": "Unified notification centre",
   "page": "Page.qml",
   "controller": "controller.py",

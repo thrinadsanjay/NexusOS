@@ -21,7 +21,7 @@ from typing import Any
 
 PROCESS_START = time.monotonic()
 
-from nexus_core import notifications, privilege, search, services, settings  # noqa: E402
+from nexus_core import notifications, privilege, search, services, settings, windows  # noqa: E402
 from nexus_core.log import get_logger  # noqa: E402
 from nexus_core.store import default_store  # noqa: E402
 from PySide6.QtCore import Q_ARG, Property, QMetaObject, QObject, QTimer, QUrl, Signal, Slot  # noqa: E402
@@ -31,6 +31,13 @@ from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from nexus_center import __version__  # noqa: E402
 from nexus_center.base import ModuleController, to_qml  # noqa: E402
 from nexus_center.tasks import TaskRunner  # noqa: E402
+from nexus_center.windowing import (  # noqa: E402
+    WindowController,
+    hand_over,
+    instance_name,
+    serve,
+    start_detached,
+)
 
 log = get_logger("center")
 HERE = Path(__file__).resolve().parent
@@ -129,6 +136,8 @@ class AppController(QObject):
     toastRequested = Signal(str, str)
     navigateRequested = Signal(str, str)
     accessChanged = Signal()
+    navChanged = Signal()
+    launchersChanged = Signal()
     authRequested = Signal("QVariantMap")  # the floating password box (Main.qml)
     authPreviewClosed = Signal()
 
@@ -146,6 +155,8 @@ class AppController(QObject):
         store = default_store()
         self._dark = bool(store.get_setting("ui.dark", True))
         self._interval = int(store.get_setting("ui.monitoring_interval_ms", 5000))
+        self._nav_collapsed = bool(store.get_setting("ui.nav_collapsed", False))
+        self._nav_autohide = bool(store.get_setting("ui.nav_autohide", False))
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self.refreshUnread)
         self._unread_timer.start(60_000)  # cheap SQLite count once a minute
@@ -249,6 +260,78 @@ class AppController(QObject):
         self.preferencesChanged.emit()
 
     monitoringInterval = Property(int, _get_interval, _set_interval, notify=preferencesChanged)
+
+    # Navigation panel: icons only (collapsed) and auto-hide (icons, full panel while hovered).
+    def _get_nav_collapsed(self) -> bool:
+        return self._nav_collapsed
+
+    def _set_nav_collapsed(self, value: bool) -> None:
+        if bool(value) != self._nav_collapsed:
+            self._nav_collapsed = bool(value)
+            default_store().set_setting("ui.nav_collapsed", self._nav_collapsed)
+            self.navChanged.emit()
+
+    navCollapsed = Property(bool, _get_nav_collapsed, _set_nav_collapsed, notify=navChanged)
+
+    def _get_nav_autohide(self) -> bool:
+        return self._nav_autohide
+
+    def _set_nav_autohide(self, value: bool) -> None:
+        if bool(value) != self._nav_autohide:
+            self._nav_autohide = bool(value)
+            default_store().set_setting("ui.nav_autohide", self._nav_autohide)
+            self.navChanged.emit()
+
+    navAutoHide = Property(bool, _get_nav_autohide, _set_nav_autohide, notify=navChanged)
+
+    # ------------------------------------------------------------ separate windows
+    def _launcher_info(self, kind: str, ident: str) -> tuple[str, str, str]:
+        if kind == "page":
+            meta = next((m for m in self._modules if m["id"] == ident), None)
+            if meta is None:
+                raise ValueError(f"unknown page {ident!r}")
+            return meta.get("title", ident), meta.get("icon", ""), meta.get("description", "")
+        from nexus_core.apps import registry
+
+        app = registry.get(ident)
+        return app.name, "applications-internet", app.summary
+
+    @Slot(str, str)
+    def openWindow(self, kind: str, ident: str) -> None:
+        """Open a page (kind "page") or a Nexus Application (kind "app") in its own window."""
+        try:
+            title, icon, comment = self._launcher_info(kind, ident)
+            windows.write_launcher(kind, ident, title, icon, comment)
+        except Exception as exc:
+            self.toastRequested.emit("error", str(exc))
+            return
+        instance = f"{'page' if kind == 'page' else 'app'}-{ident}"
+        if not hand_over(instance, "raise") and not start_detached(windows.window_args(kind, ident)):
+            self.toastRequested.emit("error", f"Could not open {title} in a window")
+
+    @Slot(str)
+    def openInCommandCenter(self, page: str) -> None:
+        """From a standalone window: show *page* in the Command Center (running or new)."""
+        if not hand_over("main", f"page:{page}"):
+            start_detached(["--page", page])
+
+    @Slot(str, str, result=bool)
+    def inMenu(self, kind: str, ident: str) -> bool:
+        try:
+            return windows.in_menu(kind, ident)
+        except Exception:
+            return False
+
+    @Slot(str, str, bool)
+    def setInMenu(self, kind: str, ident: str, shown: bool) -> None:
+        try:
+            title, icon, comment = self._launcher_info(kind, ident)
+            windows.write_launcher(kind, ident, title, icon, comment, menu=shown)
+        except Exception as exc:
+            self.toastRequested.emit("error", str(exc))
+            return
+        self.launchersChanged.emit()
+        self.toastRequested.emit("success", f"{title} {'is in' if shown else 'was removed from'} the application menu")
 
     @property
     def monitoring_interval_ms(self) -> int:
@@ -438,7 +521,15 @@ def configure_platform_theme(env: MutableMapping[str, str]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nexus-center", description="Nexus Command Center")
-    parser.add_argument("--page", default="overview", help="module to open first")
+    parser.add_argument("--page", default=None, help="module to open first (default: overview)")
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="with --page: show only that page in its own window (keeps running without the Command Center)",
+    )
+    parser.add_argument(
+        "--app", metavar="APP_ID", help="open an installed Nexus Application's web interface in a window"
+    )
     parser.add_argument(
         "--benchmark",
         type=float,
@@ -455,14 +546,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--size", metavar="WxH", help="initial window size, e.g. 1680x980 (screenshots, tests)")
     parser.add_argument("--version", action="version", version=f"nexus-center {__version__}")
     args = parser.parse_args(argv)
+    explicit_page = args.page
+    args.page = args.page or "overview"
+    if args.standalone and not explicit_page:
+        parser.error("--standalone needs --page")
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     configure_platform_theme(os.environ)
+    if args.app:
+        return run_web_app(args.app)
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Nexus Command Center")
     app.setOrganizationName("NexusOS")
     app.setDesktopFileName("org.nexusos.CommandCenter")
     app.setWindowIcon(QIcon.fromTheme("nexusos-command-center"))
+
+    # One window per user and kind: a second start hands its page to the running window.
+    single = not (args.smoke or args.benchmark or os.environ.get("NEXUS_CENTER_MULTI"))
+    instance = instance_name(args.page, args.standalone, None)
+    if single and hand_over(instance, f"page:{explicit_page}" if explicit_page and not args.standalone else "raise"):
+        return 0
 
     warnings: list[str] = []
     from PySide6.QtCore import QtMsgType, qInstallMessageHandler
@@ -476,9 +579,23 @@ def main(argv: list[str] | None = None) -> int:
 
     tasks = TaskRunner()
     controller = AppController(tasks, discover_modules())
+    meta = next((m for m in controller._modules if m["id"] == args.page), None)
+    if args.standalone and meta is None:
+        sys.stderr.write(f"unknown page {args.page!r}\n")
+        return 2
+    if args.standalone:
+        app.setDesktopFileName(windows.desktop_id("page", args.page))
+        app.setApplicationName(meta.get("title", args.page))
+        app.setWindowIcon(QIcon.fromTheme(meta.get("icon", ""), QIcon.fromTheme("nexusos-command-center")))
+        title = meta.get("title", args.page)
+        win = WindowController("page", args.page, title, meta.get("icon", ""), meta.get("description", ""))
+    else:
+        win = WindowController()
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(qml_dir()))
     engine.rootContext().setContextProperty("App", controller)
+    engine.rootContext().setContextProperty("Win", win)
+    engine.rootContext().setContextProperty("Standalone", bool(args.standalone))
     engine.rootContext().setContextProperty("InitialPage", args.page)
     engine.rootContext().setContextProperty("SmokeMode", bool(args.smoke or args.benchmark))
     icon = _first_existing(
@@ -491,6 +608,12 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("failed to load Main.qml\n" + "\n".join(warnings) + "\n")
         return 1
     window = engine.rootObjects()[0]
+    if single:
+
+        def on_message(message: str) -> None:
+            QMetaObject.invokeMethod(window, "activateFromOutside", Q_ARG("QVariant", message.removeprefix("page:")))
+
+        serve(instance, on_message, app)
     if args.size:
         w, _, h = args.size.lower().partition("x")
         if w.isdigit() and h.isdigit():
@@ -589,4 +712,58 @@ def main(argv: list[str] | None = None) -> int:
             QTimer.singleShot(200, visit_next)
     code = app.exec()
     tasks.wait(3000)
+    del engine  # before the context objects it binds to
+    return code
+
+
+def run_web_app(app_id: str) -> int:
+    """A Nexus Application's web interface in its own window (Qt WebEngine, the engine Falkon uses).
+
+    Without the WebEngine QML module the address opens in the default browser instead.
+    """
+    from PySide6.QtGui import QDesktopServices
+
+    try:
+        info = windows.web_app(app_id)
+    except Exception as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    try:
+        from PySide6 import QtWebEngineQuick  # python3-pyside6.qtwebenginequick
+    except ImportError:
+        QtWebEngineQuick = None
+    if QtWebEngineQuick is not None:
+        QtWebEngineQuick.QtWebEngineQuick.initialize()
+    app = QGuiApplication(sys.argv[:1])
+    app.setOrganizationName("NexusOS")
+    app.setApplicationName(info["name"])
+    app.setDesktopFileName(windows.desktop_id("app", app_id))
+    app.setWindowIcon(QIcon.fromTheme("applications-internet"))
+    if QtWebEngineQuick is None:
+        log.warning("Qt WebEngine is not installed; opening %s in the browser", info["url"])
+        QDesktopServices.openUrl(QUrl(info["url"]))
+        return 0
+    instance = instance_name(None, False, app_id)
+    if not os.environ.get("NEXUS_CENTER_MULTI") and hand_over(instance, "raise"):
+        return 0
+    from nexus_core import paths
+
+    win = WindowController("app", app_id, info["name"], "applications-internet", f"{info['name']} (Nexus Application)")
+    engine = QQmlApplicationEngine()
+    engine.addImportPath(str(qml_dir()))
+    ctx = engine.rootContext()
+    ctx.setContextProperty("Win", win)
+    ctx.setContextProperty("App", win)  # Theme reads App.dark
+    ctx.setContextProperty("WebAppUrl", info["url"])
+    ctx.setContextProperty("WebAppName", info["name"])
+    ctx.setContextProperty("WebAppStorage", str(paths.data_dir() / "webapps" / app_id))
+    engine.load(QUrl.fromLocalFile(str(qml_dir() / "WebApp.qml")))
+    if not engine.rootObjects():
+        sys.stderr.write("failed to load WebApp.qml\n")
+        return 1
+    window = engine.rootObjects()[0]
+    if not os.environ.get("NEXUS_CENTER_MULTI"):
+        serve(instance, lambda _m: QMetaObject.invokeMethod(window, "activateFromOutside", Q_ARG("QVariant", "")), app)
+    code = app.exec()
+    del engine  # before the context objects it binds to
     return code

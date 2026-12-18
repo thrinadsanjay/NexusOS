@@ -3,6 +3,7 @@
   "title": "Terminal & SSH",
   "order": 40,
   "icon": "utilities-terminal",
+  "glyph": "terminal",
   "description": "Local terminals, SSH profiles, credentials, host keys and SFTP",
   "page": "Page.qml",
   "controller": "controller.py",

@@ -3,6 +3,7 @@
   "title": "Storage",
   "order": 80,
   "icon": "drive-harddisk",
+  "glyph": "disk",
   "description": "Disks, partitions, filesystems, SMART health and mounts",
   "page": "Page.qml",
   "controller": "controller.py",

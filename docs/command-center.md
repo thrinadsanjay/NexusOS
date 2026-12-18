@@ -88,10 +88,33 @@ platform theme costs ~93 MiB RSS (measured, see `docs/performance.md`) and the U
 own controls anyway. File pickers are then Qt Quick dialogs. For native KDE dialogs start it
 with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's setting.
 
+## Navigation panel and separate windows
+
+* **Icons only:** the button next to the title (or **Ctrl+B**) collapses the panel to icons;
+  names show when you point at an icon. **Auto-hide** (Settings → Command Center) keeps the
+  icons and slides the full panel over the page while the pointer rests on it. Both choices are
+  remembered (`ui.nav_collapsed`, `ui.nav_autohide` in the local store).
+* **Pages in their own window:** the pop-out button in the header, or right-click an entry →
+  *Open in new window*, starts `nexus-center --page <id> --standalone`: a separate process
+  with only that page, which keeps running when the Command Center closes. It shows in the task
+  manager under its own name (desktop entry `org.nexusos.page.<id>` in
+  `~/.local/share/applications`, hidden from the menu until you choose **Add to application
+  menu**).
+* **Nexus Applications in a window:** *Open in window* on an installed application with a web
+  interface starts `nexus-center --app <id>`, a Qt WebEngine window (the engine Falkon uses;
+  package `python3-pyside6.qtwebenginequick`, recommended) on the application's loopback
+  address. It stays on that address: other links open in the default browser; camera,
+  microphone and location requests are refused. Site data is kept per application under
+  `~/.local/share/nexusos/webapps/<id>`. Without WebEngine the address opens in the browser.
+* Each window runs once per user: starting it again brings the open one forward (a per-user
+  local socket); `nexus-center --page X` while the Command Center is open switches it to X.
+
 ## Running
 
 ```bash
 nexus-center                          # installed
+nexus-center --page ai --standalone   # one page in its own window
+nexus-center --app ansible-ui         # a Nexus Application's web interface in a window
 QT_QPA_PLATFORM=offscreen nexus-center --smoke                 # load every module, report QML warnings
 nexus-center --smoke --size 1680x980 --screenshots /tmp/shots # PNG of each page (+ page states, e.g. spec cards)
 nexus-center --benchmark 20 [--no-visit --page overview]       # resource report (JSON)

@@ -20,6 +20,15 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Added
+- Command Center navigation: icons on every entry; the panel collapses to icons (button or
+  Ctrl+B, names on hover) and has an **Auto-hide** setting (icons; the full panel slides over the
+  page while pointed at). Both are remembered.
+- Separate windows: any Command Center page opens in its own window (`--page <id>
+  --standalone`, header pop-out button or right-click → *Open in new window*) that keeps running
+  after the Command Center closes, and installed Nexus Applications with a web interface open in
+  an app window (`--app <id>`, Qt WebEngine; external links go to the browser). Each can be
+  added to the application menu. Windows are single-instance: a second start raises the open one,
+  and `nexus-center --page X` switches a running Command Center to X.
 - Nexus AI (formerly "Local AI" in the Command Center): redesigned chat. A message box of fixed
   height (about four lines; longer text scrolls inside it) with Enter to send and Shift+Enter for
   a new line, persona (system prompt) and creativity/context pop-ups, text-file attachments

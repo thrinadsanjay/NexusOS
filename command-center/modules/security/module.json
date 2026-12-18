@@ -3,6 +3,7 @@
   "title": "Security",
   "order": 130,
   "icon": "security-high",
+  "glyph": "shield",
   "description": "Privilege boundaries, secrets, exposure",
   "page": "Page.qml",
   "controller": "controller.py",

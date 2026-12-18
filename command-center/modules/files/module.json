@@ -3,6 +3,7 @@
   "title": "Files",
   "order": 100,
   "icon": "system-file-manager",
+  "glyph": "folder",
   "description": "Browse files with Dolphin and KIO integration",
   "page": "Page.qml",
   "controller": "controller.py",
