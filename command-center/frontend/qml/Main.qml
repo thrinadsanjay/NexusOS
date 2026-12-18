@@ -48,7 +48,7 @@ ApplicationWindow {
     }
 
     property string currentPage: InitialPage
-    property string pendingIntent: ""
+    property string pendingIntent: InitialIntent
     property var currentMeta: App.allModules.find(m => m.id === currentPage) || App.allModules[0]
     property var currentController: null
 
@@ -77,15 +77,28 @@ ApplicationWindow {
     }
 
     // A later `nexus-center [--page X]` start (single instance): show this window, maybe on page X.
-    function activateFromOutside(page) {
-        if (page && page !== "raise" && !Standalone && App.allModules.some(m => m.id === page)) navigate(page)
+    function activateFromOutside(page, intent) {
+        if (page && page !== "raise" && App.allModules.some(m => m.id === page)) {
+            if (!Standalone) navigate(page, intent)
+            else if (page === currentPage && intent) { pendingIntent = intent; loadPage() }
+        }
         window.show(); window.raise(); window.requestActivate()
     }
 
+    // Show a page. Applications ("window": true in module.json) open in their own window
+    // (Settings → Command Center), from the navigation, search, favourites and page links alike.
     function navigate(pageId, intent) {
+        if (pageId === currentPage && !intent) return
+        if (pageId !== currentPage && App.launch("page", pageId, intent || "")) return
         if (Standalone && pageId !== currentPage) { App.openInCommandCenter(pageId); return }
         pendingIntent = intent || ""
-        currentPage = pageId
+        if (pageId === currentPage) loadPage()
+        else currentPage = pageId
+    }
+
+    // Open a Nexus Application: its own window when installed with a web interface, else its card.
+    function openApp(appId) {
+        if (!App.launch("app", appId, "")) navigate("applications", "app:" + appId)
     }
 
     onCurrentPageChanged: loadPage()
@@ -159,10 +172,8 @@ ApplicationWindow {
                 // Open a favourite or a page row: pages in this window, applications in their own.
                 function launch(entry) {
                     if (!docked) flyout = false
-                    if (entry.kind === "app") {
-                        if (entry.available) App.openWindow("app", entry.id)
-                        else window.navigate("applications", "app:" + entry.id)
-                    } else if (!entry.available) {
+                    if (entry.kind === "app") window.openApp(entry.id)
+                    else if (!entry.available) {
                         App.toastRequested("info", entry.title + " is not installed yet. " + (entry.hint || ""))
                         window.navigate("applications")
                     } else window.navigate(entry.id)
@@ -434,6 +445,15 @@ ApplicationWindow {
                                             font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                                             elide: Text.ElideRight; Layout.fillWidth: true
                                         }
+                                    }
+                                    NxIcon {
+                                        visible: navItem.modelData.kind === "app" || App.appWindows && App.allModules.some(m => m.id === navItem.modelData.id && m.window)
+                                        name: "popout"; size: 13
+                                        color: Theme.c.textSecondary
+                                        opacity: 0.7
+                                        ToolTip.visible: popHover.hovered
+                                        ToolTip.text: "Opens in its own window"
+                                        HoverHandler { id: popHover }
                                     }
                                     // Pin / unpin (always visible once pinned).
                                     NxIconButton {
@@ -776,7 +796,7 @@ ApplicationWindow {
             else if (r.kind === "setting") { if (r.target.startsWith("native:")) window.navigate("settings", r.target); else App.openSetting(r.target) }
             else if (r.kind === "package") window.navigate("packages", "details:" + r.target)
             else if (r.kind === "ssh") window.navigate("terminal", "profile:" + r.target)
-            else if (r.kind === "app") window.navigate("applications", "app:" + r.target)
+            else if (r.kind === "app") window.openApp(r.target)
             else if (r.kind === "route") window.navigate("gateway", "route:" + r.target)
             else if (r.kind === "file") window.navigate("files", "file:" + r.target)
             else if (r.kind === "action") {

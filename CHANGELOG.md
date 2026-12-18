@@ -20,6 +20,10 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Added
+- Applications open in their own window: Nexus AI, Containers, Nexus Applications and
+  installed Nexus Applications (Ansible UI, Forge, Cloud Desktop, …) start as separate windows
+  from the navigation, Favourites, search, page links, application cards and menu entries,
+  while the Command Center keeps running. A setting turns this off.
 - Command Center navigation in two levels: a category rail (Favourites, Home, System,
   Workspace, Infrastructure, AI) and a pages panel with a one-line description per page.
   **Favourites**: pin any page or Nexus Application (installed or not) with its star or a

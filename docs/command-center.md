@@ -103,6 +103,13 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
   **Auto-hide** (Settings → Command Center) opens it while the pointer rests on a category and
   closes it when the pointer leaves. Both choices are remembered (`ui.nav_collapsed`,
   `ui.nav_autohide`).
+* **Applications open in their own window:** Nexus AI, Containers and Nexus Applications
+  (`"window": true` in `module.json`) and installed Nexus Applications with a web interface
+  open as separate windows wherever they are started from: the pages panel, Favourites, search
+  (Ctrl+K), links between pages, application cards and menu entries (`nexus-center --page ai`
+  becomes `--page ai --standalone`). The Command Center keeps running on its own page. A Nexus
+  Application that is not installed opens its card in the Nexus Applications window. Turn it off
+  with Settings → Command Center → *Applications in their own window* (`ui.app_windows`).
 * **Pages in their own window:** the pop-out button in the header, or right-click an entry →
   *Open in new window*, starts `nexus-center --page <id> --standalone`: a separate process
   with only that page, which keeps running when the Command Center closes. It shows in the task

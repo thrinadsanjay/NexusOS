@@ -149,6 +149,23 @@ def sidebar_modules(
     ]
 
 
+def opens_in_window(modules: list[dict[str, Any]], page: str, enabled: bool = True) -> bool:
+    """Applications (module.json "window": true) open in their own window when *enabled*."""
+    meta = next((m for m in modules if m["id"] == page), None)
+    return bool(enabled and meta and meta.get("window"))
+
+
+def page_message(page: str, intent: str = "") -> str:
+    """Single-instance message asking a window to show *page* (and pass it *intent*)."""
+    return f"page:{page}" + (f"\n{intent}" if intent else "")
+
+
+def parse_page_message(message: str) -> tuple[str, str]:
+    body = message.removeprefix("page:")
+    page, _, intent = body.partition("\n")
+    return page, intent
+
+
 def load_controller_class(meta: dict[str, Any]) -> type[ModuleController]:
     path = Path(meta["dir"]) / meta.get("controller", "controller.py")
     spec = importlib.util.spec_from_file_location(f"nexus_center_module_{meta['id']}", path)
@@ -192,6 +209,8 @@ class AppController(QObject):
         self._interval = int(store.get_setting("ui.monitoring_interval_ms", 5000))
         self._nav_collapsed = bool(store.get_setting("ui.nav_collapsed", False))
         self._nav_autohide = bool(store.get_setting("ui.nav_autohide", False))
+        self._app_windows = bool(store.get_setting("ui.app_windows", True))
+        self.smoke = False  # set by main(): screenshots and smoke runs never open other windows
         self._app_names: dict[str, tuple[str, str]] | None = None
         self._favourites: list = self._resolve_favourites()
         self._unread_timer = QTimer(self)
@@ -321,6 +340,43 @@ class AppController(QObject):
 
     navAutoHide = Property(bool, _get_nav_autohide, _set_nav_autohide, notify=navChanged)
 
+    # Applications (modules with "window": true and Nexus Applications) open in their own window.
+    def _get_app_windows(self) -> bool:
+        return self._app_windows
+
+    def _set_app_windows(self, value: bool) -> None:
+        if bool(value) != self._app_windows:
+            self._app_windows = bool(value)
+            default_store().set_setting("ui.app_windows", self._app_windows)
+            self.navChanged.emit()
+
+    appWindows = Property(bool, _get_app_windows, _set_app_windows, notify=navChanged)
+
+    @Slot(str, result=bool)
+    def opensInWindow(self, page: str) -> bool:
+        return opens_in_window(self._modules, page, self._app_windows) and not self.smoke
+
+    @Slot(str, str, str, result=bool)
+    def launch(self, kind: str, ident: str, intent: str = "") -> bool:
+        """Open an application in its own window. False: the caller shows it in this window."""
+        if kind == "page":
+            if not self.opensInWindow(ident):
+                return False
+            self.openWindowWith("page", ident, intent)
+            return True
+        if kind != "app" or self.smoke:
+            return False
+        if ident in _installed_apps():
+            try:
+                windows.web_app(ident)  # installed with a web interface on a local port
+            except Exception as exc:
+                log.info("%s opens in Nexus Applications: %s", ident, exc)
+            else:
+                self.openWindowWith("app", ident, "")
+                return True
+        # not installed (or no web interface): its card in Nexus Applications
+        return self.launch("page", "applications", f"app:{ident}")
+
     @Property("QVariantList", constant=True)
     def navCategories(self) -> list:
         return NAV_CATEGORIES
@@ -422,6 +478,11 @@ class AppController(QObject):
     @Slot(str, str)
     def openWindow(self, kind: str, ident: str) -> None:
         """Open a page (kind "page") or a Nexus Application (kind "app") in its own window."""
+        self.openWindowWith(kind, ident, "")
+
+    @Slot(str, str, str)
+    def openWindowWith(self, kind: str, ident: str, intent: str) -> None:
+        """Like openWindow; a page window also receives *intent* (e.g. "app:ansible-ui")."""
         try:
             title, icon, comment = self._launcher_info(kind, ident)
             windows.write_launcher(kind, ident, title, icon, comment)
@@ -429,7 +490,12 @@ class AppController(QObject):
             self.toastRequested.emit("error", str(exc))
             return
         instance = f"{'page' if kind == 'page' else 'app'}-{ident}"
-        if not hand_over(instance, "raise") and not start_detached(windows.window_args(kind, ident)):
+        args = windows.window_args(kind, ident)
+        if kind == "page" and intent:
+            args += ["--intent", intent]
+        if not hand_over(instance, page_message(ident, intent) if kind == "page" else "raise") and not start_detached(
+            args
+        ):
             self.toastRequested.emit("error", f"Could not open {title} in a window")
 
     @Slot(str)
@@ -651,6 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --page: show only that page in its own window (keeps running without the Command Center)",
     )
+    parser.add_argument("--intent", default="", help=argparse.SUPPRESS)  # what the page should show first
     parser.add_argument(
         "--app", metavar="APP_ID", help="open an installed Nexus Application's web interface in a window"
     )
@@ -674,6 +741,14 @@ def main(argv: list[str] | None = None) -> int:
     args.page = args.page or "overview"
     if args.standalone and not explicit_page:
         parser.error("--standalone needs --page")
+    if explicit_page and not args.standalone and not (args.smoke or args.benchmark):
+        # `nexus-center --page ai` (menu entries): applications open in their own window
+        try:
+            args.standalone = opens_in_window(
+                discover_modules(), explicit_page, bool(default_store().get_setting("ui.app_windows", True))
+            )
+        except Exception:
+            args.standalone = False
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     configure_platform_theme(os.environ)
@@ -688,7 +763,10 @@ def main(argv: list[str] | None = None) -> int:
     # One window per user and kind: a second start hands its page to the running window.
     single = not (args.smoke or args.benchmark or os.environ.get("NEXUS_CENTER_MULTI"))
     instance = instance_name(args.page, args.standalone, None)
-    if single and hand_over(instance, f"page:{explicit_page}" if explicit_page and not args.standalone else "raise"):
+    if single and hand_over(
+        instance,
+        page_message(explicit_page, args.intent) if explicit_page and (args.intent or not args.standalone) else "raise",
+    ):
         return 0
 
     warnings: list[str] = []
@@ -703,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
 
     tasks = TaskRunner()
     controller = AppController(tasks, discover_modules())
+    controller.smoke = bool(args.smoke or args.benchmark)
     meta = next((m for m in controller._modules if m["id"] == args.page), None)
     if args.standalone and meta is None:
         sys.stderr.write(f"unknown page {args.page!r}\n")
@@ -721,6 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     engine.rootContext().setContextProperty("Win", win)
     engine.rootContext().setContextProperty("Standalone", bool(args.standalone))
     engine.rootContext().setContextProperty("InitialPage", args.page)
+    engine.rootContext().setContextProperty("InitialIntent", args.intent)
     engine.rootContext().setContextProperty("SmokeMode", bool(args.smoke or args.benchmark))
     icon = _first_existing(
         Path("/usr/share/icons/hicolor/scalable/apps/nexusos-command-center.svg"),
@@ -735,7 +815,8 @@ def main(argv: list[str] | None = None) -> int:
     if single:
 
         def on_message(message: str) -> None:
-            QMetaObject.invokeMethod(window, "activateFromOutside", Q_ARG("QVariant", message.removeprefix("page:")))
+            page, intent = parse_page_message(message)
+            QMetaObject.invokeMethod(window, "activateFromOutside", Q_ARG("QVariant", page), Q_ARG("QVariant", intent))
 
         serve(instance, on_message, app)
     if args.size:

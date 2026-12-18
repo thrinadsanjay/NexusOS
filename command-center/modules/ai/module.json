@@ -7,6 +7,7 @@
   "category": "ai",
   "description": "Ollama models and the native chat",
   "blurb": "Chat with local models and manage Ollama",
+  "window": true,
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller",

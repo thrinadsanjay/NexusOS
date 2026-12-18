@@ -120,3 +120,32 @@ def test_second_start_hands_over_to_the_running_window(monkeypatch):
         app.processEvents()
     assert got == ["page:containers"]
     server.close()
+
+
+def test_applications_open_in_their_own_window():
+    from nexus_center.app import opens_in_window
+
+    modules = [{"id": "ai", "window": True}, {"id": "overview"}]
+    assert opens_in_window(modules, "ai")
+    assert not opens_in_window(modules, "ai", enabled=False)
+    assert not opens_in_window(modules, "overview")
+    assert not opens_in_window(modules, "missing")
+
+
+def test_page_message_carries_an_intent():
+    from nexus_center.app import page_message, parse_page_message
+
+    assert page_message("applications") == "page:applications"
+    assert parse_page_message(page_message("applications", "app:ansible-ui")) == ("applications", "app:ansible-ui")
+    assert parse_page_message("raise") == ("raise", "")
+
+
+def test_window_modules_are_the_applications():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "modules"
+    flagged = {
+        json.loads(p.read_text())["id"] for p in root.glob("*/module.json") if json.loads(p.read_text()).get("window")
+    }
+    assert flagged == {"ai", "containers", "applications"}
