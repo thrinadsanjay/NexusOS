@@ -180,6 +180,7 @@ def report(
     nginx_state: str | None = None,
 ) -> dict:
     """All checks and the overall state: ok, warning, failed or off (stopped)."""
+    app = lifecycle.effective(app)  # without the components turned off (e.g. no web interface)
     checks = [containers_check(state)]
     up = checks[0]["state"] in ("ok", "warning")
     if up:

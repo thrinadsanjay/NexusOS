@@ -19,7 +19,7 @@ app = typer.Typer(help="Optional Nexus applications.", no_args_is_help=True)
 @handle_errors
 def list_cmd(json_output: bool = typer.Option(False, "--json")) -> None:
     """Application catalogue with install state."""
-    items = lifecycle.catalog()
+    items = lifecycle.catalog(include_replaced=True)
     if json_output:
         print_json([{"app": a.model_dump(), "state": s.model_dump()} for a, s in items])
         return
@@ -75,6 +75,25 @@ def health_cmd(
         raise typer.Exit(1)
 
 
+@app.command("components")
+@handle_errors
+def components_cmd(
+    app_id: str,
+    enable: str | None = typer.Argument(None, help="the parts to run, comma separated ('' for none); omit to list"),
+) -> None:
+    """List or change an installed application's optional parts (e.g. Open WebUI in Nexus AI)."""
+    a = registry.get(app_id)
+    if enable is None:
+        on = set(lifecycle.enabled_components(a))
+        table(
+            "Components", ["Id", "Name", "On"], [[c.id, c.label, "yes" if c.id in on else "no"] for c in a.components]
+        )
+        return
+    st = lifecycle.set_components(app_id, [c.strip() for c in enable.split(",") if c.strip()], on_event=_print_event)
+    activity.record("apps.components", f"{app_id}: {enable or 'none'}", "ok")
+    console.print(f"[ok]{app_id}[/ok] status={st.status} urls={', '.join(st.urls)}")
+
+
 @app.command("install")
 @handle_errors
 def install(
@@ -88,17 +107,28 @@ def install(
     hostname: str = typer.Option("", "--hostname", help="Gateway hostname for lan/external access"),
     model: list[str] = typer.Option([], "--model", "-m", help="model to download after the install (repeatable)"),
     default_models: bool = typer.Option(False, "--default-models", help="download the registry's default models"),
+    components: str | None = typer.Option(
+        None, "--components", help="optional parts, comma separated (e.g. webui); '' for none. Default: the registry's"
+    ),
 ) -> None:
     """Install an application (fetches the pinned version, generates secrets, loopback-only ports)."""
     a = registry.get(app_id)
-    route = lifecycle.exposure_route(a, access, hostname)  # validated before anything is installed
+    chosen = None if components is None else [c.strip() for c in components.split(",") if c.strip()]
+    route = lifecycle.exposure_route(
+        lifecycle.effective(a, chosen), access, hostname
+    )  # validated before anything is installed
     console.print(f"{a.name} {a.version}: {a.summary}")
     console.print(f"access: {lifecycle.EXPOSURES[access]}" + (f" at https://{route['hostname']}" if route else ""))
     if a.deployment and a.deployment.source_repo:
         console.print(f"source {a.deployment.source_repo} @ {a.deployment.source_ref}")
-    problems, plan = lifecycle.install_plan(a)
+    problems, plan = lifecycle.install_plan(a, chosen)
     if problems:
         raise DependencyMissingError(f"cannot install {a.name}", hint="; ".join(problems))
+    if a.components:
+        on = lifecycle.default_components(a) if chosen is None else chosen
+        console.print("components: " + (", ".join(c.label for c in a.components if c.id in on) or "none"))
+    for other in lifecycle.replaced_installed(a):
+        console.print(f"replaces {registry.get(other).name} (removed; its data volumes are kept)")
     for step in plan.steps:
         console.print(f"first: {step}")
     models = list(model)
@@ -109,7 +139,7 @@ def install(
     if not yes and not confirm(f"Install {a.name}?"):
         raise AbortedError("cancelled")
     overrides = dict(v.split("=", 1) for v in set_value)
-    st = lifecycle.install(app_id, overrides, on_event=_print_event, models=models)
+    st = lifecycle.install(app_id, overrides, on_event=_print_event, models=models, components=chosen)
     activity.record("apps.install", app_id, "ok")
     console.print(f"[ok]installed[/ok] status={st.status} urls={', '.join(st.urls)}")
     route = lifecycle.set_exposure(app_id, access, hostname)

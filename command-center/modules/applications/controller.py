@@ -21,6 +21,7 @@ TITLES = {
     "install": "Installing",
     "models": "Updating models",
     "access": "Changing access",
+    "components": "Changing components",
 }
 LOG_LINES = 2000
 
@@ -53,6 +54,22 @@ def _health(app, state) -> dict | None:
         "since": hist.get("since") if hist.get("overall") == rep["overall"] else None,
         "events": hist.get("events", [])[-8:][::-1],
     }
+
+
+def _components(app) -> list[dict]:
+    """Optional parts with their current (or, before install, default) state."""
+    on = set(lifecycle.enabled_components(app))
+    return [
+        {
+            "id": c.id,
+            "label": c.label,
+            "description": c.description,
+            "enabled": c.id in on,
+            "gateway": c.gateway,
+            "ports": c.ports,
+        }
+        for c in app.components
+    ]
 
 
 class Controller(ModuleController):
@@ -150,6 +167,8 @@ class Controller(ModuleController):
                 "health": _health(app, state),
                 "access": lifecycle.exposure(app_id) if app_id in lifecycle.installed_ids() else None,
                 "access_modes": [{"id": k, "label": v} for k, v in lifecycle.EXPOSURES.items()],
+                "components": _components(app),
+                "replaces": [registry.get(r).name for r in lifecycle.replaced_installed(app)],
                 "models": models,
                 "settings": settings,
             }
@@ -173,19 +192,21 @@ class Controller(ModuleController):
             "installed",
         )
 
-    @Slot(str, list, str, str)
-    def installWithAccess(self, app_id: str, models: list, mode: str, hostname: str) -> None:
+    @Slot(str, list, str, str, list)
+    def installWithAccess(self, app_id: str, models: list, mode: str, hostname: str, components: list) -> None:
         """Install, then record the chosen access and propose its Gateway route (pending approval).
         The access is validated before anything is installed."""
         names = [str(m) for m in models]
+        app = registry.get(app_id)
+        chosen = [str(c) for c in components] if app.components else None
         try:
-            lifecycle.exposure_route(registry.get(app_id), mode, hostname)
+            lifecycle.exposure_route(lifecycle.effective(app, chosen), mode, hostname)
         except Exception as exc:  # shown before any download starts
             self.toast.emit("error", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
             return
 
         def work(emit):
-            state = lifecycle.install(app_id, on_event=emit, models=names)
+            state = lifecycle.install(app_id, on_event=emit, models=names, components=chosen)
             route = lifecycle.set_exposure(app_id, mode, hostname)
             if route:
                 emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
@@ -193,6 +214,39 @@ class Controller(ModuleController):
             return state
 
         self._tracked(app_id, "install", "Installing", work, None)
+
+    @Slot(str, list)
+    def checkComponents(self, app_id: str, components: list) -> None:
+        """Before install: what blocks it with these components (e.g. a port only Open WebUI uses)."""
+        chosen = [str(c) for c in components]
+
+        def load() -> list[str]:
+            return lifecycle.install_plan(registry.get(app_id), chosen)[0]
+
+        def done(deps: list[str]) -> None:
+            if (self._data.get("selected") or {}).get("id") == app_id:
+                self.set(deps=deps)
+
+        self.tasks.submit(load, done, lambda m, h: None)
+
+    @Slot(str, list)
+    def setComponents(self, app_id: str, components: list) -> None:
+        """Turn optional parts on or off (recreates the containers); a web interface turned off
+        also loses its Gateway route."""
+        chosen = [str(c) for c in components]
+
+        def work(emit):
+            was = lifecycle.exposure(app_id).get("mode", "local")
+            state = lifecycle.set_components(app_id, chosen, on_event=emit)
+            if was != "local" and lifecycle.exposure(app_id).get("mode") == "local" and agent_client.available():
+                emit({"type": "step", "message": "removing the Gateway route"})
+                try:
+                    agent_client.call("gateway.route.delete", {"id": app_id}, label="Delete gateway route")
+                except Exception as exc:  # no route (never saved) is fine
+                    emit({"type": "log", "line": f"route not removed: {exc}"})
+            return state
+
+        self._tracked(app_id, "components", "Changing components", work, None)
 
     @Slot(str, str, str)
     def setAccess(self, app_id: str, mode: str, hostname: str) -> None:

@@ -105,6 +105,25 @@ def run_action(
     return result
 
 
+def remove_services(project: str, files: list[Path], env_file: Path | None, services: list[str], on_line=None) -> None:
+    """Stop and remove *services* (of any profile): an optional component turned off."""
+    require_compose()
+    for name in services:
+        if not SERVICE_RE.match(name):
+            raise ValidationError(f"invalid service name {name!r}")
+    if not services:
+        return
+    argv = [*_base(project, files, env_file), "--profile", "*", "rm", "--stop", "--force", *services]
+    result = (
+        runner.stream(argv, lambda line: on_line(redact_text(line)), timeout=600)
+        if on_line
+        else runner.run(argv, timeout=600)
+    )
+    if not result.ok:
+        last = [line for line in result.stderr[-4000:].splitlines() if line.strip()]
+        raise NexusError("docker compose rm failed", hint=redact_text(last[-1] if last else ""))
+
+
 SERVICE_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,62}$")
 
 

@@ -188,7 +188,7 @@ def _fake_release(app, d):
 def test_install_prepares_the_host_then_deploys(monkeypatch, tmp_path, released_registry):
     order = []
     plan = host_setup.HostPlan(packages=["xrdp"], xrdp_loopback=True, rdp_host="10.0.2.2", steps=["x"])
-    monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], plan))
+    monkeypatch.setattr(lifecycle, "install_plan", lambda app, components=None: ([], plan))
     monkeypatch.setattr(host_setup, "apply", lambda p, on_event=None: order.append("host"))
     monkeypatch.setattr(lifecycle, "_wait_listening", lambda port, seconds=20.0: order.append(f"port {port}") or True)
     monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
@@ -225,7 +225,7 @@ def test_stream_passes_lines_live_and_reports_failures():
 def test_install_reports_its_steps(monkeypatch, released_registry):
     events = []
     plan = host_setup.HostPlan()
-    monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], plan))
+    monkeypatch.setattr(lifecycle, "install_plan", lambda app, components=None: ([], plan))
     monkeypatch.setattr(lifecycle, "_wait_listening", lambda port, seconds=20.0: True)
     monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
     monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)

@@ -153,6 +153,28 @@ class Contract(BaseModel):
     capabilities: list[str] = Field(default_factory=list)
 
 
+class Component(BaseModel):
+    """An optional part of an application (a Compose profile), chosen at install and later."""
+
+    id: str
+    label: str
+    description: str = ""
+    default: bool = True
+    profile: str
+    services: list[str] = Field(default_factory=list)  # removed when the component is turned off
+    ports: list[str] = Field(default_factory=list)  # names of the ports only it publishes
+    gateway: bool = False  # it is the web interface the Gateway publishes
+
+
+class Replacement(BaseModel):
+    """An older application this one supersedes: installing removes it (data kept) and, with
+    *component* enabled, copies its *volumes* (its name -> ours) into the new project."""
+
+    app: str
+    component: str | None = None
+    volumes: dict[str, str] = Field(default_factory=dict)
+
+
 class AppDefinition(BaseModel):
     id: str
     name: str
@@ -172,6 +194,8 @@ class AppDefinition(BaseModel):
     contract: Contract = Field(default_factory=Contract)
     resources: dict[str, str] = Field(default_factory=dict)
     models: Models | None = None
+    components: list[Component] = Field(default_factory=list)
+    replaces: list[Replacement] = Field(default_factory=list)
 
     @field_validator("id")
     @classmethod

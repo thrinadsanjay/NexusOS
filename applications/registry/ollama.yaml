@@ -35,6 +35,18 @@ gateway:
   suggested_hostname: ai.nexus.lan
   backend_port: 3000
   websocket: true
+components:
+  - id: webui
+    label: Open WebUI
+    description: Chat in the browser, also from other devices through the Gateway
+    default: true
+    profile: webui
+    services: [open-webui]
+    ports: [web]
+    gateway: true
+replaces:
+  # the separate Open WebUI: installing Nexus AI removes it; its chats move into Nexus AI
+  - {app: open-webui, component: webui, volumes: {open-webui: open-webui}}
 models:
   api: http://127.0.0.1:11434
   choices:
@@ -51,7 +63,6 @@ dependencies:
   host_packages: [docker.io, docker-compose-v2]
   notes:
     - "Port 11434 must be free: stop an Ollama installed on the host first (sudo systemctl disable --now ollama)."
-    - "Port 3000 must be free: uninstall the separate Open WebUI application first (its data volume is kept)."
     - "Models are downloaded from the Ollama library (registry.ollama.ai) and kept in the ollama volume."
     - "The web chat asks you to create its first (administrator) account on first use."
 contract:

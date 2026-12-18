@@ -20,6 +20,10 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Nexus AI: Open WebUI is optional (Components switch at install and later; CLI
+  `--components`, `nexus apps components`). The separate Open WebUI card is gone: installing or
+  updating Nexus AI replaces it and moves its chats in. Application cards show only the name,
+  status and health.
 - Command Center: pages and applications open in the same window by default; separate windows
   only from the application menu or KRunner, or with *Open in new window* (now a button on each
   hovered entry). The panel footer shows the user's name again with a plain hide button; the

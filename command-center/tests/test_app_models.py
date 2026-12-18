@@ -125,7 +125,7 @@ def test_install_downloads_models_after_the_app_is_recorded(monkeypatch, tmp_pat
     from nexus_core.apps import host_setup
 
     order = []
-    monkeypatch.setattr(lifecycle, "install_plan", lambda app: ([], host_setup.HostPlan()))
+    monkeypatch.setattr(lifecycle, "install_plan", lambda app, components=None: ([], host_setup.HostPlan()))
     monkeypatch.setattr(lifecycle, "app_dir", lambda app_id: tmp_path / app_id)
     monkeypatch.setattr(lifecycle, "_state_file", lambda app_id: tmp_path / f"{app_id}.json")
     monkeypatch.setattr(compose, "validate", lambda *a: (True, ""))

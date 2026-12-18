@@ -70,6 +70,24 @@ Item {
     readonly property var toAdd: modelRows.filter(r => picked[r.name] && !(installed && present(r.name))).map(r => r.name)
     readonly property var toRemove: installed ? modelRows.filter(r => !picked[r.name] && present(r.name)).map(r => r.name) : []
 
+    // optional components (e.g. Open WebUI in Nexus AI): chosen before install, switched after
+    property var chosen: []
+    readonly property string compKey: (app ? app.id : "") + "|" + JSON.stringify(d.components || [])
+    onCompKeyChanged: chosen = (d.components || []).filter(c => c.enabled).map(c => c.id)
+    // the web interface the Gateway publishes is part of a component that is off
+    readonly property bool webOff: (d.components || []).some(c => c.gateway && chosen.indexOf(c.id) < 0)
+    function toggleComponent(c, on) {
+        const next = on ? chosen.concat([c.id]) : chosen.filter(x => x !== c.id)
+        if (!installed) { chosen = next; controller.checkComponents(app.id, next); return }
+        chosen = next
+        confirm.ask((on ? "Add " : "Remove ") + c.label,
+            on ? c.label + " is added to " + app.name + " and started." + ((d.replaces || []).length ? " The separate " + d.replaces.join(", ") + " is removed; its data is moved here." : "")
+               : c.label + " is stopped and removed. Its data is kept and comes back when you turn it on again." + (c.gateway && d.access && d.access.mode !== "local" ? " Its Gateway route is removed." : ""),
+            [], on ? "Add" : "Remove", !on,
+            () => controller.setComponents(app.id, next),
+            undefined, () => { chosen = (d.components || []).filter(x => x.enabled).map(x => x.id) })
+    }
+
     // settings (the app's .env): edits are collected here and saved together
     property var edits: ({})
     property var resets: []
@@ -110,7 +128,8 @@ Item {
                 delegate: NxCard {
                     required property var modelData
                     width: ListView.view.width
-                    implicitHeight: 92
+                    readonly property bool showsHealth: !!(modelData.state.installed && App.appHealth[modelData.app.id] && App.appHealth[modelData.app.id].overall !== "off")
+                    implicitHeight: showsHealth ? 76 : 58
                     color: page.app && page.app.id === modelData.app.id ? Theme.c.backgroundSecondary : Theme.c.surface
                     TapHandler { onTapped: controller.select(modelData.app.id) }
                     ColumnLayout {
@@ -133,7 +152,6 @@ Item {
                             Rectangle { width: 8; height: 8; radius: 4; color: parent.h ? Theme.statusColor(parent.h.overall) : "transparent" }
                             Text { text: parent.h ? (parent.h.overall === "ok" ? "Healthy" : parent.h.summary) : ""; color: parent.h && parent.h.overall !== "ok" ? Theme.statusColor(parent.h.overall) : Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
                         }
-                        Text { text: modelData.app.summary; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true; maximumLineCount: 2; elide: Text.ElideRight }
                     }
                 }
             }
@@ -211,11 +229,36 @@ Item {
                         text: page.st && page.st.last_op && page.st.last_op.result === "failed" && !page.opRunning && page.st.status !== "running"
                             ? page.st.last_op.verb + " failed: " + page.st.last_op.message : ""
                     }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: (d.components || []).length > 0
+                        spacing: Theme.s1
+                        NxSectionTitle { text: "Components" }
+                        Repeater {
+                            model: d.components || []
+                            RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: Theme.s3
+                                Switch {
+                                    checked: page.chosen.indexOf(parent.modelData.id) >= 0
+                                    enabled: !page.opRunning
+                                    onToggled: page.toggleComponent(parent.modelData, checked)
+                                }
+                                ColumnLayout {
+                                    spacing: 0
+                                    Layout.fillWidth: true
+                                    Text { text: parent.parent.modelData.label; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                    Text { text: parent.parent.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                }
+                            }
+                        }
+                    }
                     // Access: local / private network / internet. Never by publishing container ports:
                     // other machines go through the Nexus Gateway (NGINX, HTTPS, access rules).
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: !!(page.app && page.app.status !== "unavailable" && page.app.deployment)
+                        visible: !!(page.app && page.app.status !== "unavailable" && page.app.deployment && !page.webOff)
                         spacing: Theme.s2
                         NxSectionTitle { text: page.installed ? "Access" : "Access after install" }
                         Text {
@@ -304,7 +347,10 @@ Item {
                         visible: !!(page.app && page.app.status !== "unavailable")
                         NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
                             onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown"), page.accessSummary]).concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWithAccess(page.app.id, page.toAdd, page.accessMode, page.accessHost)) }
+                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.filter(p => !(d.components || []).some(c => page.chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown"), page.webOff ? "access: this computer only" : page.accessSummary])
+                                    .concat((d.components || []).map(c => c.label + ": " + (page.chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
+                                    .concat((d.replaces || []).map(n => "replaces " + n + " (removed; " + (page.webOff ? "its data is kept" : "its data is moved here") + ")"))
+                                    .concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWithAccess(page.app.id, page.toAdd, page.webOff ? "local" : page.accessMode, page.accessHost, page.chosen)) }
                         NxButton { text: "Open in window"; variant: "primary"; iconName: "popout"; visible: !!(page.st && page.st.installed && page.app.gateway && page.st.urls.length); enabled: page.st && page.st.status === "running"; onClicked: App.openWindow("app", page.app.id) }
                         NxButton { text: "Start"; visible: page.installed; enabled: !page.opRunning && !page.upish; onClicked: controller.action(page.app.id, "start") }
                         NxButton { text: "Stop"; visible: page.installed; enabled: !page.opRunning && page.upish; onClicked: controller.action(page.app.id, "stop") }

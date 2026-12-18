@@ -4,6 +4,7 @@ project (``nexus-<id>``) with its own state directory and generated secrets."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import secrets
@@ -191,10 +192,11 @@ def _port_listening(port: int) -> bool:
 def port_conflicts(app: AppDefinition, root: Path | None = None) -> list[str]:
     """Other installed applications whose registry entry publishes one of *app*'s host ports
     (e.g. the separate Open WebUI on 3000 after it became part of Nexus AI)."""
-    mine = {p.host_port for p in app.ports}
+    mine = {p.host_port for p in effective(app).ports}
+    replaced = {r.app for r in app.replaces}
     out = []
     for other_id in installed_ids():
-        if other_id == app.id:
+        if other_id == app.id or other_id in replaced:
             continue
         try:
             other = get(other_id, root)
@@ -207,7 +209,12 @@ def port_conflicts(app: AppDefinition, root: Path | None = None) -> list[str]:
     return out
 
 
-def check_dependencies(app: AppDefinition) -> list[str]:
+def check_dependencies(app: AppDefinition, components: list[str] | None = None) -> list[str]:
+    taken_by_replaced: set[int] = set()
+    for other_id in replaced_installed(app):
+        with contextlib.suppress(NexusError):
+            taken_by_replaced |= {p.host_port for p in get(other_id).ports}
+    app = effective(app, components)
     problems = port_conflicts(app)
     if not app.installable:
         problems.append(f"{app.name} is {app.status}: {app.status_reason}")
@@ -223,7 +230,11 @@ def check_dependencies(app: AppDefinition) -> list[str]:
         if not _port_listening(port):
             problems.append(f"required host service on port {port} is not listening")
     for port in app.ports:
-        if _port_listening(port.host_port) and app.id not in installed_ids():
+        if (
+            _port_listening(port.host_port)
+            and app.id not in installed_ids()
+            and port.host_port not in taken_by_replaced
+        ):
             problems.append(f"port {port.host_port} ({port.name}) is already in use")
     for dep in app.dependencies.applications:
         if dep not in installed_ids():
@@ -272,7 +283,188 @@ def build_env(
     unknown = set(overrides) - {f.key for f in app.config}
     if unknown:
         raise ValidationError(f"unknown configuration keys: {', '.join(sorted(unknown))}")
+    if app.components:  # optional parts: kept across updates; installs before them get the defaults
+        env[PROFILES_KEY] = existing.get(PROFILES_KEY, _profiles(app, default_components(app)))
     return env
+
+
+# ------------------------------------------------------------------ optional components
+# A component is a Compose profile (e.g. Open WebUI in Nexus AI). The choice is stored in the
+# application's .env as COMPOSE_PROFILES, which docker compose reads for every command, so
+# start, stop, update and logs all follow it without extra arguments.
+PROFILES_KEY = "COMPOSE_PROFILES"
+
+
+def default_components(app: AppDefinition) -> list[str]:
+    return [c.id for c in app.components if c.default]
+
+
+def _profiles(app: AppDefinition, enabled: list[str]) -> str:
+    return ",".join(c.profile for c in app.components if c.id in enabled)
+
+
+def _check_components(app: AppDefinition, enabled: list[str] | None) -> list[str]:
+    if enabled is None:
+        return default_components(app)
+    known = {c.id for c in app.components}
+    unknown = sorted(set(enabled) - known)
+    if unknown:
+        raise ValidationError(f"{app.name} has no component {unknown[0]!r}", hint=", ".join(sorted(known)) or "none")
+    return [c.id for c in app.components if c.id in enabled]
+
+
+def enabled_components(app: AppDefinition) -> list[str]:
+    """The components an installed application runs (the defaults before it is installed)."""
+    if not app.components:
+        return []
+    if app.id not in installed_ids():
+        return default_components(app)
+    profiles = _read_env(app_dir(app.id) / ".env").get(PROFILES_KEY)
+    if profiles is None:
+        return default_components(app)
+    on = {p.strip() for p in profiles.split(",") if p.strip()}
+    return [c.id for c in app.components if c.profile in on]
+
+
+def effective(app: AppDefinition, enabled: list[str] | None = None) -> AppDefinition:
+    """*app* as deployed with *enabled* components: without the ports and web interface
+    (Gateway) of the ones turned off."""
+    if not app.components:
+        return app
+    enabled = enabled_components(app) if enabled is None else enabled
+    off = [c for c in app.components if c.id not in enabled]
+    if not off:
+        return app
+    gone_ports = {name for c in off for name in c.ports}
+    return app.model_copy(
+        update={
+            "ports": [p for p in app.ports if p.name not in gone_ports],
+            "gateway": None if any(c.gateway for c in off) else app.gateway,
+        }
+    )
+
+
+def replaced_installed(app: AppDefinition) -> list[str]:
+    """Installed applications that *app* supersedes (removed when it is installed or updated)."""
+    installed = set(installed_ids())
+    return [r.app for r in app.replaces if r.app in installed]
+
+
+def replaced_ids(root: Path | None = None) -> set[str]:
+    """Registry entries superseded by another application (hidden from the catalogue)."""
+    try:
+        return {r.app for a in load_registry(root).values() for r in a.replaces}
+    except Exception:
+        return set()
+
+
+def _volume_exists(name: str) -> bool:
+    return runner.run(["docker", "volume", "inspect", name], timeout=30).ok
+
+
+def _volume_empty(name: str) -> bool:
+    """True for a volume nothing was ever written to (e.g. created by an install whose
+    container could not start)."""
+    probe = ["docker", "run", "--rm", "-v", f"{name}:/v:ro", BACKUP_IMAGE, "sh", "-c", 'test -z "$(ls -A /v)"']
+    return runner.run(probe, timeout=120).ok
+
+
+def _replace(app: AppDefinition, enabled: list[str], root: Path | None, emit) -> list[tuple[str, str]]:
+    """Remove the superseded applications (their data volumes are kept). Returns the volume
+    copies to make once our containers exist: (theirs, ours), only into volumes that do not exist
+    yet or are empty, so existing Nexus AI chats are never overwritten."""
+    copies: list[tuple[str, str]] = []
+    for rep in app.replaces:
+        if rep.app not in installed_ids():
+            continue
+        try:
+            old = get(rep.app, root)
+        except NexusError:
+            continue
+        emit({"type": "step", "message": f"replacing {old.name}"})
+        if rep.component is None or rep.component in enabled:
+            for theirs, ours in rep.volumes.items():
+                src, dst = f"{old.deployment.project}_{theirs}", f"{app.deployment.project}_{ours}"
+                if _volume_exists(src) and (not _volume_exists(dst) or _volume_empty(dst)):
+                    copies.append((src, dst))
+        uninstall(rep.app, delete_data=False, root=root, on_event=emit)
+    return copies
+
+
+def _copy_volumes(app: AppDefinition, copies: list[tuple[str, str]], files: list[Path], env_path: Path, emit) -> None:
+    """Copy the replaced application's data into the new volumes (with our containers stopped)."""
+    if not copies:
+        return
+    emit({"type": "step", "message": "moving the data of the replaced application"})
+    compose.run_action(app.deployment.project, files, "stop", env_path)
+    for src, dst in copies:
+        emit({"type": "log", "line": f"copying volume {src} -> {dst}"})
+        result = runner.run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "-v",
+                f"{src}:/from:ro",
+                "-v",
+                f"{dst}:/to",
+                BACKUP_IMAGE,
+                "sh",
+                "-c",
+                "cp -a /from/. /to/",
+            ],
+            timeout=3600,
+        )
+        if not result.ok:
+            emit({"type": "log", "line": f"could not copy {src}: {redact_text(result.stderr.strip())[-300:]}"})
+    compose.run_action(app.deployment.project, files, "up", env_path)
+
+
+def set_components(app_id: str, enabled: list[str], root: Path | None = None, on_event=None) -> AppState:
+    """Turn optional components on or off and recreate the application accordingly."""
+    emit = on_event or (lambda event: None)
+    app = _require_installed(app_id, root)
+    _deployment(app)
+    enabled = _check_components(app, enabled)
+    before = enabled_components(app)
+    files = compose_files(app)
+    env_path = app_dir(app.id) / ".env"
+
+    def log(line: str) -> None:
+        emit({"type": "log", "line": line})
+
+    turned_off = [c for c in app.components if c.id in before and c.id not in enabled]
+    turned_on = [c for c in app.components if c.id in enabled and c.id not in before]
+    if turned_on:
+        busy = [
+            f"port {p.host_port} ({p.name}) is already in use"
+            for p in effective(app, enabled).ports
+            if p.name in {n for c in turned_on for n in c.ports}
+            and _port_listening(p.host_port)
+            and not replaced_installed(app)
+        ]
+        if busy:
+            raise DependencyMissingError(f"cannot turn on {turned_on[0].label}", hint="; ".join(busy))
+    copies = _replace(app, enabled, root, emit) if turned_on else []
+    env = _read_env(env_path)
+    env[PROFILES_KEY] = _profiles(app, enabled)
+    compose.write_env_file(env_path, env)
+    for comp in turned_off:
+        emit({"type": "step", "message": f"removing {comp.label}"})
+        compose.remove_services(app.deployment.project, files, env_path, comp.services, on_line=log)
+        if comp.gateway and exposure(app.id).get("mode", "local") != "local":
+            state = json.loads(_state_file(app.id).read_text())
+            state["exposure"] = {"mode": "local", "hostname": ""}
+            _state_file(app.id).write_text(json.dumps(state))
+            log("access set to this computer only; delete the route in Gateway to stop serving it")
+    emit({"type": "step", "message": "starting"})
+    compose.run_action(app.deployment.project, files, "up", env_path, on_line=log)
+    _copy_volumes(app, copies, files, env_path, emit)
+    _ensure_loopback_only(effective(app, enabled), files, env_path)
+    emit({"type": "step", "message": "checking"})
+    wait_for(app, "running", 120, emit)
+    record_op(app.id, "components", "ok")
+    return status(app.id, root)
 
 
 def _read_env(path: Path) -> dict[str, str]:
@@ -365,10 +557,10 @@ def _ensure_loopback_only(app: AppDefinition, files: list[Path], env_path: Path,
             )
 
 
-def install_plan(app: AppDefinition) -> tuple[list[str], host_setup.HostPlan]:
+def install_plan(app: AppDefinition, components: list[str] | None = None) -> tuple[list[str], host_setup.HostPlan]:
     """(blocking problems, host preparation Install would do) for the confirmation."""
     plan = host_setup.plan(app)
-    return check_dependencies(app) + plan.blockers, plan
+    return check_dependencies(app, components) + plan.blockers, plan
 
 
 def _wait_listening(port: int, seconds: float = 20.0) -> bool:
@@ -386,10 +578,12 @@ def install(
     root: Path | None = None,
     on_event=None,
     models: list[str] | None = None,
+    components: list[str] | None = None,
 ) -> AppState:
-    """Install *app_id*, first preparing the host as host_setup.plan describes (the caller
-    showed that plan to the user and got a confirmation), then download the chosen *models*
-    for applications with a model API (Ollama)."""
+    """Install *app_id* with the optional *components* (default: the registry's defaults),
+    first preparing the host as host_setup.plan describes (the caller showed that plan to the
+    user and got a confirmation), replacing superseded applications, then download the chosen
+    *models* for applications with a model API (Ollama)."""
     emit = on_event or (lambda event: None)
 
     def step(message: str) -> None:
@@ -397,8 +591,9 @@ def install(
 
     app = get(app_id, root)
     models = _check_models(app, models)
+    components = _check_components(app, components)
     step("checking requirements")
-    problems, plan = install_plan(app)
+    problems, plan = install_plan(app, components)
     if problems:
         raise DependencyMissingError(f"cannot install {app.name}", hint="; ".join(problems))
     _deployment(app)
@@ -423,12 +618,16 @@ def install(
         step(f"downloading the release files ({app.deployment.source_ref[:12]})")
         _fetch_release(app, d)
     env_path = d / ".env"
-    compose.write_env_file(env_path, build_env(app, config, _read_env(env_path)))
+    env = build_env(app, config, _read_env(env_path))
+    if app.components:
+        env[PROFILES_KEY] = _profiles(app, components)
+    compose.write_env_file(env_path, env)
     files = compose_files(app)
     ok, message = compose.validate(app.deployment.project, files, env_path)
     if not ok:
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
     _check_release(app, files, env_path)
+    copies = _replace(app, components, root, emit)
     step("downloading and starting the containers")
     compose.run_action(
         app.deployment.project,
@@ -437,8 +636,9 @@ def install(
         env_path,
         on_line=(lambda line: emit({"type": "log", "line": line})) if on_event else None,
     )
+    _copy_volumes(app, copies, files, env_path, emit)
     step("checking that the ports listen on 127.0.0.1 only")
-    _ensure_loopback_only(app, files, env_path)
+    _ensure_loopback_only(effective(app, components), files, env_path)
     # installed from here on: a failed model download leaves a working application
     _state_file(app.id).write_text(
         json.dumps(
@@ -727,11 +927,13 @@ def _update(app_id: str, root: Path | None, emit) -> AppState:
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
     files = compose_files(app)
     _check_release(app, files, env_path)
+    copies = _replace(app, enabled_components(app), root, emit)
     emit({"type": "step", "message": "pulling"})
     compose.run_action(app.deployment.project, files, "pull", env_path, on_line=log)
     emit({"type": "step", "message": "recreating"})
     compose.run_action(app.deployment.project, files, "up", env_path, on_line=log)
-    _ensure_loopback_only(app, files, env_path)
+    _copy_volumes(app, copies, files, env_path, emit)
+    _ensure_loopback_only(effective(app), files, env_path)
     emit({"type": "step", "message": "checking"})
     wait_for(app, "running", 120, emit)
     state.update(version=app.version, source_ref=app.deployment.source_ref, updated_at=time.time())
@@ -781,7 +983,7 @@ def status(app_id: str, root: Path | None = None) -> AppState:
     _deployment(app)
     rows = _ps(app)
     overall = overall_state(rows)
-    urls = [f"http://127.0.0.1:{p.host_port}" for p in app.ports]
+    urls = [f"http://127.0.0.1:{p.host_port}" for p in effective(app).ports]
     return AppState(
         id=app_id,
         installed=True,
@@ -924,9 +1126,14 @@ def restore(app_id: str, archive: Path, *, confirmed: bool, root: Path | None = 
     action(app_id, "start", root)
 
 
-def catalog(root: Path | None = None) -> list[tuple[AppDefinition, AppState]]:
+def catalog(root: Path | None = None, include_replaced: bool = False) -> list[tuple[AppDefinition, AppState]]:
+    """Registry entries with their state. Superseded entries (installing their successor
+    removes them) are left out unless *include_replaced* (the CLI lists everything)."""
     out = []
+    hidden = set() if include_replaced else replaced_ids(root)
     for app in load_registry(root).values():
+        if app.id in hidden:
+            continue
         installed = app.id in installed_ids()
         out.append((app, status(app.id, root) if installed else AppState(id=app.id, installed=False)))
     return out
@@ -997,7 +1204,7 @@ def exposure(app_id: str) -> dict:
 
 def set_exposure(app_id: str, mode: str, hostname: str = "", root: Path | None = None) -> dict | None:
     """Record the access choice; returns the route to propose to the Gateway (None: local)."""
-    app = _require_installed(app_id, root)
+    app = effective(_require_installed(app_id, root))
     route = exposure_route(app, mode, hostname)
     state = json.loads(_state_file(app_id).read_text())
     state["exposure"] = {"mode": mode, "hostname": route["hostname"] if route else ""}

@@ -207,7 +207,7 @@ def test_build_env_generates_and_keeps_secrets(mini_registry):
 
 def test_lifecycle_with_fake_compose(mini_registry, monkeypatch):
     actions = []
-    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(
         compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
@@ -257,7 +257,7 @@ def test_overall_state_reflects_docker():
 
 
 def test_actions_wait_for_actual_state_and_record_the_outcome(mini_registry, monkeypatch):
-    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
@@ -289,7 +289,7 @@ def test_actions_wait_for_actual_state_and_record_the_outcome(mini_registry, mon
 
 
 def test_restart_loop_is_reported(mini_registry, monkeypatch):
-    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     monkeypatch.setattr(compose, "ps", lambda *a, **k: [_row("web", "running")])
@@ -341,7 +341,7 @@ def test_health_check():
 
 
 def test_backup_archive_is_private(mini_registry, monkeypatch, tmp_path):
-    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     lifecycle.install("hello", root=mini_registry)
@@ -429,7 +429,7 @@ def test_env_variables_redaction(entry, shown, secret):
 
 
 def _fake_compose(monkeypatch, actions):
-    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
     monkeypatch.setattr(
         compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
@@ -593,16 +593,108 @@ def test_install_refuses_a_release_that_builds(mini_registry, monkeypatch):
     assert "up" not in actions, "nothing starts when the release breaks the rules"
 
 
-def test_port_shared_with_another_installed_app_blocks_install_and_update(monkeypatch):
-    nexus_ai, separate = registry.get("ollama"), registry.get("open-webui")
+def test_replaced_app_does_not_block_and_is_hidden(monkeypatch):
+    nexus_ai = registry.get("ollama")
     monkeypatch.setattr(lifecycle, "installed_ids", lambda: ["ollama", "open-webui"])
-    problems = lifecycle.port_conflicts(nexus_ai)
-    assert len(problems) == 1 and separate.name in problems[0] and "3000" in problems[0]
-    with pytest.raises(DependencyMissingError, match="cannot update Nexus AI") as exc:
-        lifecycle.update("ollama")
-    assert "uninstall it first" in exc.value.hint
+    assert lifecycle.port_conflicts(nexus_ai) == []  # installing Nexus AI replaces it
+    assert lifecycle.replaced_installed(nexus_ai) == ["open-webui"]
+    monkeypatch.setattr(lifecycle, "status", lambda app_id, root=None: lifecycle.AppState(id=app_id, installed=True))
+    assert "open-webui" not in {a.id for a, _ in lifecycle.catalog()}
+    assert "open-webui" in {a.id for a, _ in lifecycle.catalog(include_replaced=True)}
+    other = nexus_ai.model_copy(update={"id": "other", "replaces": []})
+    monkeypatch.setattr(lifecycle, "get", lambda app_id, root=None: nexus_ai)
     monkeypatch.setattr(lifecycle, "installed_ids", lambda: ["ollama"])
-    assert lifecycle.port_conflicts(nexus_ai) == []
+    assert "3000" in lifecycle.port_conflicts(other)[0]  # a real clash still blocks
+
+
+def test_components_choose_profiles_ports_and_gateway(monkeypatch):
+    ai = registry.get("ollama")
+    assert lifecycle.default_components(ai) == ["webui"]
+    assert lifecycle.build_env(ai)["COMPOSE_PROFILES"] == "webui"
+    assert lifecycle.build_env(ai, existing={"COMPOSE_PROFILES": ""})["COMPOSE_PROFILES"] == ""
+    only = lifecycle.effective(ai, [])
+    assert [p.name for p in only.ports] == ["api"] and only.gateway is None
+    assert lifecycle.effective(ai, ["webui"]) is ai
+    with pytest.raises(ValidationError, match="no component"):
+        lifecycle._check_components(ai, ["nope"])
+
+
+@pytest.fixture
+def fake_docker(monkeypatch):
+    calls = []
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
+    monkeypatch.setattr(lifecycle, "_ensure_loopback_only", lambda *a, **k: None)
+    monkeypatch.setattr(lifecycle, "_fetch_release", lambda app, d: None)
+    monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
+    monkeypatch.setattr(lifecycle, "wait_for", lambda *a, **k: [])
+    monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(
+        compose,
+        "run_action",
+        lambda project, files, action, env=None, timeout=0, on_line=None: calls.append((project, action)),
+    )
+    monkeypatch.setattr(
+        compose,
+        "remove_services",
+        lambda project, files, env, services, on_line=None: calls.append((project, "rm " + ",".join(services))),
+    )
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: [])
+    volumes = {"nexus-open-webui_open-webui"}
+    monkeypatch.setattr(lifecycle, "_volume_exists", lambda name: name in volumes)
+    monkeypatch.setattr(lifecycle, "_volume_empty", lambda name: name == "nexus-ollama_open-webui")
+
+    def run(argv, timeout=0, env=None):
+        calls.append(("docker", "docker run " + argv[6] if argv[:2] == ["docker", "run"] else " ".join(argv)))
+        return runner.CommandResult(args=tuple(argv), returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(runner, "run", run)
+    return calls
+
+
+def _install_separate_webui():
+    d = lifecycle.app_dir("open-webui")
+    d.mkdir(parents=True)
+    lifecycle._state_file("open-webui").write_text(json.dumps({"id": "open-webui", "version": "0.13.3"}))
+
+
+def test_install_replaces_the_separate_webui_and_moves_its_chats(fake_docker):
+    _install_separate_webui()
+    lifecycle.install("ollama", models=[])
+    assert "open-webui" not in lifecycle.installed_ids()
+    assert ("nexus-open-webui", "down") in fake_docker  # removed, its volume kept
+    copy = [c for c in fake_docker if c[0] == "docker" and c[1].startswith("docker run")]
+    assert copy == [("docker", "docker run nexus-ollama_open-webui:/to")]
+    env = (lifecycle.app_dir("ollama") / ".env").read_text()
+    assert "COMPOSE_PROFILES=webui" in env
+
+
+def test_existing_chats_are_never_overwritten(fake_docker, monkeypatch):
+    _install_separate_webui()
+    monkeypatch.setattr(lifecycle, "_volume_exists", lambda name: True)
+    monkeypatch.setattr(lifecycle, "_volume_empty", lambda name: False)
+    lifecycle.install("ollama", models=[])
+    assert not any(c[0] == "docker" and c[1].startswith("docker run") for c in fake_docker)
+
+
+def test_install_without_webui_keeps_its_chats_aside(fake_docker):
+    _install_separate_webui()
+    lifecycle.install("ollama", models=[], components=[])
+    assert "open-webui" not in lifecycle.installed_ids()
+    assert not any(c[0] == "docker" and c[1].startswith("docker run") for c in fake_docker)
+    assert lifecycle.enabled_components(registry.get("ollama")) == []
+    assert lifecycle.status("ollama").urls == ["http://127.0.0.1:11434"]
+
+
+def test_turning_webui_off_and_on(fake_docker):
+    lifecycle.install("ollama", models=[])
+    lifecycle.set_components("ollama", [])
+    assert ("nexus-ollama", "rm open-webui") in fake_docker
+    assert lifecycle.enabled_components(registry.get("ollama")) == []
+    fake_docker.clear()
+    lifecycle.set_components("ollama", ["webui"])
+    assert lifecycle.enabled_components(registry.get("ollama")) == ["webui"]
+    assert ("nexus-ollama", "up") in fake_docker and not any("rm" in c[1] for c in fake_docker)
+    assert lifecycle.last_op("ollama")["verb"] == "components"
 
 
 def test_access_choices_build_gateway_routes_only():

@@ -146,6 +146,20 @@ redacted). The outcome is kept as the application's *last operation* (`last-op.j
 secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
 actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
 
+### Optional components
+
+An application can have optional parts (Compose profiles, `components` in its registry entry).
+Nexus AI has one: **Open WebUI**, the browser chat. Ollama always runs; the switch under
+*Components* chooses Open WebUI before the install and turns it on or off later (its data is
+kept while it is off; without it there is no web interface to publish, so Access stays on this
+computer). The choice is stored as `COMPOSE_PROFILES` in the application's `.env`, so every
+Compose command follows it. CLI: `nexus apps install ollama --components ''` (Ollama only),
+`nexus apps components ollama webui`.
+
+Superseded entries (`replaces`) are hidden from the catalogue: installing or updating Nexus AI
+removes the separate Open WebUI (its volume is kept) and, with Open WebUI on, copies its chats
+and settings into Nexus AI when Nexus AI has none yet. `nexus apps list` still shows it.
+
 ### Health monitoring
 
 Each installed application is checked end to end, link by link, so the report says where it
