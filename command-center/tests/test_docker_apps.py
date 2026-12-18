@@ -229,6 +229,81 @@ def test_lifecycle_with_fake_compose(mini_registry, monkeypatch):
     assert route["approved"] is False and route["access"] == "lan" and route["backend_host"] == "127.0.0.1"
 
 
+def _row(service, state, health="", code=0):
+    return {
+        "Service": service,
+        "Name": f"p-{service}-1",
+        "State": state,
+        "Health": health,
+        "ExitCode": code,
+        "Status": state,
+        "Image": "img:1",
+        "Publishers": [{"URL": "127.0.0.1", "PublishedPort": 18080, "TargetPort": 80, "Protocol": "tcp"}],
+    }
+
+
+def test_overall_state_reflects_docker():
+    rows = lambda *r: lifecycle.container_rows(list(r))  # noqa: E731
+    assert lifecycle.overall_state([]) == "stopped"
+    assert lifecycle.overall_state(rows(_row("web", "running"), _row("init", "exited"))) == "running"
+    assert lifecycle.overall_state(rows(_row("web", "running", "starting"))) == "starting"
+    assert lifecycle.overall_state(rows(_row("web", "running", "unhealthy"))) == "unhealthy"
+    assert lifecycle.overall_state(rows(_row("web", "restarting"))) == "restarting"
+    assert lifecycle.overall_state(rows(_row("web", "exited", code=1))) == "failed"
+    assert lifecycle.overall_state(rows(_row("web", "running"), _row("db", "exited", code=137))) == "partial"
+    assert lifecycle.overall_state(rows(_row("web", "exited", code=0), _row("db", "created"))) == "stopped"
+    shown = lifecycle.container_rows([_row("web", "running")])[0]
+    assert shown["ports"] == "127.0.0.1:18080->80/tcp" and shown["container"] == "p-web-1"
+
+
+def test_actions_wait_for_actual_state_and_record_the_outcome(mini_registry, monkeypatch):
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
+    monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
+    monkeypatch.setattr(lifecycle.time, "sleep", lambda s: None)
+    states = iter([[_row("web", "running")], [_row("web", "running", "starting")]] + [[_row("web", "running")]] * 2)
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: next(states))
+    lifecycle.install("hello", root=mini_registry)
+    events = []
+    state = lifecycle.action("hello", "restart", root=mini_registry, on_event=events.append)
+    assert state.status == "running" and state.last_op["verb"] == "restart" and state.last_op["result"] == "ok"
+    steps = [e["message"] for e in events if e["type"] == "step"]
+    assert steps == ["restarting", "checking"]
+    assert any("web starting" in e.get("line", "") for e in events)
+
+    # a container that exits with an error fails the start, with its last log lines as the hint
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: [_row("web", "exited", code=1)])
+    monkeypatch.setattr(compose, "logs", lambda *a, **k: "boom: bad config\n")
+    with pytest.raises(NexusError, match="failed to start") as exc:
+        lifecycle.action("hello", "start", root=mini_registry)
+    assert "boom: bad config" in exc.value.hint
+    op = lifecycle.last_op("hello")
+    assert op["verb"] == "start" and op["result"] == "failed" and "boom" in op["message"]
+
+    # stop waits until nothing runs
+    seq = iter([[_row("web", "running")]] + [[_row("web", "exited", code=0)]] * 2)
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: next(seq))
+    lifecycle.action("hello", "stop", root=mini_registry)
+    assert lifecycle.last_op("hello")["result"] == "ok"
+
+
+def test_restart_loop_is_reported(mini_registry, monkeypatch):
+    monkeypatch.setattr(lifecycle, "check_dependencies", lambda app: [])
+    monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: [_row("web", "running")])
+    monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
+    lifecycle.install("hello", root=mini_registry)
+    monkeypatch.setattr(compose, "ps", lambda *a, **k: [_row("web", "restarting")])
+    monkeypatch.setattr(compose, "logs", lambda *a, **k: "")
+    clock = iter(range(0, 1000, 5))
+    monkeypatch.setattr(lifecycle.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(lifecycle.time, "sleep", lambda s: None)
+    with pytest.raises(NexusError, match="keeps restarting"):
+        lifecycle.action("hello", "restart", root=mini_registry)
+
+
 def test_install_blocked_by_dependencies(mini_registry, monkeypatch):
     monkeypatch.setattr(runner, "which", lambda p: None)
     with pytest.raises(DependencyMissingError) as exc:

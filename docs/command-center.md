@@ -125,6 +125,28 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
 * Each window runs once per user: starting it again brings the open one forward (a per-user
   local socket); `nexus-center --page X` while the Command Center is open switches it to X.
 
+## Application lifecycle (Nexus Applications)
+
+The page shows what Docker reports, not what NexusOS last stored: the catalogue and the selected
+application are re-read with `docker compose ps` at the monitoring interval (Settings), and each
+container is listed with its state, Docker status text, health check, image and published ports.
+
+| Operation | Phases shown | Done when |
+|---|---|---|
+| Start | Starting → checking | every long-lived container runs and none is unhealthy → *Running*, else *Failed* |
+| Stop | Stopping → checking | no container runs → *Stopped* |
+| Restart | Restarting → checking | as Start |
+| Update | Pulling → recreating → checking | as Start |
+| Back up | archiving configuration → each volume → compressing (percentage) | archive written (path shown) |
+| Uninstall | confirmation → removing containers | removal status; data kept unless chosen |
+| Live logs | `docker compose logs --follow`, redacted, last 2000 lines | until *Stop logs*, another app is selected or the page closes |
+
+A container that exits with an error, keeps restarting for 15 s or reports *unhealthy* fails the
+operation; the error shows Docker's message and the container's last log lines (secrets
+redacted). The outcome is kept as the application's *last operation* (`last-op.json`, no
+secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
+actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
+
 ## Running
 
 ```bash

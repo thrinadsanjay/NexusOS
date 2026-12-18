@@ -12,6 +12,20 @@ Item {
     readonly property var d: controller ? controller.data : ({})
     readonly property var app: d.selected || null
     readonly property var st: d.state || null
+    // an operation on this app is running: lifecycle buttons wait for it
+    readonly property bool opRunning: !!(d.op && d.op.running)
+    readonly property bool opHere: !!(d.op && page.app && d.op.app === page.app.id)
+    readonly property string liveState: opHere && d.op.running ? d.op.step : (st ? st.status : "")
+    readonly property bool upish: !!st && ["running", "starting", "partial", "unhealthy", "restarting"].indexOf(st.status) >= 0
+    function ago(ts) {
+        if (!ts) return ""
+        const s = Math.max(0, Math.round(Date.now() / 1000 - ts))
+        return s < 10 ? "just now" : s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago"
+             : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(ts * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
+    }
+    function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : "" }
+    property int tick: 0   // re-evaluates "x min ago"
+    Timer { interval: 15000; running: true; repeat: true; onTriggered: page.tick++ }
     Component.onCompleted: if (intent.startsWith("app:")) controller.select(intent.slice(4))
     readonly property var smokeStates: ["ollama"]   // screenshot of the model checkboxes
     function applySmokeState(name) { if (name) controller.select(name) }
@@ -129,19 +143,88 @@ Item {
                     NxBanner { kind: page.app && page.app.status === "unavailable" ? "error" : "warning"; text: page.app && page.app.status !== "available" ? page.app.status_reason : "" }
                     NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
                     NxBanner { kind: "info"; text: !(page.st && page.st.installed) && (d.setup || []).length ? "Install will also set up this computer:\n• " + d.setup.join("\n• ") : "" }
+                    // Actual Docker state (polled), the running operation, and the last one's outcome.
+                    Rectangle {
+                        visible: page.installed
+                        Layout.fillWidth: true
+                        implicitHeight: stateRow.implicitHeight + Theme.s3 * 2
+                        radius: Theme.radius
+                        color: Theme.c.background
+                        border.color: Theme.c.border
+                        RowLayout {
+                            id: stateRow
+                            anchors.fill: parent; anchors.margins: Theme.s3
+                            spacing: Theme.s4
+                            Rectangle {
+                                width: 12; height: 12; radius: 6
+                                color: Theme.statusColor(page.liveState)
+                                SequentialAnimation on opacity {
+                                    running: page.opRunning && page.opHere
+                                    loops: Animation.Infinite
+                                    NumberAnimation { to: 0.3; duration: 500 }
+                                    NumberAnimation { to: 1; duration: 500 }
+                                    onRunningChanged: if (!running) parent.opacity = 1
+                                }
+                            }
+                            ColumnLayout {
+                                spacing: 0
+                                Text { text: page.opHere && d.op.running ? d.op.title + "…" : page.cap(page.liveState); color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
+                                Text {
+                                    text: (page.opHere && d.op.running ? "Now: " + d.op.step + "  ·  " : "") + (page.st && page.st.health ? "Health check: " + page.st.health + "  ·  " : "")
+                                        + (page.st ? (page.st.services || []).filter(c => c.state === "running").length + "/" + (page.st.services || []).length + " containers running" : "")
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                            ColumnLayout {
+                                spacing: 0
+                                readonly property var lo: page.st ? page.st.last_op : null
+                                Text {
+                                    Layout.alignment: Qt.AlignRight
+                                    text: parent.lo ? "Last: " + parent.lo.verb + " " + (parent.lo.result === "ok" ? "succeeded" : "failed") + " · " + (page.tick, page.ago(parent.lo.at)) : "No operation yet"
+                                    color: parent.lo && parent.lo.result !== "ok" ? Theme.c.negative : Theme.c.textSecondary
+                                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                }
+                                Text {
+                                    Layout.alignment: Qt.AlignRight
+                                    text: page.st && page.st.checked_at ? "Docker checked " + (page.tick, page.ago(page.st.checked_at)) : ""
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                }
+                            }
+                        }
+                    }
+                    NxBanner {
+                        kind: "error"
+                        text: page.st && page.st.last_op && page.st.last_op.result === "failed" && !page.opRunning && page.st.status !== "running"
+                            ? page.st.last_op.verb + " failed: " + page.st.last_op.message : ""
+                    }
                     RowLayout {
                         visible: !!(page.app && page.app.status !== "unavailable")
                         NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
                             onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
                                 (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown")]).concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWith(page.app.id, page.toAdd)) }
-                        NxButton { text: "Open in window"; variant: "primary"; iconName: "popout"; visible: !!(page.st && page.st.installed && page.app.gateway && page.st.urls.length); onClicked: App.openWindow("app", page.app.id) }
-                        NxButton { text: "Start"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "start") }
-                        NxButton { text: "Stop"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "stop") }
-                        NxButton { text: "Restart"; visible: !!(page.st && page.st.installed); onClicked: controller.action(page.app.id, "restart") }
-                        NxButton { text: "Update"; visible: !!(page.st && page.st.installed); onClicked: confirm.ask("Update " + page.app.name, "Re-deploy at the version pinned in the registry (" + page.app.version + ").", [], "Update", false, () => controller.update(page.app.id)) }
-                        NxButton { text: "Logs"; visible: !!(page.st && page.st.installed); onClicked: controller.logs(page.app.id) }
-                        NxButton { text: "Back up"; visible: !!(page.st && page.st.installed); onClicked: controller.backup(page.app.id) }
-                        NxButton { text: "Uninstall"; variant: "danger"; visible: !!(page.st && page.st.installed); onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
+                        NxButton { text: "Open in window"; variant: "primary"; iconName: "popout"; visible: !!(page.st && page.st.installed && page.app.gateway && page.st.urls.length); enabled: page.st && page.st.status === "running"; onClicked: App.openWindow("app", page.app.id) }
+                        NxButton { text: "Start"; visible: page.installed; enabled: !page.opRunning && !page.upish; onClicked: controller.action(page.app.id, "start") }
+                        NxButton { text: "Stop"; visible: page.installed; enabled: !page.opRunning && page.upish; onClicked: controller.action(page.app.id, "stop") }
+                        NxButton { text: "Restart"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.action(page.app.id, "restart") }
+                        NxButton { text: "Update"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Update " + page.app.name, "Pull the images pinned in the registry (" + page.app.version + ") and recreate the containers. Data volumes are kept.", [], "Update", false, () => controller.update(page.app.id)) }
+                        NxButton { text: d.following === (page.app ? page.app.id : "-") ? "Stop logs" : "Live logs"; iconName: "terminal"; visible: page.installed; onClicked: d.following === page.app.id ? controller.stopLogs() : controller.followLogs(page.app.id) }
+                        NxButton { text: "Back up"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.backup(page.app.id) }
+                        NxButton { text: "Uninstall"; variant: "danger"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
+                    }
+                    // the running (or last) operation: phase, percentage, live output (kept after it ends)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: !!(d.op && page.app && d.op.app === page.app.id)
+                        Text {
+                            text: !d.op ? "" : d.op.running ? (d.op.title || "Working") + " — " + d.op.step + (d.op.detail && d.op.percent >= 0 ? " — " + d.op.detail : "")
+                                : d.op.ok ? (d.op.title || "Operation") + " finished: " + d.op.step + (d.op.ended ? "  ·  " + (page.tick, page.ago(d.op.ended)) : "")
+                                : (d.op.title || "Operation") + " failed: " + (d.op.error || "") + (d.op.hint ? "\n" + d.op.hint : "")
+                            color: d.op && d.op.ok === false ? Theme.c.negative : Theme.c.text
+                            font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                        NxProgress { Layout.fillWidth: true; levels: false; value: d.op && d.op.percent >= 0 ? d.op.percent / 100 : 0; indeterminate: !!(d.op && d.op.running && d.op.percent < 0) }
+                        NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
                     }
                     // models: ticked ones are downloaded with the install; later, Apply downloads/deletes
                     ColumnLayout {
@@ -235,26 +318,54 @@ Item {
                             NxButton { text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
                         }
                     }
-                    // progress of an install or a model change: step, percentage, live output (kept after it ends)
+                    // Live logs (docker compose logs --follow; secrets redacted)
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: !!(d.op && page.app && d.op.app === page.app.id)
-                        Text { text: d.op ? (d.op.running ? (d.op.title || "Installing") + " — " : (d.op.title === "Updating models" ? "Models: " : "Install: ")) + d.op.step + (d.op.detail && d.op.running && d.op.percent >= 0 ? " — " + d.op.detail : "") : ""; color: d.op && String(d.op.step).startsWith("failed") ? Theme.c.negative : Theme.c.text; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                        NxProgress { Layout.fillWidth: true; levels: false; value: d.op && d.op.percent >= 0 ? d.op.percent / 100 : 0; indeterminate: !!(d.op && d.op.running && d.op.percent < 0) }
-                        NxLogView { text: d.op ? d.op.log : ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
+                        visible: !!(page.app && d.following === page.app.id) || (!!page.app && d.live_for === page.app.id && (d.live || "").length > 0)
+                        RowLayout {
+                            NxSectionTitle { text: "Live logs"; Layout.fillWidth: true }
+                            Rectangle { width: 8; height: 8; radius: 4; color: Theme.c.positive; visible: !!d.following }
+                            Text { text: d.following ? "following" : "stopped"; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                        }
+                        NxLogView { text: d.live || ""; follow: true; Layout.fillWidth: true; Layout.preferredHeight: 260 }
                     }
+                    NxSectionTitle { text: "Containers"; visible: page.installed }
+                    Repeater {
+                        model: page.installed && page.st ? page.st.services : []
+                        Rectangle {
+                            id: ctr
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: ctrRow.implicitHeight + Theme.s2 * 2
+                            radius: Theme.radiusSmall
+                            color: Theme.c.background
+                            border.color: Theme.c.border
+                            RowLayout {
+                                id: ctrRow
+                                anchors.fill: parent; anchors.margins: Theme.s2
+                                spacing: Theme.s3
+                                Rectangle { width: 9; height: 9; radius: 4.5; color: Theme.statusColor(ctr.modelData.health === "unhealthy" ? "unhealthy" : ctr.modelData.state === "exited" && ctr.modelData.exit_code ? "failed" : ctr.modelData.health === "starting" ? "starting" : ctr.modelData.state) }
+                                ColumnLayout {
+                                    spacing: 0
+                                    Layout.preferredWidth: 220
+                                    Text { text: ctr.modelData.name; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: ctr.modelData.container; color: Theme.c.textSecondary; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                }
+                                ColumnLayout {
+                                    spacing: 0
+                                    Layout.fillWidth: true
+                                    Text { text: ctr.modelData.status || ctr.modelData.state; color: Theme.c.text; font.family: Theme.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    Text { text: ctr.modelData.image + (ctr.modelData.ports ? "  ·  " + ctr.modelData.ports : ""); color: Theme.c.textSecondary; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                }
+                                NxStatusBadge { visible: !!ctr.modelData.health; status: ctr.modelData.health; label: ctr.modelData.health }
+                            }
+                        }
+                    }
+                    Text { visible: page.installed && page.st && (page.st.services || []).length === 0; text: "Docker reports no containers for this application (stopped and removed, or Docker is not running)."; color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     RowLayout {
                         visible: !!(page.st && page.st.installed)
-                        Text { text: page.st ? "Health: " + (page.st.health || "n/a") : ""; color: Theme.c.text; font.family: Theme.fontFamily }
                         Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                         NxButton { text: "Propose gateway route"; visible: !!(page.app && !!page.app.gateway); onClicked: controller.proposeRoute(page.app.id) }
-                    }
-                    NxTable {
-                        visible: !!(page.st && page.st.installed)
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 140
-                        rows: page.st ? page.st.services : []
-                        columns: [{ title: "Service", role: "name", width: 0.4 }, { title: "State", role: "state", width: 0.3 }, { title: "Health", role: "health", width: 0.3 }]
                     }
                     NxSectionTitle { text: "Integration contract" }
                     NxFormRow { label: "Authentication"; Text { text: page.app ? page.app.contract.authentication : ""; color: Theme.c.text; font.family: Theme.fontFamily } }

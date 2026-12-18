@@ -20,6 +20,13 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Added
+- Nexus Applications lifecycle shows the actual Docker state: per-container state, health,
+  image and ports, polled automatically; Start/Stop/Restart/Update show their phases
+  (Starting/Stopping/Restarting, Pulling → Recreating, checking) and only finish once Docker
+  reports the containers running or stopped, otherwise they fail with Docker's message and the
+  container's last log lines. Back up shows progress, Uninstall its removal status, and the last
+  operation with its time is kept. Live logs follow `docker compose logs` (redacted). Buttons
+  are disabled while an operation runs.
 - Applications open in their own window: Nexus AI, Containers, Nexus Applications and
   installed Nexus Applications (Ansible UI, Forge, Cloud Desktop, …) start as separate windows
   from the navigation, Favourites, search, page links, application cards and menu entries,

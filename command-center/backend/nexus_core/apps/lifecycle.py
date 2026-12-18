@@ -20,6 +20,7 @@ from nexus_core import compose, ollama, paths, runner
 from nexus_core.apps import host_setup
 from nexus_core.apps.registry import MODEL_NAME_RE, AppDefinition, get, load_registry, registry_dir
 from nexus_core.errors import DependencyMissingError, NexusError, ValidationError
+from nexus_core.redact import redact_text
 
 BACKUP_IMAGE = "busybox:1.37"
 
@@ -32,6 +33,74 @@ class AppState(BaseModel):
     services: list[dict] = []
     health: str | None = None
     urls: list[str] = []
+    last_op: dict | None = None  # {verb, result: ok|failed, at, message}
+    checked_at: float = 0.0  # when Docker was asked (the UI shows actual, not stored, state)
+
+
+# ------------------------------------------------------------------ actual container state
+def container_rows(ps_rows: list[dict]) -> list[dict]:
+    """``docker compose ps`` rows as shown in the UI (no environment, no secrets)."""
+    out = []
+    for r in ps_rows:
+        ports = sorted(
+            {
+                f"{p.get('URL') or '*'}:{p['PublishedPort']}->{p.get('TargetPort')}/{p.get('Protocol', 'tcp')}"
+                for p in r.get("Publishers") or []
+                if p.get("PublishedPort")
+            }
+        )
+        out.append(
+            {
+                "name": r.get("Service") or r.get("Name"),
+                "container": r.get("Name", ""),
+                "image": r.get("Image", ""),
+                "state": r.get("State", ""),
+                "status": r.get("Status", ""),
+                "health": r.get("Health") or "",
+                "exit_code": r.get("ExitCode", 0),
+                "ports": ", ".join(ports),
+            }
+        )
+    return out
+
+
+def overall_state(rows: list[dict]) -> str:
+    """One word for a project's containers: running, starting, restarting, unhealthy, failed,
+    partial or stopped. Containers that ran to completion (exit code 0) count as done."""
+    if not rows:
+        return "stopped"
+    live = [r for r in rows if not (r["state"] == "exited" and r.get("exit_code") == 0)]
+    if any(r["state"] == "restarting" for r in rows):
+        return "restarting"
+    if any(r["state"] in ("exited", "dead") and r.get("exit_code") not in (0, None) for r in rows):
+        return "failed" if not any(r["state"] == "running" for r in rows) else "partial"
+    if any(r["health"] == "unhealthy" for r in live):
+        return "unhealthy"
+    running = [r for r in live if r["state"] == "running"]
+    if live and len(running) == len(live):
+        return "starting" if any(r["health"] == "starting" for r in running) else "running"
+    if any(r["state"] == "created" for r in live) and not running:
+        return "stopped"
+    return "partial" if running else "stopped"
+
+
+def _op_file(app_id: str) -> Path:
+    return app_dir(app_id) / "last-op.json"
+
+
+def record_op(app_id: str, verb: str, result: str, message: str = "") -> dict:
+    op = {"verb": verb, "result": result, "at": time.time(), "message": redact_text(message)[:500]}
+    path = _op_file(app_id)
+    if path.parent.exists():
+        path.write_text(json.dumps(op))
+    return op
+
+
+def last_op(app_id: str) -> dict | None:
+    try:
+        return json.loads(_op_file(app_id).read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def _deployment(app: AppDefinition):
@@ -449,15 +518,95 @@ def _require_installed(app_id: str, root: Path | None) -> AppDefinition:
     return app
 
 
-def action(app_id: str, verb: str, root: Path | None = None) -> None:
+PHASES = {"start": "starting", "stop": "stopping", "restart": "restarting"}
+
+
+def _ps(app: AppDefinition) -> list[dict]:
+    try:
+        return container_rows(compose.ps(app.deployment.project, compose_files(app), app_dir(app.id) / ".env"))
+    except (NexusError, ValidationError):
+        return []
+
+
+def _failure_hint(app: AppDefinition, rows: list[dict]) -> str:
+    """The last log lines of the first failed container (redacted), as the error's hint."""
+    bad = next((r for r in rows if r["state"] in ("exited", "dead", "restarting") or r["health"] == "unhealthy"), None)
+    if bad is None:
+        return ""
+    try:
+        text = compose.logs(
+            app.deployment.project, compose_files(app), app_dir(app.id) / ".env", tail=6, service=bad["name"]
+        )
+    except (NexusError, ValidationError):
+        text = ""
+    lines = [line for line in text.splitlines() if line.strip()][-4:]
+    return f"{bad['name']}: {bad['status'] or bad['state']}" + ("\n" + "\n".join(lines) if lines else "")
+
+
+def wait_for(app: AppDefinition, target: str, seconds: float = 90.0, emit=None, poll: float = 1.0) -> list[dict]:
+    """Watch Docker until the project is *target* ("running" or "stopped"); raise on failure.
+
+    Running: every long-lived container runs and none is unhealthy (a health check still
+    "starting" when time is up counts as running). Failed: a container exits with an error,
+    keeps restarting, or reports unhealthy."""
+    emit = emit or (lambda event: None)
+    deadline = time.monotonic() + seconds
+    restarting_since: float | None = None
+    last = ""
+    while True:
+        rows = _ps(app)
+        state = overall_state(rows)
+        summary = ", ".join(f"{r['name']} {r['health'] or r['state']}" for r in rows) or "no containers"
+        if summary != last:
+            emit({"type": "log", "line": f"docker: {summary}"})
+            last = summary
+        if target == "stopped" and state in ("stopped", "failed"):
+            return rows
+        if target == "running":
+            if state == "running":
+                return rows
+            if state in ("failed", "unhealthy"):
+                raise NexusError(f"{app.name} failed to start ({state})", hint=_failure_hint(app, rows))
+            if state == "restarting":
+                restarting_since = restarting_since or time.monotonic()
+                if time.monotonic() - restarting_since > 15:
+                    raise NexusError(f"{app.name} keeps restarting", hint=_failure_hint(app, rows))
+            else:
+                restarting_since = None
+        if time.monotonic() >= deadline:
+            if target == "running" and state == "starting":
+                emit({"type": "log", "line": "docker: health check still starting; the containers run"})
+                return rows
+            raise NexusError(
+                f"{app.name} did not become {target} within {int(seconds)} s ({state})", hint=_failure_hint(app, rows)
+            )
+        time.sleep(poll)
+
+
+def action(app_id: str, verb: str, root: Path | None = None, on_event=None, wait: float = 90.0) -> AppState:
+    """Start, stop or restart, then follow Docker until the containers really are running or
+    stopped. Progress: steps "starting"/"stopping"/"restarting", "checking", then the compose
+    output and container states as log lines. The outcome is kept as the last operation."""
     app = _require_installed(app_id, root)
-    if verb not in ("start", "stop", "restart"):
+    if verb not in PHASES:
         raise ValidationError(f"unsupported action {verb!r}")
     _deployment(app)
+    emit = on_event or (lambda event: None)
     files, env_path = compose_files(app), app_dir(app.id) / ".env"
-    compose.run_action(app.deployment.project, files, verb, env_path)
-    if verb != "stop":
-        _ensure_loopback_only(app, files, env_path)
+    try:
+        emit({"type": "step", "message": PHASES[verb]})
+        compose.run_action(
+            app.deployment.project, files, verb, env_path, on_line=lambda line: emit({"type": "log", "line": line})
+        )
+        if verb != "stop":
+            _ensure_loopback_only(app, files, env_path)
+        emit({"type": "step", "message": "checking"})
+        wait_for(app, "stopped" if verb == "stop" else "running", wait, emit)
+    except NexusError as exc:
+        record_op(app_id, verb, "failed", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
+        raise
+    record_op(app_id, verb, "ok")
+    return status(app_id, root)
 
 
 def settings(app_id: str, root: Path | None = None) -> list[dict]:
@@ -516,10 +665,26 @@ def configure(
     return status(app.id, root)
 
 
-def update(app_id: str, root: Path | None = None) -> AppState:
-    """Re-deploy at the version pinned in the current registry (new release files, pulled images)."""
+def update(app_id: str, root: Path | None = None, on_event=None) -> AppState:
+    """Re-deploy at the version pinned in the current registry (new release files, pulled
+    images): steps "pulling", "recreating", "checking"; the outcome is the last operation."""
+    try:
+        state = _update(app_id, root, on_event or (lambda event: None))
+    except NexusError as exc:
+        if app_id in installed_ids():
+            record_op(app_id, "update", "failed", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
+        raise
+    record_op(app_id, "update", "ok")
+    return state
+
+
+def _update(app_id: str, root: Path | None, emit) -> AppState:
     app = _require_installed(app_id, root)
     _deployment(app)
+
+    def log(line: str) -> None:
+        emit({"type": "log", "line": line})
+
     d = app_dir(app.id)
     reg = root or registry_dir()
     for rel in app.deployment.files:
@@ -530,28 +695,42 @@ def update(app_id: str, root: Path | None = None) -> AppState:
         or not (d / RELEASE_DIR).exists()
         or (d / LEGACY_SOURCE_DIR).exists()
     ):
+        emit({"type": "step", "message": "downloading the release files"})
         _fetch_release(app, d)
     env_path = d / ".env"
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
     files = compose_files(app)
     _check_release(app, files, env_path)
-    compose.run_action(app.deployment.project, files, "pull", env_path)
-    compose.run_action(app.deployment.project, files, "up", env_path)
+    emit({"type": "step", "message": "pulling"})
+    compose.run_action(app.deployment.project, files, "pull", env_path, on_line=log)
+    emit({"type": "step", "message": "recreating"})
+    compose.run_action(app.deployment.project, files, "up", env_path, on_line=log)
     _ensure_loopback_only(app, files, env_path)
+    emit({"type": "step", "message": "checking"})
+    wait_for(app, "running", 120, emit)
     state.update(version=app.version, source_ref=app.deployment.source_ref, updated_at=time.time())
     _state_file(app.id).write_text(json.dumps(state))
     return status(app.id, root)
 
 
-def uninstall(app_id: str, delete_data: bool = False, root: Path | None = None) -> None:
+def uninstall(app_id: str, delete_data: bool = False, root: Path | None = None, on_event=None) -> None:
     app = _require_installed(app_id, root)
     _deployment(app)
+    emit = on_event or (lambda event: None)
+    emit({"type": "step", "message": "removing containers" + (" and volumes" if delete_data else "")})
     # By project name only: works for any release, and for installs from older NexusOS versions.
-    compose.run_action(app.deployment.project, [], "down-volumes" if delete_data else "down")
+    compose.run_action(
+        app.deployment.project,
+        [],
+        "down-volumes" if delete_data else "down",
+        on_line=lambda line: emit({"type": "log", "line": line}),
+    )
+    emit({"type": "step", "message": "removing the deployment" if delete_data else "keeping data and settings"})
     if delete_data:
         shutil.rmtree(app_dir(app.id))
     else:
         _state_file(app.id).unlink()
+        _op_file(app.id).unlink(missing_ok=True)
         legacy = app_dir(app.id) / LEGACY_SOURCE_DIR
         if legacy.exists():
             shutil.rmtree(legacy)
@@ -574,21 +753,19 @@ def status(app_id: str, root: Path | None = None) -> AppState:
         return AppState(id=app_id, installed=False)
     state = json.loads(_state_file(app_id).read_text())
     _deployment(app)
-    try:
-        svc = compose.ps(app.deployment.project, compose_files(app), app_dir(app_id) / ".env")
-    except (NexusError, ValidationError):
-        svc = []
-    running = sum(1 for s in svc if s.get("State") == "running")
-    overall = "running" if svc and running == len(svc) else ("partial" if running else "stopped")
+    rows = _ps(app)
+    overall = overall_state(rows)
     urls = [f"http://127.0.0.1:{p.host_port}" for p in app.ports]
     return AppState(
         id=app_id,
         installed=True,
         version=state.get("version"),
         status=overall,
-        services=[{"name": s.get("Service"), "state": s.get("State"), "health": s.get("Health")} for s in svc],
-        health=health(app) if running else None,
+        services=rows,
+        health=health(app) if any(r["state"] == "running" for r in rows) else None,
         urls=urls,
+        last_op=last_op(app_id),
+        checked_at=time.time(),
     )
 
 
@@ -598,10 +775,31 @@ def logs(app_id: str, tail: int = 200, root: Path | None = None) -> str:
     return compose.logs(app.deployment.project, compose_files(app), app_dir(app_id) / ".env", tail)
 
 
-def backup(app_id: str, destination: Path, root: Path | None = None) -> Path:
+def follow_logs(app_id: str, on_line, stop, tail: int = 200, root: Path | None = None) -> None:
+    """Stream the application's container logs (redacted) until *stop* is set."""
+    app = _require_installed(app_id, root)
+    _deployment(app)
+    compose.follow_logs(app.deployment.project, compose_files(app), app_dir(app_id) / ".env", on_line, stop, tail)
+
+
+def backup(app_id: str, destination: Path, root: Path | None = None, on_event=None) -> Path:
     """Archive the deployment directory (incl. .env, mode 0600 archive) and named volumes."""
     app = _require_installed(app_id, root)
     _deployment(app)
+    emit = on_event or (lambda event: None)
+    try:
+        archive = _backup(app, destination, emit)
+    except (NexusError, OSError) as exc:
+        record_op(app_id, "backup", "failed", str(exc))
+        raise
+    record_op(app_id, "backup", "ok", str(archive))
+    return archive
+
+
+def _backup(app: AppDefinition, destination: Path, emit) -> Path:
+    total = len(app.deployment.backup_volumes) + 2
+    emit({"type": "step", "message": "archiving configuration"})
+    emit({"type": "progress", "percent": int(100 / total)})
     destination.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     work = destination / f"{app.id}-{stamp}"
@@ -610,7 +808,9 @@ def backup(app_id: str, destination: Path, root: Path | None = None) -> Path:
         for item in app_dir(app.id).iterdir():
             if item.name not in (RELEASE_DIR, LEGACY_SOURCE_DIR, ".fetch"):
                 tar.add(item, arcname=item.name)
-    for volume in app.deployment.backup_volumes:
+    for i, volume in enumerate(app.deployment.backup_volumes):
+        emit({"type": "step", "message": f"backing up volume {volume}"})
+        emit({"type": "progress", "percent": int(100 * (i + 1) / total)})
         full = f"{app.deployment.project}_{volume}"
         result = runner.run(
             [
@@ -633,6 +833,8 @@ def backup(app_id: str, destination: Path, root: Path | None = None) -> Path:
         )
         if not result.ok:
             raise NexusError(f"backup of volume {volume} failed", hint=runner.first_line(result.stderr))
+    emit({"type": "step", "message": "compressing"})
+    emit({"type": "progress", "percent": int(100 * (total - 1) / total)})
     archive = Path(shutil.make_archive(str(work), "gztar", root_dir=work))
     archive.chmod(0o600)
     shutil.rmtree(work)

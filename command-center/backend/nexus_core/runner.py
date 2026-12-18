@@ -90,9 +90,11 @@ def stream(
     on_line: Callable[[str], None],
     timeout: float = DEFAULT_TIMEOUT,
     env: dict[str, str] | None = None,
+    stop: threading.Event | None = None,
 ) -> CommandResult:
     """Like :func:`run`, but hands each output line (stdout and stderr merged) to *on_line* as
-    it comes, for long commands shown live. Keeps the last 200 lines as the result's stdout."""
+    it comes, for long commands shown live. Keeps the last 200 lines as the result's stdout.
+    Setting *stop* ends the command early (e.g. following logs until the viewer closes)."""
     argv = tuple(args)
     if not argv:
         raise ValueError("empty command")
@@ -119,6 +121,15 @@ def stream(
 
     timer = threading.Timer(timeout, kill)
     timer.start()
+    if stop is not None:
+
+        def watch() -> None:
+            while proc.poll() is None:
+                if stop.wait(0.25):
+                    proc.kill()
+                    return
+
+        threading.Thread(target=watch, daemon=True).start()
     tail: collections.deque[str] = collections.deque(maxlen=200)
     try:
         for raw in proc.stdout or ():
@@ -134,6 +145,8 @@ def stream(
     output = "\n".join(tail)
     if killed.is_set():
         return CommandResult(argv, 124, output, "timed out", timed_out=True)
+    if stop is not None and stop.is_set():
+        return CommandResult(argv, 0, output, "")
     return CommandResult(argv, code, output, output if code else "")
 
 

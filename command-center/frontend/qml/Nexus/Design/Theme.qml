@@ -84,7 +84,8 @@ QtObject {
     function statusColor(status) {
         switch (status) {
         case "ok": case "healthy": case "running": case "active": case "success": case "available": return c.positive
-        case "warn": case "warning": case "partial": case "experimental": case "pending": return c.warning
+        case "warn": case "warning": case "partial": case "experimental": case "pending":
+        case "starting": case "stopping": case "restarting": case "pulling": case "recreating": case "checking": return c.warning
         case "fail": case "error": case "failed": case "critical": case "expired": case "unhealthy": return c.negative
         case "info": return c.accent
         default: return c.textSecondary

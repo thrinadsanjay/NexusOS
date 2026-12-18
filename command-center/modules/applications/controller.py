@@ -2,33 +2,94 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
 from nexus_core.apps import lifecycle, registry
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QTimer, Slot
+
+# Operation titles while running, and the step names lifecycle reports, as the UI shows them.
+TITLES = {
+    "start": "Starting",
+    "stop": "Stopping",
+    "restart": "Restarting",
+    "update": "Updating",
+    "backup": "Backing up",
+    "uninstall": "Uninstalling",
+    "install": "Installing",
+    "models": "Updating models",
+}
+LOG_LINES = 2000
 
 
 class Controller(ModuleController):
+    poll_interval_ms = 5000  # Docker state of the catalogue and the selected app (Settings interval)
+
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
-        self.set(apps=[], selected=None, deps=[], setup=[], logs="", state=None, op=None, models=[], settings=[])
+        self.set(
+            apps=[],
+            selected=None,
+            deps=[],
+            setup=[],
+            logs="",
+            state=None,
+            op=None,
+            models=[],
+            settings=[],
+            following="",
+            live="",
+        )
+        self._polling = False
+        self._follow_job: int | None = None
+        self._live: list[str] = []
+        self._live_dirty = False
+        self._flush = QTimer(self)
+        self._flush.setInterval(250)  # batch log lines: one UI update per 250 ms
+        self._flush.timeout.connect(self._flush_live)
 
     @Slot()
     def refresh(self) -> None:
-        def load() -> list:
-            return [{"app": a, "state": s} for a, s in lifecycle.catalog()]
+        """Ask Docker for the actual state (catalogue and selected app) without marking the page
+        busy, so buttons stay usable; skipped while a previous check is still running."""
+        if self._polling:
+            return
+        self._polling = True
+        selected = (self._data.get("selected") or {}).get("id")
 
-        def loaded(apps: list) -> None:
-            self.set(apps=apps)
+        def load() -> dict:
+            apps = [{"app": a, "state": s} for a, s in lifecycle.catalog()]
+            state = next((x["state"] for x in apps if x["app"].id == selected), None)
+            return {"apps": apps, "state": state}
+
+        def loaded(result: dict) -> None:
+            self._polling = False
+            current = (self._data.get("selected") or {}).get("id")
+            values = {"apps": result["apps"]}
+            if result["state"] is not None and current == selected:
+                values["state"] = result["state"]
+            self.set(**values)
             if self.app is not None and hasattr(self.app, "refreshModules"):
                 self.app.refreshModules()  # installed tools appear in the navigation and favourites
 
-        self.run(load, loaded)
+        def failed(message: str, hint: str) -> None:
+            self._polling = False
+            self.set_error(message, hint)
+
+        self.tasks.submit(load, loaded, failed)
+
+    @Slot()
+    def deactivate(self) -> None:
+        super().deactivate()
+        self.stopLogs()
 
     @Slot(str)
     def select(self, app_id: str) -> None:
+        if (self._data.get("selected") or {}).get("id") != app_id:
+            self.stopLogs()
+
         def load() -> dict:
             app = registry.get(app_id)
             deps, setup, models, settings = [], [], [], []
@@ -50,15 +111,6 @@ class Controller(ModuleController):
             }
 
         self.run(load, lambda d: self.set(**d))
-
-    def _op(self, label: str, app_id: str, fn) -> None:
-        self.run(
-            fn,
-            lambda _: (self.toast.emit("success", f"{label}: {app_id}"), self.refresh(), self.select(app_id)),
-            record=(f"apps.{label}", app_id),
-            notify_category="applications",
-            label=f"{label} {app_id}",
-        )
 
     @Slot(str)
     def install(self, app_id: str) -> None:
@@ -89,10 +141,26 @@ class Controller(ModuleController):
             "models updated",
         )
 
-    def _tracked(self, app_id: str, label: str, title: str, fn, finished: str) -> None:
-        """Run *fn(emit)* with its progress in ``op``: {app, title, running, step, percent, detail, log}."""
+    def _tracked(self, app_id: str, label: str, title: str, fn, finished: str | None) -> None:
+        """Run *fn(emit)* with its progress in ``op``: {app, verb, title, running, step, percent,
+        detail, log, ok, started, ended}. *finished* None: the result is the actual Docker state."""
+        if (self._data.get("op") or {}).get("running"):
+            self.toast.emit("info", "Another operation is still running")
+            return
         lines: list[str] = []
-        self.set(op={"app": app_id, "title": title, "running": True, "step": "starting", "percent": -1, "log": ""})
+        now = time.time()
+        self.set(
+            op={
+                "app": app_id,
+                "verb": label,
+                "title": title,
+                "running": True,
+                "step": TITLES.get(label, title).lower(),
+                "percent": -1,
+                "log": "",
+                "started": now,
+            }
+        )
 
         def work(emit, cancel):
             return fn(emit)
@@ -113,16 +181,42 @@ class Controller(ModuleController):
             current["log"] = "\n".join(lines)
             self.set(op=current)
 
-        def done(_result) -> None:
-            self.set(op={**(self._data.get("op") or {}), "running": False, "step": finished, "percent": 100})
-            self.toast.emit("success", f"{label}: {app_id}")
+        def done(result) -> None:
+            state = getattr(result, "status", None) if finished is None else None
+            step = finished or (state or "done")
+            if label == "backup" and isinstance(result, str):
+                step, lines[:] = "saved", [*lines, f"==> backup written to {result}"]
+            self.set(
+                op={
+                    **(self._data.get("op") or {}),
+                    "running": False,
+                    "ok": True,
+                    "step": step,
+                    "percent": 100,
+                    "ended": time.time(),
+                    "log": "\n".join(lines),
+                }
+            )
+            self.toast.emit("success", f"{app_id}: {TITLES.get(label, label).lower()} finished ({step})")
+            self._polling = False
             self.refresh()
             self.select(app_id)
 
         def failed(message: str, hint: str) -> None:
             current = dict(self._data.get("op") or {})
-            lines.append(f"FAILED: {message}" + (f" ({hint})" if hint else ""))
-            self.set(op={**current, "running": False, "step": "failed: " + message, "log": "\n".join(lines)})
+            lines.append(f"FAILED: {message}" + (f"\n{hint}" if hint else ""))
+            self.set(
+                op={
+                    **current,
+                    "running": False,
+                    "ok": False,
+                    "step": "failed",
+                    "error": message,
+                    "hint": hint,
+                    "ended": time.time(),
+                    "log": "\n".join(lines),
+                }
+            )
             self.select(app_id)
 
         self.run(
@@ -137,7 +231,10 @@ class Controller(ModuleController):
 
     @Slot(str, str)
     def action(self, app_id: str, verb: str) -> None:
-        self._op(verb, app_id, lambda: lifecycle.action(app_id, verb))
+        """Start, stop or restart; done once Docker reports the containers running or stopped."""
+        if verb not in lifecycle.PHASES:
+            return
+        self._tracked(app_id, verb, TITLES[verb], lambda emit: lifecycle.action(app_id, verb, on_event=emit), None)
 
     @Slot(str, "QVariantMap", list)
     def configure(self, app_id: str, values: dict, reset: list) -> None:
@@ -154,25 +251,70 @@ class Controller(ModuleController):
 
     @Slot(str)
     def update(self, app_id: str) -> None:
-        self._op("update", app_id, lambda: lifecycle.update(app_id))
+        """Pulling → recreating → checking, then the actual state."""
+        self._tracked(app_id, "update", TITLES["update"], lambda emit: lifecycle.update(app_id, on_event=emit), None)
 
     @Slot(str, bool)
     def uninstall(self, app_id: str, delete_data: bool) -> None:
-        self._op("uninstall", app_id, lambda: lifecycle.uninstall(app_id, delete_data))
+        self.stopLogs()
+        self._tracked(
+            app_id,
+            "uninstall",
+            TITLES["uninstall"],
+            lambda emit: lifecycle.uninstall(app_id, delete_data, on_event=emit),
+            "removed" + (" with its data" if delete_data else " (data kept)"),
+        )
 
     @Slot(str)
     def logs(self, app_id: str) -> None:
         self.run(lambda: lifecycle.logs(app_id, 300), lambda t: self.set(logs=t))
 
     @Slot(str)
+    def followLogs(self, app_id: str) -> None:
+        """Stream the containers' logs live (redacted; last 2000 lines kept) until stopLogs()."""
+        self.stopLogs()
+        self._live = []
+        self.set(following=app_id, live="", live_for=app_id)
+
+        def work(emit, cancel):
+            lifecycle.follow_logs(app_id, lambda line: emit(line), cancel, tail=200)
+
+        def line(text) -> None:
+            self._live.append(str(text))
+            del self._live[:-LOG_LINES]
+            self._live_dirty = True
+
+        def ended(_result=None) -> None:
+            self._flush_live()
+            self._flush.stop()
+            if self._data.get("following") == app_id:
+                self.set(following="")
+
+        def failed(message: str, hint: str) -> None:
+            self._live.append(f"[logs ended: {message}]")
+            ended()
+
+        self._flush.start()
+        self._follow_job = self.tasks.submit(work, ended, failed, line)
+
+    @Slot()
+    def stopLogs(self) -> None:
+        if self._follow_job is not None:
+            self.tasks.cancel(self._follow_job)
+            self._follow_job = None
+        if self._data.get("following"):
+            self.set(following="")
+
+    def _flush_live(self) -> None:
+        if self._live_dirty:
+            self._live_dirty = False
+            self.set(live="\n".join(self._live))
+
+    @Slot(str)
     def backup(self, app_id: str) -> None:
         dest = Path.home() / "NexusOS-Backups"
-        self.run(
-            lambda: str(lifecycle.backup(app_id, dest)),
-            lambda path: self.toast.emit("success", f"backup written to {path}"),
-            record=("apps.backup", app_id),
-            notify_category="backup",
-            label=f"backup {app_id}",
+        self._tracked(
+            app_id, "backup", TITLES["backup"], lambda emit: str(lifecycle.backup(app_id, dest, on_event=emit)), "saved"
         )
 
     @Slot(str)

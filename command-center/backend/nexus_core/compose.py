@@ -105,11 +105,29 @@ def run_action(
     return result
 
 
-def logs(project: str, files: list[Path], env_file: Path | None = None, tail: int = 200) -> str:
-    result = runner.run(
-        [*_base(project, files, env_file), "logs", "--no-color", "--tail", str(max(1, min(tail, 5000)))], timeout=60
-    )
+SERVICE_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,62}$")
+
+
+def logs(
+    project: str, files: list[Path], env_file: Path | None = None, tail: int = 200, service: str | None = None
+) -> str:
+    argv = [*_base(project, files, env_file), "logs", "--no-color", "--tail", str(max(1, min(tail, 5000)))]
+    if service:
+        if not SERVICE_RE.match(service):
+            raise ValidationError(f"invalid service name {service!r}")
+        argv.append(service)
+    result = runner.run(argv, timeout=60)
     return redact_text(result.stdout + result.stderr)
+
+
+def follow_logs(
+    project: str, files: list[Path], env_file: Path | None, on_line, stop, tail: int = 200
+) -> runner.CommandResult:
+    """Stream the project's logs (``logs --follow``) line by line, redacted, until *stop* is set."""
+    require_compose()
+    argv = [*_base(project, files, env_file), "logs", "--follow", "--no-color", "--timestamps"]
+    argv += ["--tail", str(max(1, min(tail, 5000)))]
+    return runner.stream(argv, lambda line: on_line(redact_text(line)), timeout=24 * 3600, stop=stop)
 
 
 def write_env_file(path: Path, values: dict[str, str]) -> None:
