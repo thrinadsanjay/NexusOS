@@ -31,6 +31,7 @@ class AppState(BaseModel):
     id: str
     installed: bool
     version: str | None = None
+    installed_at: float | None = None
     status: str = "not-installed"
     services: list[dict] = []
     health: str | None = None
@@ -988,6 +989,7 @@ def status(app_id: str, root: Path | None = None) -> AppState:
         id=app_id,
         installed=True,
         version=state.get("version"),
+        installed_at=state.get("installed_at"),
         status=overall,
         services=rows,
         health=health(app) if any(r["state"] == "running" for r in rows) else None,
@@ -1149,10 +1151,11 @@ EXPOSURES = {
 }
 
 
-def exposure_route(app: AppDefinition, mode: str, hostname: str = "") -> dict | None:
+def exposure_route(app: AppDefinition, mode: str, hostname: str = "", https: bool = True) -> dict | None:
     """The Gateway route for *mode* (None for "local"), validated; raises ValidationError.
 
-    External access needs a public DNS name (Let's Encrypt) and an application that has its
+    On the private network *https* False serves plain HTTP (no certificate, no redirect); the
+    internet is always HTTPS. External access needs a public DNS name (Let's Encrypt) and an application that has its
     own sign-in: one without authentication (e.g. a bare API) is never offered to the internet."""
     from nexus_core.gateway.model import Route, is_non_public_name
 
@@ -1170,9 +1173,9 @@ def exposure_route(app: AppDefinition, mode: str, hostname: str = "") -> dict | 
         "backend_port": app.gateway.backend_port,
         "websocket": app.gateway.websocket,
         "path_prefix": app.gateway.path_prefix,
-        "tls": "internal-ca",
+        "tls": "internal-ca" if https else "none",
         "access": "lan",
-        "redirect_http": True,
+        "redirect_http": bool(https),
         "app_id": app.id,
         "approved": False,
         "description": f"{app.name} ({'internet' if mode == 'external' else 'private network'})",
@@ -1185,7 +1188,7 @@ def exposure_route(app: AppDefinition, mode: str, hostname: str = "") -> dict | 
                 f"{host} is not a public DNS name",
                 hint="external access needs a name in public DNS that points to this computer (e.g. ai.example.com)",
             )
-        route.update(tls="letsencrypt", access="public")
+        route.update(tls="letsencrypt", access="public", redirect_http=True)
     try:
         Route(**route)
     except ValueError as exc:
@@ -1194,20 +1197,26 @@ def exposure_route(app: AppDefinition, mode: str, hostname: str = "") -> dict | 
 
 
 def exposure(app_id: str) -> dict:
-    """The access chosen for an installed application: {mode, hostname}."""
+    """The access chosen for an installed application: {mode, hostname, https}."""
     try:
         state = json.loads(_state_file(app_id).read_text())
     except (OSError, ValueError):
-        return {"mode": "local", "hostname": ""}
-    return state.get("exposure") or {"mode": "local", "hostname": ""}
+        state = {}
+    return {"https": True, **(state.get("exposure") or {"mode": "local", "hostname": ""})}
 
 
-def set_exposure(app_id: str, mode: str, hostname: str = "", root: Path | None = None) -> dict | None:
+def set_exposure(
+    app_id: str, mode: str, hostname: str = "", root: Path | None = None, https: bool = True
+) -> dict | None:
     """Record the access choice; returns the route to propose to the Gateway (None: local)."""
     app = effective(_require_installed(app_id, root))
-    route = exposure_route(app, mode, hostname)
+    route = exposure_route(app, mode, hostname, https)
     state = json.loads(_state_file(app_id).read_text())
-    state["exposure"] = {"mode": mode, "hostname": route["hostname"] if route else ""}
+    state["exposure"] = {
+        "mode": mode,
+        "hostname": route["hostname"] if route else "",
+        "https": bool(route is None or route["tls"] != "none"),
+    }
     _state_file(app_id).write_text(json.dumps(state))
     return route
 

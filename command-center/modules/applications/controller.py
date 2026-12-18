@@ -192,22 +192,24 @@ class Controller(ModuleController):
             "installed",
         )
 
-    @Slot(str, list, str, str, list)
-    def installWithAccess(self, app_id: str, models: list, mode: str, hostname: str, components: list) -> None:
+    @Slot(str, list, str, str, list, bool)
+    def installWithAccess(
+        self, app_id: str, models: list, mode: str, hostname: str, components: list, https: bool = True
+    ) -> None:
         """Install, then record the chosen access and propose its Gateway route (pending approval).
         The access is validated before anything is installed."""
         names = [str(m) for m in models]
         app = registry.get(app_id)
         chosen = [str(c) for c in components] if app.components else None
         try:
-            lifecycle.exposure_route(lifecycle.effective(app, chosen), mode, hostname)
+            lifecycle.exposure_route(lifecycle.effective(app, chosen), mode, hostname, https)
         except Exception as exc:  # shown before any download starts
             self.toast.emit("error", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
             return
 
         def work(emit):
             state = lifecycle.install(app_id, on_event=emit, models=names, components=chosen)
-            route = lifecycle.set_exposure(app_id, mode, hostname)
+            route = lifecycle.set_exposure(app_id, mode, hostname, https=https)
             if route:
                 emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
                 _save_route(route, emit)
@@ -248,14 +250,14 @@ class Controller(ModuleController):
 
         self._tracked(app_id, "components", "Changing components", work, None)
 
-    @Slot(str, str, str)
-    def setAccess(self, app_id: str, mode: str, hostname: str) -> None:
+    @Slot(str, str, str, bool)
+    def setAccess(self, app_id: str, mode: str, hostname: str, https: bool = True) -> None:
         """Change who can reach an installed application: local only (the route is removed) or a
         Gateway route for the private network or the internet (proposed, pending approval)."""
 
         def work(emit):
             emit({"type": "step", "message": "checking the access"})
-            route = lifecycle.set_exposure(app_id, mode, hostname)
+            route = lifecycle.set_exposure(app_id, mode, hostname, https=https)
             if route:
                 emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
                 _save_route(route, emit)

@@ -437,34 +437,62 @@ def _fw_status(_: NoParams, ctx: Context) -> dict[str, Any]:
     result = runner.run(["ufw", "status", "verbose"], timeout=20)
     if not result.found:
         return {"installed": False, "output": ""}
-    return {"installed": True, "output": result.stdout.strip()}
+    numbered = runner.run(["ufw", "status", "numbered"], timeout=20)
+    return {"installed": True, "output": result.stdout.strip(), "numbered": numbered.stdout.strip()}
+
+
+# Private IPv4 ranges: "from the local network" rules cover all three.
+LAN_RANGES = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 
 
 class FirewallParams(BaseModel):
     model_config = {"extra": "forbid"}
-    action: Literal["enable", "disable", "allow", "deny", "delete-allow"]
+    action: Literal["enable", "disable", "allow", "deny", "delete-allow", "delete-rule"]
     port: int | None = None
     proto: Literal["tcp", "udp"] = "tcp"
     from_lan_only: bool = True
+    number: int | None = Field(default=None, ge=1, le=10000)  # delete-rule: as in "ufw status numbered"
+    expect: str = Field(default="", max_length=300)  # delete-rule: the rule text the user saw
+
+
+def _numbered_rule(number: int) -> str:
+    out = runner.run(["ufw", "status", "numbered"], timeout=20).stdout
+    for line in out.splitlines():
+        m = re.match(r"\[\s*(\d+)\]\s+(.*)$", line)
+        if m and int(m.group(1)) == number:
+            return " ".join(m.group(2).split())
+    return ""
 
 
 @op("firewall.set", ACTION_FIREWALL, FirewallParams)
 def _fw_set(p: FirewallParams, ctx: Context) -> dict[str, Any]:
     if p.action in ("enable", "disable"):
-        cmd = ["ufw", "--force", p.action]
+        cmds = [["ufw", "--force", p.action]]
+    elif p.action == "delete-rule":
+        if p.number is None:
+            raise NexusError("rule number missing")
+        # numbers shift when rules change: delete only the rule the user saw
+        if _numbered_rule(p.number) != " ".join(p.expect.split()):
+            raise NexusError("the firewall rules changed", hint="refresh and try again")
+        cmds = [["ufw", "--force", "delete", str(p.number)]]
     else:
         port = validation.port(p.port or 0)
         rule = "allow" if p.action == "delete-allow" else p.action
-        target = (
-            ["from", "192.168.0.0/16", "to", "any", "port", str(port), "proto", p.proto]
-            if p.from_lan_only and rule == "allow"
-            else [f"{port}/{p.proto}"]
-        )
-        cmd = ["ufw", *(["delete"] if p.action == "delete-allow" else []), rule, *target]
-    result = runner.run(cmd, timeout=30)
-    if not result.ok:
-        raise NexusError("ufw failed", hint=runner.first_line(result.stderr or result.stdout))
-    return {"output": result.stdout.strip()}
+        delete = ["delete"] if p.action == "delete-allow" else []
+        if p.from_lan_only and rule == "allow":
+            cmds = [
+                ["ufw", *delete, rule, "from", net, "to", "any", "port", str(port), "proto", p.proto]
+                for net in LAN_RANGES
+            ]
+        else:
+            cmds = [["ufw", *delete, rule, f"{port}/{p.proto}"]]
+    outputs = []
+    for cmd in cmds:
+        result = runner.run(cmd, timeout=30)
+        if not result.ok:
+            raise NexusError("ufw failed", hint=runner.first_line(result.stderr or result.stdout))
+        outputs.append(result.stdout.strip())
+    return {"output": "\n".join(outputs)}
 
 
 # ===================================================================== system

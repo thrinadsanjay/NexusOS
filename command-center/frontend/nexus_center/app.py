@@ -52,13 +52,13 @@ NAV_CATEGORIES = [
         "glyph": "star",
         "subtitle": "Pages and applications you pinned",
     },
-    {"id": "home", "title": "Home", "short": "Home", "glyph": "home", "subtitle": "Status, alerts and history"},
+    {"id": "home", "title": "Home", "short": "Home", "glyph": "home", "subtitle": "Dashboard"},
     {
         "id": "system",
         "title": "System",
         "short": "System",
         "glyph": "desktop",
-        "subtitle": "Software, settings and security",
+        "subtitle": "Software, settings, security and history",
     },
     {
         "id": "workspace",
@@ -72,10 +72,19 @@ NAV_CATEGORIES = [
         "title": "Infrastructure",
         "short": "Infra",
         "glyph": "infra",
-        "subtitle": "Containers, apps and the network edge",
+        "subtitle": "Containers, storage and the network edge",
     },
-    {"id": "ai", "title": "Nexus AI", "short": "AI", "glyph": "spark", "subtitle": "Local models and chat"},
+    {"id": "apps", "title": "NexusApps", "short": "Apps", "glyph": "apps", "subtitle": "Installed applications"},
 ]
+
+# Icon for a Nexus Application by its registry category (the navigation and the cards).
+APP_GLYPHS = {"AI": "spark", "Automation": "terminal", "Remote access": "desktop", "Infrastructure": "infra"}
+
+
+def app_glyph(category: str) -> str:
+    return APP_GLYPHS.get(category, "apps")
+
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -214,8 +223,9 @@ class AppController(QObject):
         self._nav_autohide = bool(store.get_setting("ui.nav_autohide", False))
         self._app_windows = bool(store.get_setting("ui.app_windows", True))
         self.smoke = False  # set by main(): screenshots and smoke runs never open other windows
-        self._app_names: dict[str, tuple[str, str]] | None = None
+        self._app_names: dict[str, tuple[str, str, str]] | None = None
         self._favourites: list = self._resolve_favourites()
+        self._installed: list = self._resolve_installed()
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self.refreshUnread)
         self._unread_timer.start(60_000)  # cheap SQLite count once a minute
@@ -390,17 +400,23 @@ class AppController(QObject):
         # not installed (or no web interface): its card in Nexus Applications
         return self.launch("page", "applications", f"app:{ident}")
 
+    @Slot(str, result=str)
+    def appGlyph(self, category: str) -> str:
+        return app_glyph(category)
+
     @Property("QVariantList", constant=True)
     def navCategories(self) -> list:
         return NAV_CATEGORIES
 
     # ------------------------------------------------------------ favourites
-    def _apps_by_id(self) -> dict[str, tuple[str, str]]:
+    def _apps_by_id(self) -> dict[str, tuple[str, str, str]]:
         if self._app_names is None:
             try:
                 from nexus_core.apps import registry
 
-                self._app_names = {a.id: (a.name, a.summary) for a in registry.load_registry().values()}
+                self._app_names = {
+                    a.id: (a.name, a.summary, app_glyph(a.category)) for a in registry.load_registry().values()
+                }
             except Exception as exc:  # a broken registry never breaks the navigation
                 log.warning("favourites: application registry unavailable: %s", exc)
                 self._app_names = {}
@@ -428,7 +444,7 @@ class AppController(QObject):
                     }
                 )
             else:
-                name, summary = self._apps_by_id().get(ident, (None, ""))
+                name, summary, glyph = self._apps_by_id().get(ident, (None, "", "apps"))
                 if name is None:
                     continue
                 ok = ident in installed
@@ -437,7 +453,7 @@ class AppController(QObject):
                         "kind": kind,
                         "id": ident,
                         "title": name,
-                        "glyph": "apps",
+                        "glyph": glyph,
                         "subtitle": summary,
                         "available": ok,
                         "hint": "" if ok else "Not installed: open it in Nexus Applications",
@@ -445,8 +461,32 @@ class AppController(QObject):
                 )
         return out
 
+    def _resolve_installed(self) -> list:
+        out = []
+        for ident in _installed_apps():
+            name, summary, glyph = self._apps_by_id().get(ident, (None, "", "apps"))
+            if name is not None:
+                out.append(
+                    {
+                        "kind": "app",
+                        "id": ident,
+                        "title": name,
+                        "glyph": glyph,
+                        "subtitle": summary,
+                        "available": True,
+                        "hint": "",
+                    }
+                )
+        return sorted(out, key=lambda e: e["title"].lower())
+
     def _get_favourites(self) -> list:
         return self._favourites
+
+    def _get_installed(self) -> list:
+        return self._installed
+
+    # Installed Nexus Applications as navigation entries (the NexusApps category).
+    installedApps = Property("QVariantList", _get_installed, notify=favouritesChanged)
 
     # Pinned pages and applications, resolved for the navigation (titles, icons, availability).
     favourites = Property("QVariantList", _get_favourites, notify=favouritesChanged)
@@ -501,6 +541,7 @@ class AppController(QObject):
                     )
             self._health = fresh
             self.healthChanged.emit()
+            self.refreshFavourites()  # installs and removals made elsewhere (CLI, another window)
             if any(item.get("notification") for item in results):
                 self.refreshUnread()
 
@@ -512,9 +553,9 @@ class AppController(QObject):
 
     @Slot()
     def refreshFavourites(self) -> None:
-        fresh = self._resolve_favourites()
-        if fresh != self._favourites:
-            self._favourites = fresh
+        fresh, installed = self._resolve_favourites(), self._resolve_installed()
+        if fresh != self._favourites or installed != self._installed:
+            self._favourites, self._installed = fresh, installed
             self.favouritesChanged.emit()
 
     @Slot(str, str, result=bool)

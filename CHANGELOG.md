@@ -20,6 +20,19 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Command Center navigation: Home holds the dashboard only, Activity History moved to System,
+  and the last category is now **NexusApps** with Nexus Applications, the AI chat and every
+  installed application.
+- Nexus Applications: cards with an icon and status dot, status text, ☆ and a ⋮ menu; the detail
+  header has a status pill, a meta line, **Open**, ☆ and ⋮ (the button bar is gone); the
+  operation panel shows only while an operation runs or after a failure.
+- Private-network access can use `http://` (protocol picker in the address field, HTTPS by
+  default, with a warning); internet access stays HTTPS.
+- Security page rebuilt with tabs (Overview, Firewall, Open ports, App protection, SSH, Updates,
+  Privileges). Listening ports show whether the firewall lets them through, with **Allow** from
+  the local network or anywhere; firewall rules can be added and deleted.
+- Admin helper: "from the local network" firewall rules cover all private IPv4 ranges (not only
+  192.168.0.0/16); new `delete-rule` action that checks the rule text before deleting.
 - Nexus AI: Open WebUI is optional (Components switch at install and later; CLI
   `--components`, `nexus apps components`). The separate Open WebUI card is gone: installing or
   updating Nexus AI replaces it and moves its chats in. Application cards show only the name,

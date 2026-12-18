@@ -21,7 +21,7 @@ Item {
         if (!ts) return ""
         const s = Math.max(0, Math.round(Date.now() / 1000 - ts))
         return s < 10 ? "just now" : s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago"
-             : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(ts * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
+             : s < 86400 ? Math.round(s / 3600) + " h ago" : s < 86400 * 2 ? "yesterday" : s < 86400 * 30 ? Math.floor(s / 86400) + " days ago" : new Date(ts * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat)
     }
     // access (deployment target): who may reach the app; ports themselves stay on 127.0.0.1
     property string accessMode: "local"
@@ -31,10 +31,14 @@ Item {
     function resetAccess() {
         accessMode = d.access ? d.access.mode : "local"
         accessHost = d.access && d.access.hostname ? d.access.hostname : (app && app.gateway ? app.gateway.suggested_hostname : "")
+        accessHttps = !(d.access && d.access.https === false)
     }
-    readonly property bool accessChanged: !!d.access && (accessMode !== d.access.mode || (accessMode !== "local" && accessHost !== (d.access.hostname || "")))
+    property bool accessHttps: true   // private network only: the internet is always HTTPS
+    readonly property string accessScheme: accessMode === "external" || accessHttps ? "https://" : "http://"
+    readonly property bool accessChanged: !!d.access && (accessMode !== d.access.mode || (accessMode !== "local" && accessHost !== (d.access.hostname || ""))
+        || (accessMode === "lan" && accessHttps !== (d.access.https !== false)))
     readonly property string accessSummary: accessMode === "local" ? "access: this computer only (127.0.0.1)"
-        : accessMode === "lan" ? "access: private network via the Gateway at https://" + accessHost + " (route pending your approval)"
+        : accessMode === "lan" ? "access: private network via the Gateway at " + accessScheme + accessHost + (accessHttps ? "" : " (not encrypted)") + " (route pending your approval)"
         : "access: internet via the Gateway at https://" + accessHost + " (Let's Encrypt; route pending your approval)"
     function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : "" }
     property int tick: 0   // re-evaluates "x min ago"
@@ -109,6 +113,107 @@ Item {
         resets = resets.indexOf(key) >= 0 ? resets.filter(k => k !== key) : resets.concat([key])
     }
 
+    // Status shown on the cards and the header pill: {key (colour), text, tone}.
+    function statusOf(a, s) {
+        if (!a) return { key: "", text: "", tone: Theme.c.textSecondary }
+        const op = d.op && d.op.running && d.op.app === a.id ? d.op : null
+        let key, text
+        if (op) { key = "starting"; text = op.title + "…" }
+        else if (!s || !s.installed) {
+            key = a.status === "unavailable" || a.status === "planned" ? "unknown" : "available"
+            text = ({ available: "Not installed", experimental: "Not installed · experimental", planned: "Planned", unavailable: "Unavailable" })[a.status] || page.cap(a.status)
+        } else {
+            const h = App.appHealth[a.id]
+            const running = s.status === "running"
+            key = running && h && h.overall !== "off" ? h.overall : s.status
+            text = running ? "Running" + (h && h.overall === "ok" ? " · Healthy" : h && h.overall === "warning" ? " · Needs attention" : h && h.overall === "failed" ? " · Unhealthy" : "")
+                 : page.cap(s.status === "exited" ? "stopped" : s.status)
+        }
+        const tone = key === "available" ? Theme.c.textSecondary : key === "ok" || key === "running" ? Theme.c.positive : Theme.statusColor(key)
+        return { key: key, text: text, tone: tone }
+    }
+    readonly property var stat: (tick, statusOf(app, st))
+    readonly property string metaLine: !app ? "" : [
+            app.version,
+            installed ? (st.services || []).filter(c => c.state === "running").length + "/" + (st.services || []).length + " containers running" : "",
+            installed && st.installed_at ? "installed " + (tick, ago(st.installed_at)) : "",
+            st && st.last_op ? "last " + st.last_op.verb + " " + (st.last_op.result === "ok" ? "succeeded" : "failed") + " " + (tick, ago(st.last_op.at)) : ""
+        ].filter(x => x).join("  ·  ")
+    // where "Open" goes: the Gateway address when published, else the web port on this computer
+    readonly property string openUrl: !app || !app.gateway ? ""
+        : d.access && d.access.mode !== "local" && d.access.hostname ? (d.access.https === false ? "http://" : "https://") + d.access.hostname
+        : "http://127.0.0.1:" + app.gateway.backend_port
+    function installNow() {
+        confirm.ask("Install " + app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
+            (d.setup || []).map(step => "first: " + step).concat(["project: " + app.deployment.project, app.deployment.source_repo ? "source: " + app.deployment.source_repo + " @ " + app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + app.ports.filter(p => !(d.components || []).some(c => chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (app.resources.memory || "unknown"), webOff ? "access: this computer only" : accessSummary])
+                .concat((d.components || []).map(c => c.label + ": " + (chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
+                .concat((d.replaces || []).map(n => "replaces " + n + " (removed; " + (webOff ? "its data is kept" : "its data is moved here") + ")"))
+                .concat(toAdd.map(n => "download model: " + n)), "Install", false,
+            () => controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps))
+    }
+
+    // icon tile with a status dot at its corner (cards and the header)
+    component AppTile: Item {
+        property string glyph: "apps"
+        property string dot: ""
+        property int size: 40
+        property color dotBorder: Theme.c.surface
+        implicitWidth: size
+        implicitHeight: size
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.size / 4
+            color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.13)
+            border.color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.28)
+            NxIcon { anchors.centerIn: parent; name: parent.parent.glyph; size: Math.round(parent.parent.size * 0.48); color: Theme.c.accent }
+        }
+        Rectangle {
+            visible: parent.dot !== "" && parent.dot !== "available" && parent.dot !== "unknown"
+            width: Math.round(parent.size * 0.3); height: width; radius: width / 2
+            anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.rightMargin: -3; anchors.bottomMargin: -3
+            color: parent.dot === "ok" || parent.dot === "running" ? Theme.c.positive : Theme.statusColor(parent.dot)
+            border.width: 2.5
+            border.color: parent.dotBorder
+        }
+    }
+
+    // ⋮ menu of a card or the header: lifecycle actions; ones that do not apply are disabled
+    Menu {
+        id: appMenu
+        property var a: null
+        property var s: null
+        property bool detail: false
+        readonly property bool inst: !!(s && s.installed)
+        readonly property bool up: !!s && ["running", "starting", "partial", "unhealthy", "restarting"].indexOf(s.status) >= 0
+        readonly property bool busy: page.opRunning
+        function show(app, state, detail) { a = app; s = state; appMenu.detail = detail; popup() }
+        function act(fn) { if (!page.app || page.app.id !== a.id) controller.select(a.id); fn() }
+        MenuItem { text: "Open in window"; visible: appMenu.detail; height: visible ? implicitHeight : 0; enabled: !!(appMenu.inst && appMenu.a && appMenu.a.gateway && appMenu.s.status === "running"); onTriggered: App.openWindow("app", appMenu.a.id) }
+        MenuItem { text: "Install…"; visible: !appMenu.inst; height: visible ? implicitHeight : 0; enabled: !!appMenu.a && (appMenu.a.status === "available" || appMenu.a.status === "experimental"); onTriggered: controller.select(appMenu.a.id) }
+        MenuItem { text: "Start"; enabled: appMenu.inst && !appMenu.busy && !appMenu.up; onTriggered: appMenu.act(() => controller.action(appMenu.a.id, "start")) }
+        MenuItem { text: "Stop"; enabled: appMenu.inst && !appMenu.busy && appMenu.up; onTriggered: appMenu.act(() => controller.action(appMenu.a.id, "stop")) }
+        MenuItem { text: "Restart"; enabled: appMenu.inst && !appMenu.busy; onTriggered: appMenu.act(() => controller.action(appMenu.a.id, "restart")) }
+        MenuItem {
+            text: "Update"; visible: appMenu.detail; height: visible ? implicitHeight : 0; enabled: appMenu.inst && !appMenu.busy
+            onTriggered: confirm.ask("Update " + appMenu.a.name, "Pull the images pinned in the registry (" + appMenu.a.version + ") and recreate the containers. Data volumes are kept.", [], "Update", false, () => controller.update(appMenu.a.id))
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: d.following && appMenu.a && d.following === appMenu.a.id ? "Stop live logs" : "Live logs"; enabled: appMenu.inst
+            onTriggered: appMenu.act(() => d.following === appMenu.a.id ? controller.stopLogs() : controller.followLogs(appMenu.a.id))
+        }
+        MenuItem { text: "Edit Compose"; enabled: appMenu.inst && !appMenu.busy; onTriggered: App.navigate("containers", "compose:" + appMenu.a.deployment.project) }
+        MenuItem { text: "Back up"; visible: appMenu.detail; height: visible ? implicitHeight : 0; enabled: appMenu.inst && !appMenu.busy; onTriggered: controller.backup(appMenu.a.id) }
+        MenuSeparator {}
+        MenuItem {
+            id: uninstallItem
+            text: "Uninstall…"; enabled: appMenu.inst && !appMenu.busy
+            contentItem: Text { text: uninstallItem.text; color: Theme.c.negative; opacity: uninstallItem.enabled ? 1 : 0.4; font.family: Theme.fontFamily; verticalAlignment: Text.AlignVCenter }
+            onTriggered: confirm.ask("Uninstall " + appMenu.a.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + appMenu.a.id + " --delete-data).", [], "Uninstall", true, () => controller.uninstall(appMenu.a.id, false))
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.margins: Theme.s5
@@ -126,31 +231,36 @@ Item {
                 clip: true
                 model: d.apps || []
                 delegate: NxCard {
+                    id: card
                     required property var modelData
+                    readonly property var stat: page.statusOf(modelData.app, modelData.state)
+                    readonly property bool current: !!page.app && page.app.id === modelData.app.id
                     width: ListView.view.width
-                    readonly property bool showsHealth: !!(modelData.state.installed && App.appHealth[modelData.app.id] && App.appHealth[modelData.app.id].overall !== "off")
-                    implicitHeight: showsHealth ? 76 : 58
-                    color: page.app && page.app.id === modelData.app.id ? Theme.c.backgroundSecondary : Theme.c.surface
-                    TapHandler { onTapped: controller.select(modelData.app.id) }
-                    ColumnLayout {
-                        anchors.fill: parent
-                        RowLayout {
-                            Text { text: modelData.app.name; color: Theme.c.text; font.pixelSize: Theme.fontTitle; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
-                            NxIconButton {
-                                readonly property bool pinned: App.favourites.some(f => f.kind === "app" && f.id === modelData.app.id)
-                                iconName: "star"; iconSize: 15; implicitWidth: 26; implicitHeight: 26
-                                active: pinned
-                                tip: pinned ? "Remove from Favourites" : "Pin to Favourites (works before installing)"
-                                onClicked: App.setFavourite("app", modelData.app.id, !pinned)
-                            }
-                            NxStatusBadge { status: modelData.state.installed ? modelData.state.status : modelData.app.status; label: modelData.state.installed ? modelData.state.status : modelData.app.status }
+                    padding: Theme.s3
+                    color: current ? Theme.c.backgroundSecondary : Theme.c.surface
+                    border.color: current ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.5) : Theme.c.border
+                    TapHandler { onTapped: controller.select(card.modelData.app.id) }
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.s3
+                        AppTile { glyph: App.appGlyph(card.modelData.app.category); dot: card.stat.key; size: 40; dotBorder: card.color }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text { text: card.modelData.app.name; color: Theme.c.text; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: card.stat.text; color: card.stat.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true; elide: Text.ElideRight }
                         }
-                        RowLayout {
-                            readonly property var h: App.appHealth[modelData.app.id]
-                            visible: !!(modelData.state.installed && h && h.overall !== "off")
-                            spacing: Theme.s1
-                            Rectangle { width: 8; height: 8; radius: 4; color: parent.h ? Theme.statusColor(parent.h.overall) : "transparent" }
-                            Text { text: parent.h ? (parent.h.overall === "ok" ? "Healthy" : parent.h.summary) : ""; color: parent.h && parent.h.overall !== "ok" ? Theme.statusColor(parent.h.overall) : Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                        NxIconButton {
+                            readonly property bool pinned: App.favourites.some(f => f.kind === "app" && f.id === card.modelData.app.id)
+                            iconName: "star"; iconSize: 15; implicitWidth: 28; implicitHeight: 28
+                            active: pinned
+                            tip: pinned ? "Remove from Favourites" : "Pin to Favourites"
+                            onClicked: App.setFavourite("app", card.modelData.app.id, !pinned)
+                        }
+                        NxIconButton {
+                            iconName: "more"; iconSize: 15; implicitWidth: 28; implicitHeight: 28
+                            tip: "Actions"
+                            onClicked: appMenu.show(card.modelData.app, card.modelData.state, false)
                         }
                     }
                 }
@@ -159,7 +269,7 @@ Item {
         NxCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            NxEmptyState { anchors.centerIn: parent; visible: !page.app; title: "Select an application"; message: "Application code lives in its own repository. NexusOS keeps the registry, pinned versions, deployment definitions and health checks." }
+            NxEmptyState { anchors.centerIn: parent; visible: !page.app; title: "Select an application" }
             ScrollView {
                 anchors.fill: parent
                 visible: !!page.app
@@ -168,62 +278,76 @@ Item {
                     width: parent.width
                     spacing: Theme.s2
                     RowLayout {
-                        Text { text: page.app ? page.app.name : ""; color: Theme.c.text; font.pixelSize: Theme.fontDisplay; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                        Layout.fillWidth: true
+                        spacing: Theme.s4
+                        AppTile { glyph: page.app ? App.appGlyph(page.app.category) : "apps"; dot: page.stat.key; size: 56; dotBorder: Theme.c.surface }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            RowLayout {
+                                spacing: Theme.s3
+                                Text { text: page.app ? page.app.name : ""; color: Theme.c.text; font.pixelSize: Theme.fontDisplay; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.maximumWidth: 420 }
+                                Rectangle {
+                                    objectName: "appStatusPill"
+                                    implicitWidth: pillRow.implicitWidth + 20
+                                    implicitHeight: 24
+                                    radius: 12
+                                    color: Qt.rgba(page.stat.tone.r, page.stat.tone.g, page.stat.tone.b, 0.14)
+                                    border.color: Qt.rgba(page.stat.tone.r, page.stat.tone.g, page.stat.tone.b, 0.45)
+                                    Row {
+                                        id: pillRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 8; height: 8; radius: 4; color: page.stat.tone
+                                            SequentialAnimation on opacity {
+                                                running: page.opRunning && page.opHere
+                                                loops: Animation.Infinite
+                                                NumberAnimation { to: 0.3; duration: 500 }
+                                                NumberAnimation { to: 1; duration: 500 }
+                                                onRunningChanged: if (!running) parent.opacity = 1
+                                            }
+                                        }
+                                        Text { text: page.stat.text; color: page.stat.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                            Text {
+                                text: page.metaLine
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight; Layout.fillWidth: true
+                            }
+                        }
                         NxButton {
+                            text: "Open"; variant: "primary"; iconName: "external"
+                            visible: !!(page.installed && page.app.gateway && page.st.urls.length)
+                            enabled: !!(page.st && page.st.status === "running")
+                            onClicked: Qt.openUrlExternally(page.openUrl)
+                        }
+                        NxButton {
+                            text: "Install"; variant: "primary"; iconName: "download"
+                            visible: !!(page.app && !page.installed && page.app.installable !== false && page.app.status !== "unavailable" && page.app.status !== "planned")
+                            enabled: !!((d.deps || []).length === 0 && !controller.busy)
+                            onClicked: page.installNow()
+                        }
+                        NxIconButton {
                             readonly property bool pinned: !!page.app && App.favourites.some(f => f.kind === "app" && f.id === page.app.id)
-                            variant: "ghost"; iconName: "star"
-                            text: pinned ? "Pinned" : "Pin to Favourites"
+                            iconName: "star"; iconSize: 17
+                            active: pinned
+                            tip: pinned ? "Remove from Favourites" : "Pin to Favourites"
                             onClicked: App.setFavourite("app", page.app.id, !pinned)
                         }
-                        NxStatusBadge { status: page.app ? page.app.status : ""; label: page.app ? page.app.status + "  ·  " + page.app.version : "" }
-                    }
-                    Text { text: page.app ? (page.app.status === "unavailable" ? page.app.status_reason : page.app.summary) : ""; wrapMode: Text.WordWrap; color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.fillWidth: true }
-                    NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
-                    // Actual Docker state (polled), the running operation, and the last one's outcome.
-                    Rectangle {
-                        visible: page.installed
-                        Layout.fillWidth: true
-                        implicitHeight: stateRow.implicitHeight + Theme.s3 * 2
-                        radius: Theme.radius
-                        color: Theme.c.background
-                        border.color: Theme.c.border
-                        RowLayout {
-                            id: stateRow
-                            anchors.fill: parent; anchors.margins: Theme.s3
-                            spacing: Theme.s4
-                            Rectangle {
-                                width: 12; height: 12; radius: 6
-                                color: Theme.statusColor(page.liveState)
-                                SequentialAnimation on opacity {
-                                    running: page.opRunning && page.opHere
-                                    loops: Animation.Infinite
-                                    NumberAnimation { to: 0.3; duration: 500 }
-                                    NumberAnimation { to: 1; duration: 500 }
-                                    onRunningChanged: if (!running) parent.opacity = 1
-                                }
-                            }
-                            ColumnLayout {
-                                spacing: 0
-                                Text { text: page.opHere && d.op.running ? d.op.title + "…" : page.cap(page.liveState); color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
-                                Text {
-                                    text: (page.opHere && d.op.running ? "Now: " + d.op.step + "  ·  " : "") + (page.st && page.st.health ? "Health check: " + page.st.health + "  ·  " : "")
-                                        + (page.st ? (page.st.services || []).filter(c => c.state === "running").length + "/" + (page.st.services || []).length + " containers running" : "")
-                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
-                                }
-                            }
-                            Item { Layout.fillWidth: true }
-                            ColumnLayout {
-                                spacing: 0
-                                readonly property var lo: page.st ? page.st.last_op : null
-                                Text {
-                                    Layout.alignment: Qt.AlignRight
-                                    text: parent.lo ? "Last: " + parent.lo.verb + " " + (parent.lo.result === "ok" ? "succeeded" : "failed") + " · " + (page.tick, page.ago(parent.lo.at)) : "No operation yet"
-                                    color: parent.lo && parent.lo.result !== "ok" ? Theme.c.negative : Theme.c.textSecondary
-                                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
-                                }
-                            }
+                        NxIconButton {
+                            objectName: "appDetailMenu"
+                            iconName: "more"; iconSize: 17
+                            tip: "Actions"
+                            onClicked: appMenu.show(page.app, page.st, true)
                         }
                     }
+                    Text { text: page.app ? (page.app.status === "unavailable" ? page.app.status_reason : page.app.summary) : ""; wrapMode: Text.WordWrap; color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.fillWidth: true; Layout.topMargin: Theme.s1 }
+                    NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
                     NxBanner {
                         kind: "error"
                         text: page.st && page.st.last_op && page.st.last_op.result === "failed" && !page.opRunning && page.st.status !== "running"
@@ -273,7 +397,7 @@ Item {
                             Repeater {
                                 model: [
                                     { id: "local", title: "This computer", icon: "lock", text: "Only on this computer" },
-                                    { id: "lan", title: "Private network", icon: "network", text: "Devices on your network (HTTPS)" },
+                                    { id: "lan", title: "Private network", icon: "network", text: "Devices on your network" },
                                     { id: "external", title: "Internet", icon: "globe", text: "Anywhere, with a public certificate" }
                                 ]
                                 Rectangle {
@@ -321,7 +445,28 @@ Item {
                             Layout.fillWidth: true
                             spacing: Theme.s2
                             Text { text: "Address"; color: Theme.c.text; font.family: Theme.fontFamily }
-                            Text { text: "https://"; color: Theme.c.textSecondary; font.family: Theme.monoFamily }
+                            // protocol picker (H2): HTTPS by default; plain HTTP only on the private network
+                            Button {
+                                id: schemeButton
+                                objectName: "schemePicker"
+                                enabled: page.accessMode === "lan" && !page.opRunning
+                                implicitHeight: Theme.controlHeight
+                                leftPadding: 10; rightPadding: 8
+                                contentItem: Row {
+                                    spacing: 4
+                                    Text { anchors.verticalCenter: parent.verticalCenter; text: page.accessScheme; color: page.accessScheme === "http://" ? Theme.c.warning : Theme.c.text; font.family: Theme.monoFamily }
+                                    NxIcon { anchors.verticalCenter: parent.verticalCenter; visible: schemeButton.enabled; name: "chevdown"; size: 13 }
+                                }
+                                background: Rectangle { radius: Theme.radiusSmall; color: schemeButton.hovered && schemeButton.enabled ? Theme.c.surfaceElevated : Theme.c.background; border.color: Theme.c.border }
+                                onClicked: schemeMenu.popup(schemeButton, 0, schemeButton.height)
+                                ToolTip.visible: hovered && !enabled && page.accessMode === "external"
+                                ToolTip.text: "Internet access is always HTTPS"
+                                Menu {
+                                    id: schemeMenu
+                                    MenuItem { text: "https://  (encrypted)"; checkable: true; checked: page.accessHttps; onTriggered: page.accessHttps = true }
+                                    MenuItem { text: "http://  (not encrypted)"; checkable: true; checked: !page.accessHttps; onTriggered: page.accessHttps = false }
+                                }
+                            }
                             NxTextField {
                                 Layout.fillWidth: true
                                 text: page.accessHost
@@ -333,39 +478,26 @@ Item {
                                 text: "Apply access"
                                 variant: "primary"
                                 enabled: page.accessChanged && !page.opRunning && page.accessHost.length > 0
-                                onClicked: confirm.ask("Change access to " + page.app.name, "The container ports stay on 127.0.0.1. The Gateway route is saved as pending: approve and apply it on the Gateway page.", [page.accessSummary], "Apply", page.accessMode === "external", () => controller.setAccess(page.app.id, page.accessMode, page.accessHost))
+                                onClicked: confirm.ask("Change access to " + page.app.name, "The container ports stay on 127.0.0.1. The Gateway route is saved as pending: approve and apply it on the Gateway page.", [page.accessSummary], "Apply", page.accessMode === "external", () => controller.setAccess(page.app.id, page.accessMode, page.accessHost, page.accessMode === "external" || page.accessHttps))
                             }
+                        }
+                        NxBanner {
+                            objectName: "httpWarning"
+                            kind: "warning"
+                            text: !!(page.app && page.app.gateway) && page.accessMode === "lan" && !page.accessHttps
+                                ? "HTTP is not encrypted: passwords and data sent to " + page.app.name + " can be read by others on the network." : ""
                         }
                         NxButton {
                             visible: page.installed && page.accessChanged && page.accessMode === "local"
                             text: "Make it local only (remove the Gateway route)"
                             enabled: !page.opRunning
-                            onClicked: confirm.ask("Remove network access to " + page.app.name, "The Gateway route is deleted; apply the Gateway configuration afterwards to stop serving it.", [], "Remove", true, () => controller.setAccess(page.app.id, "local", ""))
+                            onClicked: confirm.ask("Remove network access to " + page.app.name, "The Gateway route is deleted; apply the Gateway configuration afterwards to stop serving it.", [], "Remove", true, () => controller.setAccess(page.app.id, "local", "", true))
                         }
-                    }
-                    RowLayout {
-                        visible: !!(page.app && page.app.status !== "unavailable")
-                        NxButton { text: "Install"; variant: "primary"; visible: !!(!(page.st && page.st.installed)); enabled: !!((d.deps || []).length === 0 && !controller.busy)
-                            onClicked: confirm.ask("Install " + page.app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-                                (d.setup || []).map(step => "first: " + step).concat(["project: " + page.app.deployment.project, page.app.deployment.source_repo ? "source: " + page.app.deployment.source_repo + " @ " + page.app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + page.app.ports.filter(p => !(d.components || []).some(c => page.chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (page.app.resources.memory || "unknown"), page.webOff ? "access: this computer only" : page.accessSummary])
-                                    .concat((d.components || []).map(c => c.label + ": " + (page.chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
-                                    .concat((d.replaces || []).map(n => "replaces " + n + " (removed; " + (page.webOff ? "its data is kept" : "its data is moved here") + ")"))
-                                    .concat(page.toAdd.map(n => "download model: " + n)), "Install", false, () => controller.installWithAccess(page.app.id, page.toAdd, page.webOff ? "local" : page.accessMode, page.accessHost, page.chosen)) }
-                        NxButton { text: "Open in window"; variant: "primary"; iconName: "popout"; visible: !!(page.st && page.st.installed && page.app.gateway && page.st.urls.length); enabled: page.st && page.st.status === "running"; onClicked: App.openWindow("app", page.app.id) }
-                        NxButton { text: "Start"; visible: page.installed; enabled: !page.opRunning && !page.upish; onClicked: controller.action(page.app.id, "start") }
-                        NxButton { text: "Stop"; visible: page.installed; enabled: !page.opRunning && page.upish; onClicked: controller.action(page.app.id, "stop") }
-                        NxButton { text: "Restart"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.action(page.app.id, "restart") }
-                        NxButton { text: "Update"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Update " + page.app.name, "Pull the images pinned in the registry (" + page.app.version + ") and recreate the containers. Data volumes are kept.", [], "Update", false, () => controller.update(page.app.id)) }
-                        NxButton { text: d.following === (page.app ? page.app.id : "-") ? "Stop logs" : "Live logs"; iconName: "terminal"; visible: page.installed; onClicked: d.following === page.app.id ? controller.stopLogs() : controller.followLogs(page.app.id) }
-                        NxButton { text: "Edit Compose"; iconName: "code"; visible: page.installed; enabled: !page.opRunning
-                            onClicked: App.navigate("containers", "compose:" + page.app.deployment.project) }
-                        NxButton { text: "Back up"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.backup(page.app.id) }
-                        NxButton { text: "Uninstall"; variant: "danger"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
                     }
                     // the running (or last) operation: phase, percentage, live output (kept after it ends)
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: !!(d.op && page.app && d.op.app === page.app.id)
+                        visible: !!(d.op && page.app && d.op.app === page.app.id && (d.op.running || d.op.ok === false))
                         Text {
                             text: !d.op ? "" : d.op.running ? (d.op.title || "Working") + " — " + d.op.step + (d.op.detail && d.op.percent >= 0 ? " — " + d.op.detail : "")
                                 : d.op.ok ? (d.op.title || "Operation") + " finished: " + d.op.step + (d.op.ended ? "  ·  " + (page.tick, page.ago(d.op.ended)) : "")

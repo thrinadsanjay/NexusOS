@@ -249,4 +249,4 @@ def test_editor_page_wiring():
         assert f"controller.{slot}(" in editor
     page = (root / "containers" / "Page.qml").read_text()
     assert 'intent.startsWith("compose:")' in page and "controller.openEditor(" in page
-    assert '"compose:" + page.app.deployment.project' in (root / "applications" / "Page.qml").read_text()
+    assert '"compose:" + appMenu.a.deployment.project' in (root / "applications" / "Page.qml").read_text()

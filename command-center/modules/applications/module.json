@@ -4,7 +4,7 @@
   "order": 60,
   "icon": "applications-other",
   "glyph": "apps",
-  "category": "infrastructure",
+  "category": "apps",
   "description": "Optional Nexus applications: registry and lifecycle",
   "blurb": "Install and run self-hosted Nexus apps",
   "window": true,

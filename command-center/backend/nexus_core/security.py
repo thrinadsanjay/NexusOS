@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import grp
+import re
+from pathlib import Path
 
 from pydantic import BaseModel
 
@@ -111,3 +113,333 @@ def overview() -> list[Check]:
         )
     )
     return checks
+
+
+# ------------------------------------------------------------------ firewall (ufw)
+# well-known services, so a port list reads as names
+SERVICES = {
+    22: "SSH",
+    53: "DNS",
+    80: "HTTP",
+    443: "HTTPS",
+    631: "Printing (CUPS)",
+    3000: "Web app",
+    3389: "Remote desktop (RDP)",
+    5353: "mDNS (local names)",
+    5900: "VNC",
+    8080: "Web app",
+    11434: "Ollama API",
+}
+UFW_PROFILES = {
+    "openssh": [(22, "tcp")],
+    "nginx full": [(80, "tcp"), (443, "tcp")],
+    "nginx http": [(80, "tcp")],
+    "nginx https": [(443, "tcp")],
+    "cups": [(631, "tcp")],
+}
+LAN_NETS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+LOOPBACK = ("127.", "::1")
+
+
+def _ports_of(target: str) -> list[tuple[int, int, str]] | None:
+    """ufw "To" column -> [(first, last, proto or "")]; None when it is not a port rule."""
+    spec = target.split(" on ")[0].replace("(v6)", "").strip()
+    if spec.lower() in UFW_PROFILES:
+        return [(p, p, proto) for p, proto in UFW_PROFILES[spec.lower()]]
+    if spec.lower().startswith("anywhere"):
+        return [(1, 65535, "")]
+    m = re.fullmatch(r"([\d,:]+)(?:/(tcp|udp))?", spec)
+    if not m:
+        return None
+    out = []
+    for part in m.group(1).split(","):
+        lo, _, hi = part.partition(":")
+        out.append((int(lo), int(hi or lo), m.group(2) or ""))
+    return out
+
+
+def parse_ufw(verbose: str, numbered: str = "") -> dict:
+    """``ufw status verbose`` (+ ``numbered``) -> {active, logging, defaults, rules}."""
+    active = bool(re.search(r"^Status:\s*active", verbose, re.M))
+    logging = (re.search(r"^Logging:\s*(.+)$", verbose, re.M) or [None, ""])[1]
+    defaults = {}
+    m = re.search(r"^Default:\s*(.+)$", verbose, re.M)
+    if m:
+        for policy, chain in re.findall(r"(\w+) \((\w+)\)", m.group(1)):
+            defaults[chain] = policy
+    rules = []
+    for line in numbered.splitlines():
+        m = re.match(r"\[\s*(\d+)\]\s+(.*)$", line)
+        if not m:
+            continue
+        cols = re.split(r"\s{2,}", m.group(2).strip())
+        if len(cols) < 3:
+            continue
+        to, action, source = cols[0], cols[1], cols[2]
+        rules.append(
+            {
+                "number": int(m.group(1)),
+                "text": " ".join(m.group(2).split()),
+                "to": to,
+                "action": action.split()[0].lower(),  # allow | deny | reject | limit
+                "direction": "out" if action.upper().endswith(" OUT") else "in",
+                "from": source,
+                "v6": "(v6)" in to or "(v6)" in source,
+                "lan": any(source.startswith(n) for n in LAN_NETS),
+                "comment": cols[3].lstrip("# ") if len(cols) > 3 else "",
+            }
+        )
+    return {"active": active, "logging": logging.strip(), "defaults": defaults, "rules": rules}
+
+
+def port_firewall(port: int, proto: str, address: str, fw: dict | None) -> str:
+    """Whether other machines get through the firewall to a listener:
+    local (loopback only) | off (firewall inactive) | allowed | lan | blocked (default policy) |
+    denied (a deny/reject rule: ufw takes the first matching rule, so adding an allow does not help) |
+    unknown."""
+    if address.startswith(LOOPBACK) or address.startswith("127"):
+        return "local"
+    if not fw or "active" not in fw:
+        return "unknown"
+    if not fw["active"]:
+        return "off"
+    proto = proto.replace("6", "")
+    for rule in fw["rules"]:
+        if rule["direction"] != "in" or rule["v6"]:
+            continue
+        ports = _ports_of(rule["to"])
+        if not ports or not any(lo <= port <= hi and (not p or p == proto) for lo, hi, p in ports):
+            continue
+        if rule["action"] in ("allow", "limit"):
+            return "lan" if rule["lan"] else "allowed"
+        return "denied"
+    return "allowed" if fw["defaults"].get("incoming") == "allow" else "blocked"
+
+
+def ports_with_firewall(fw: dict | None) -> list[dict]:
+    """Listening ports (one row per port and protocol) with service name and firewall state."""
+    rows: dict[tuple[str, str], dict] = {}
+    for p in listening_ports():
+        if not p["port"].isdigit():
+            continue
+        proto = p["proto"].replace("6", "")
+        key = (proto, p["port"])
+        row = rows.setdefault(
+            key,
+            {"proto": proto, "port": int(p["port"]), "addresses": [], "exposed": False},
+        )
+        row["addresses"].append(p["address"])
+        row["exposed"] = row["exposed"] or p["exposed"]
+    out = []
+    for row in rows.values():
+        addr = next((a for a in row["addresses"] if not a.startswith(LOOPBACK)), row["addresses"][0])
+        row["service"] = SERVICES.get(row["port"], "")
+        row["scope"] = (
+            "This computer"
+            if not row["exposed"]
+            else "All networks"
+            if addr in ("0.0.0.0", "*", "::", "[::]")  # noqa: S104 -- classifying, not binding
+            else addr
+        )
+        row["firewall"] = port_firewall(row["port"], row["proto"], addr if row["exposed"] else "127.0.0.1", fw)
+        out.append(row)
+    return sorted(out, key=lambda r: (not r["exposed"], r["port"], r["proto"]))
+
+
+def firewall(prompt: bool = False) -> dict:
+    """{installed, locked?, denied?, active, logging, defaults, rules} (read through the agent)."""
+    from nexus_core import network
+
+    raw = network.firewall_status(prompt=prompt)
+    out = {k: raw.get(k) for k in ("installed", "locked", "denied") if k in raw}
+    if raw.get("installed") and not raw.get("locked") and not raw.get("denied") and raw.get("output"):
+        out.update(parse_ufw(raw.get("output", ""), raw.get("numbered", "")))
+    return out
+
+
+# ------------------------------------------------------------------ other protections (read-only)
+def _read(path: str) -> str:
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def mac_status() -> dict:
+    """Mandatory access control: AppArmor (Ubuntu) and SELinux."""
+    aa_enabled = _read("/sys/module/apparmor/parameters/enabled").strip() == "Y"
+    profiles = _read("/sys/kernel/security/apparmor/profiles")
+    enforce = complain = None
+    if profiles:
+        enforce = profiles.count("(enforce)")
+        complain = profiles.count("(complain)")
+    selinux = None
+    if Path("/sys/fs/selinux").is_dir():
+        mode = _read("/sys/fs/selinux/enforce").strip()
+        selinux = "enforcing" if mode == "1" else "permissive" if mode == "0" else "unknown"
+    return {
+        "apparmor": {"enabled": aa_enabled, "enforce": enforce, "complain": complain},
+        "selinux": selinux,  # None: not used on this system
+    }
+
+
+def _sshd_options(root: str = "/etc/ssh") -> dict[str, str]:
+    """sshd uses the first value it reads; Include'd sshd_config.d files come first on Ubuntu."""
+    opts: dict[str, str] = {}
+    base = Path(root)
+    files = [*sorted((base / "sshd_config.d").glob("*.conf")), base / "sshd_config"]
+    for f in files:
+        try:
+            text = f.read_text(errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            line = line.split("#", 1)[0].strip()
+            low = line.lower()
+            if low.startswith("match "):
+                break  # options after Match apply to some connections only
+            if not line or low.startswith("include "):
+                continue
+            key, _, value = line.replace("=", " ", 1).partition(" ")
+            opts.setdefault(key.lower(), value.strip())
+    return opts
+
+
+def ssh_status(root: str = "/etc/ssh") -> dict:
+    installed = Path(root, "sshd_config").exists()
+    active = installed and runner.run(["systemctl", "is-active", "--quiet", "ssh"], timeout=5).returncode == 0
+    opts = _sshd_options(root) if installed else {}
+    return {
+        "installed": installed,
+        "active": active,
+        "port": opts.get("port", "22"),
+        "root_login": opts.get("permitrootlogin", "prohibit-password"),
+        "passwords": opts.get("passwordauthentication", "yes"),
+        "keys": opts.get("pubkeyauthentication", "yes"),
+    }
+
+
+def updates_status() -> dict:
+    periodic = ""
+    for f in sorted(Path("/etc/apt/apt.conf.d").glob("*")) if Path("/etc/apt/apt.conf.d").is_dir() else []:
+        periodic += _read(str(f))
+    auto = bool(re.search(r'APT::Periodic::Unattended-Upgrade\s+"1"', periodic))
+    pending = security = None
+    check = runner.run(["/usr/lib/update-notifier/apt-check"], timeout=60)
+    m = re.match(r"(\d+);(\d+)", (check.stderr or check.stdout).strip())
+    if check.found and m:
+        pending, security = int(m.group(1)), int(m.group(2))
+    stamp = Path("/var/lib/apt/periodic/update-success-stamp")
+    return {
+        "unattended": auto,
+        "unattended_installed": runner.which("unattended-upgrade") is not None,
+        "pending": pending,
+        "security": security,
+        "reboot": Path("/var/run/reboot-required").exists(),
+        "last_refresh": stamp.stat().st_mtime if stamp.exists() else None,
+    }
+
+
+def boot_and_disk() -> dict:
+    sb = runner.run(["mokutil", "--sb-state"], timeout=10)
+    secure_boot = None
+    if sb.found:
+        text = (sb.stdout + sb.stderr).lower()
+        secure_boot = True if "secureboot enabled" in text else False if "disabled" in text else None
+    src = runner.run(["findmnt", "-no", "SOURCE", "/"], timeout=5).stdout.strip()
+    encrypted = None
+    if src.startswith("/dev/"):
+        chain = runner.run(["lsblk", "-nso", "TYPE", src], timeout=5)
+        if chain.ok:
+            encrypted = "crypt" in chain.stdout.split()
+    return {"secure_boot": secure_boot, "root_encrypted": encrypted}
+
+
+def sudo_members() -> list[str]:
+    return sorted(set(_group_members("sudo")) | set(_group_members("admin")))
+
+
+def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, boot: dict) -> list[dict]:
+    """Overview tiles: {id (the tab), title, state ok|warning|failed|info|unknown, detail}."""
+    tiles = []
+    if fw.get("installed") is False:
+        tiles.append({"id": "firewall", "title": "Firewall", "state": "warning", "detail": "ufw is not installed"})
+    elif "active" not in fw:
+        tiles.append({"id": "firewall", "title": "Firewall", "state": "unknown", "detail": "Unlock to read"})
+    else:
+        tiles.append(
+            {
+                "id": "firewall",
+                "title": "Firewall",
+                "state": "ok" if fw["active"] else "failed",
+                "detail": f"On · {len([r for r in fw['rules'] if not r['v6']])} rules" if fw["active"] else "Off",
+            }
+        )
+    open_ = [p for p in ports if p["exposed"] and p["firewall"] in ("allowed", "lan", "off")]
+    tiles.append(
+        {
+            "id": "ports",
+            "title": "Open ports",
+            "state": "warning" if any(p["firewall"] in ("allowed", "off") for p in open_) else "ok",
+            "detail": f"{len(open_)} reachable from the network" if open_ else "None reachable from the network",
+        }
+    )
+    aa = mac["apparmor"]
+    tiles.append(
+        {
+            "id": "protection",
+            "title": "App protection",
+            "state": "ok" if aa["enabled"] or mac["selinux"] == "enforcing" else "warning",
+            "detail": "AppArmor on" + (f" · {aa['enforce']} profiles enforced" if aa["enforce"] is not None else "")
+            if aa["enabled"]
+            else f"SELinux {mac['selinux']}"
+            if mac["selinux"]
+            else "Off",
+        }
+    )
+    if not ssh["active"]:
+        tiles.append({"id": "ssh", "title": "SSH server", "state": "ok", "detail": "Not running"})
+    else:
+        weak = ssh["root_login"] == "yes" or ssh["passwords"] == "yes"
+        tiles.append(
+            {
+                "id": "ssh",
+                "title": "SSH server",
+                "state": "warning" if weak else "ok",
+                "detail": f"Port {ssh['port']} · "
+                + ("passwords allowed" if ssh["passwords"] == "yes" else "keys only"),
+            }
+        )
+    sec = updates["security"]
+    tiles.append(
+        {
+            "id": "updates",
+            "title": "Updates",
+            "state": "warning" if sec or updates["reboot"] else "ok" if updates["unattended"] else "info",
+            "detail": f"{sec} security updates waiting"
+            if sec
+            else "Restart needed"
+            if updates["reboot"]
+            else "Automatic security updates"
+            if updates["unattended"]
+            else "Automatic updates off",
+        }
+    )
+    enc, sb = boot["root_encrypted"], boot["secure_boot"]
+    tiles.append(
+        {
+            "id": "privileges",
+            "title": "Disk and boot",
+            "state": "ok" if enc and sb is not False else "info" if enc is None and sb is None else "warning",
+            "detail": " · ".join(
+                x
+                for x in (
+                    "Disk encrypted" if enc else "Disk not encrypted" if enc is False else "",
+                    "Secure Boot on" if sb else "Secure Boot off" if sb is False else "",
+                )
+                if x
+            )
+            or "Not known",
+        }
+    )
+    return tiles

@@ -54,7 +54,7 @@ QML pages (modules/<id>/Page.qml)  ──slots/props──►  module controller
 | 10 | Files | `files` (KIO, Dolphin, Baloo, Ark) | Implemented; KIO operations **Experimental** |
 | 11 | Nexus AI | `ollama`, `chat` | Implemented (API mocked in tests); **Experimental** against a real Ollama |
 | 12 | Notifications | `notifications` | Implemented (dedupe, preferences) |
-| 13 | Security | `security` | Implemented |
+| 13 | Security | `security` + agent `firewall.*` | Implemented (ufw parsing and rule changes tested with mocked commands) |
 | 14 | Activity History | `activity` | Implemented |
 
 Global search / command palette: **Ctrl+K** (or Ctrl+Shift+P). Pages, settings,
@@ -90,9 +90,12 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
 
 ## Navigation panel and separate windows
 
-* **Two levels:** a category rail (Favourites, Home, System, Workspace, Infrastructure, AI;
-  each module names its `category` and a one-line `blurb` in `module.json`) and a pages panel
-  listing that category's pages with their descriptions.
+* **Two levels:** a category rail (Favourites, Home, System, Workspace, Infrastructure,
+  NexusApps; each module names its `category` and a one-line `blurb` in `module.json`) and a
+  pages panel listing that category's pages with their descriptions. Home holds the dashboard
+  only; Activity History is under System. **NexusApps** lists Nexus Applications (the catalogue),
+  the Nexus AI chat when available, and every installed application: clicking one opens its card
+  in place, the pop-out button opens its web interface in a window.
 * **Favourites:** the star next to a page, right-click → *Pin to Favourites*, or the star on a
   Nexus Application card pins it, installed or not (stored as `ui.favourites`). Pinned items are
   listed under *Favourites* and as icons under the category rail, so they are one click away
@@ -191,12 +194,41 @@ later on the same page (`nexus apps install <id> --access local|lan|external --h
 | Choice | What happens |
 |---|---|
 | This computer (default) | Ports on 127.0.0.1 only; no Gateway route (an existing one is deleted). |
-| Private network | A Gateway route (NGINX on the host) with an internal-CA certificate; only loopback and private (RFC 1918 / ULA) addresses are let in. |
-| Internet | A Gateway route with a Let's Encrypt certificate for a public DNS name. Offered only for applications with their own sign-in. |
+| Private network | A Gateway route (NGINX on the host); only loopback and private (RFC 1918 / ULA) addresses are let in. The address field's protocol picker chooses `https://` (default, internal-CA certificate, HTTP redirected) or `http://` (no certificate, unencrypted: the page warns). |
+| Internet | A Gateway route with a Let's Encrypt certificate for a public DNS name; always HTTPS. Offered only for applications with their own sign-in. |
 
 Container ports are never published beyond 127.0.0.1, whatever the choice: external access never
 means exposing Docker ports. Routes are saved as *pending*; approve and apply them on the Gateway
 page.
+
+### Page layout
+
+Each card shows the application's icon with a status dot, its name and status (e.g. *Running ·
+Healthy*), the favourite star and a ⋮ menu (Start, Stop, Restart, Live logs, Edit Compose,
+Uninstall…). The detail header repeats the icon, a status pill and a meta line (version,
+containers running, installed and last operation), with **Open** (the Gateway address when
+published, else the local web port), ☆ and ⋮ (Open in window, Start, Stop, Restart, Update,
+Live logs, Edit Compose, Back up, Uninstall…; actions that do not apply are disabled). The
+operation panel appears only while an operation runs or after one failed.
+
+## Security
+
+Tabs: **Overview** (tiles for the firewall, open ports, app protection, SSH, updates, disk and
+boot; a tile opens its tab), **Firewall**, **Open ports**, **App protection** (AppArmor,
+SELinux, Secure Boot, disk encryption), **SSH** (server, port, root and password sign-in, read
+from `sshd_config` with the first-value-wins rule), **Updates** (automatic security updates,
+waiting updates from `apt-check`, restart needed) and **Privileges** (admin helper, polkit,
+docker group, Secret Service, administrators).
+
+* **Firewall:** on/off, default policies, the numbered ufw rules (IPv4; delete per rule) and an
+  *Add rule* form. `ufw status` needs root: the page asks to unlock. Every change goes through
+  the admin helper (`firewall.set`, polkit, audited). A rule is deleted only if it still reads
+  as shown (numbers shift when rules change).
+* **Open ports:** each listening port with its service, where it listens and whether other
+  machines get through the firewall: *This computer only*, *Allowed · local network*, *Allowed ·
+  anywhere*, *Blocked* (default policy), *Blocked by a rule* or *Firewall off* (ufw takes the
+  first matching rule). A blocked port has **Allow ▾** → *From the local network* (rules for
+  10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16) or *From anywhere* (confirmed).
 
 ## Compose editor
 

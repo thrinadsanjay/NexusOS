@@ -88,9 +88,10 @@ ApplicationWindow {
     // Show a page here. Separate windows open only from the system (application menu, KRunner)
     // or on request: the "open in new window" buttons and menu entries.
     function navigate(pageId, intent) {
-        if (pageId === currentPage && !intent) return
+        if (pageId === currentPage && !intent && !currentApp) return
         if (Standalone && pageId !== currentPage) { App.openWindowWith("page", pageId, intent || ""); return }  // a page link in a separate window
         pendingIntent = intent || ""
+        currentApp = pageId === "applications" && pendingIntent.startsWith("app:") ? pendingIntent.slice(4) : ""
         if (pageId === currentPage) loadPage()
         else currentPage = pageId
     }
@@ -102,6 +103,7 @@ ApplicationWindow {
     }
 
     // Open a Nexus Application: its own window when installed with a web interface, else its card.
+    property string currentApp: ""   // the installed application whose card is open (NexusApps)
     function openApp(appId) {
         navigate("applications", "app:" + appId)
     }
@@ -167,6 +169,7 @@ ApplicationWindow {
                     : App.modules.filter(m => (m.category || "home") === browse).map(m => ({
                         kind: "page", id: m.id, title: m.title, glyph: m.glyph || "info",
                         subtitle: m.blurb || m.description || "", available: true, hint: "" }))
+                        .concat(browse === "apps" ? App.installedApps : [])
                 Layout.preferredWidth: Theme.railWidth + (docked ? Theme.sidebarWidth : 0)
 
                 function toggle() {
@@ -413,7 +416,8 @@ ApplicationWindow {
                                 width: nav.width - nav.leftMargin - nav.rightMargin
                                 height: 58
                                 padding: 0
-                                highlighted: modelData.kind === "page" && modelData.id === window.currentPage
+                                highlighted: modelData.kind === "page" ? modelData.id === window.currentPage && !(modelData.id === "applications" && window.currentApp)
+                                    : window.currentPage === "applications" && modelData.id === window.currentApp
                                 Accessible.name: modelData.title
                                 onClicked: sideSlot.launch(modelData)
                                 TapHandler {
