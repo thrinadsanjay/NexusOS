@@ -22,7 +22,7 @@ KCM.SimpleKCM {
     readonly property var names: ({
         logo: i18n("NexusOS (Command Center)"), home: i18n("Show Desktop"), files: i18n("Nexus Vault (files)"), terminal: i18n("Nexus Shell (terminal)"),
         containers: i18n("Containers"), vms: i18n("Virtual Machines"), cloud: i18n("Cloud Platform"), ai: i18n("AI Assistant"),
-        browser: i18n("Nexus Navigator (web browser)"), editor: i18n("Nexus Forge (text editor)"), monitor: i18n("Nexus Pulse (system monitor)"), settings: i18n("Nexus Control (settings)"),
+        browser: i18n("Nexus Navigator (web browser)"), editor: i18n("Nexus Code (text editor)"), monitor: i18n("Nexus Pulse (system monitor)"), settings: i18n("Nexus Control (settings)"),
         more: i18n("All shortcuts (expand)")
     })
     readonly property var all: Object.keys(names)

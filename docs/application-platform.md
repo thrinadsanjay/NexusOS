@@ -10,7 +10,7 @@ health checks, gateway metadata and integration contracts.
 
 | App | Source (pinned) | What the source actually is | Status |
 |-----|-----------------|-----------------------------|--------|
-| Private Cloud | `thrinadsanjay/ForgeCloud` release `main` | "Forge" self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | experimental |
+| Private Cloud | `thrinadsanjay/ForgeCloud` release `main` | "Forge" (now Nexus Forge) self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | experimental |
 | NexusOps | `thrinadsanjay/NexusOps` release `main` | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP | experimental |
 | Cloud Desktop | `thrinadsanjay/CloudDesk` release `main` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
 | Open WebUI (separate) | — | replaced by Nexus AI, which includes it | unavailable |
@@ -19,8 +19,10 @@ health checks, gateway metadata and integration contracts.
 
 Notes taken from the source, not invented:
 
-* **Private Cloud** — KVM/libvirt provider, container lifecycle beyond Proxmox and Cloud
-  Desktop integration are not in the ForgeCloud code yet; the registry says so.
+* **Private Cloud** — the pinned release is Proxmox VE only. ForgeCloud's development branch
+  (renamed Nexus Forge) adds a KVM/libvirt provider over SSH; it reaches NexusOS when the pin
+  moves to the first Nexus Forge release. Container lifecycle beyond Proxmox and Cloud Desktop
+  integration are not in the code yet; the registry says so.
 * **NexusOps** — the release never mounts the Docker socket (NexusOps' "manage compose
   services" feature is therefore unavailable); the NexusOS override publishes everything on
   loopback, and its secrets are generated. Its DHCP service uses host

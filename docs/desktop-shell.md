@@ -121,7 +121,7 @@ switcher. The list is `desktop/apps/app-names.conf` (installed as
 | Konsole | Nexus Shell |
 | Falkon | Nexus Navigator |
 | Dolphin | Nexus Vault |
-| Kate | Nexus Forge |
+| Kate | Nexus Code |
 | Ark | Nexus Pack |
 | Gwenview | Nexus Lens |
 | Okular | Nexus Docs |
