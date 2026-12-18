@@ -89,6 +89,13 @@ All notable changes to NexusOS are documented here. The format follows
   (`main` b95faec, sha-b09a0de), NexusOps (`main` 7a0df1b, sha-d1ea7ab) and Private Cloud
   (ForgeCloud `main` 4602175, sha-924e6ec) are installable
   again from their release branches; Cloud Desktop data now lives in the `clouddesk-*` volumes.
+- **Kate is now *Nexus Code*** (it was *Nexus Forge*): ForgeCloud, the Private Cloud portal, is
+  renamed *Nexus Forge*, and two NexusOS names must not collide. The registry entry reads
+  "Private Cloud (Nexus Forge)". It stays pinned to the current ForgeCloud release (4602175,
+  Proxmox VE only) until the first Nexus Forge release is published; moving the pin then also
+  means `NEXUS_FORGE_ADMIN_PASSWORD` instead of `FORGE_ADMIN_PASSWORD`, service `nexus-forge` in
+  `compose.nexusos.yaml`, backup volume `nexus-forge-db`, and the new KVM/libvirt provider
+  (capability `kvm-provider`, permission `network:ssh-hypervisors`).
 
 ### Added
 - **Image releases for Nexus Applications**: an app's `main` branch
@@ -134,7 +141,7 @@ All notable changes to NexusOS are documented here. The format follows
   packages, tested end to end. The Containers page now prefers the user's rootless daemon over
   the system socket, and its "permission denied" hint shows the setup command.
 - **NexusOS application names**: Konsole is shown as *Nexus Shell*, Falkon *Nexus Navigator*,
-  Dolphin *Nexus Vault*, Kate *Nexus Forge*, Ark *Nexus Pack*, Gwenview *Nexus Lens*, Okular
+  Dolphin *Nexus Vault*, Kate *Nexus Code*, Ark *Nexus Pack*, Gwenview *Nexus Lens*, Okular
   *Nexus Docs*, Spectacle *Nexus Snap*, System Monitor *Nexus Pulse* and System Settings
   *Nexus Control*, in menus, the launcher and KRunner. The upstream names still find them. The
   packages are not modified: renamed copies of the `.desktop` files, regenerated on every update.

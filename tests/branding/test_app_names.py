@@ -62,7 +62,7 @@ def test_only_installed_apps_and_stale_copies_removed(tmp_path):
 
 def test_invalid_ids_are_skipped(tmp_path):
     names = tmp_path / "names.conf"
-    names.write_text("../evil|Bad\n$(id)|Bad\n# comment\n\norg.kde.kate|Nexus Forge\n")
+    names.write_text("../evil|Bad\n$(id)|Bad\n# comment\n\norg.kde.kate|Nexus Code\n")
     (tmp_path / "src").mkdir()
     (tmp_path / "src/org.kde.kate.desktop").write_text("[Desktop Entry]\nName=Kate\nExec=kate\n")
     out = _run(tmp_path, names)
@@ -73,6 +73,8 @@ def test_names_table_uses_the_chosen_names():
     table = dict(line.split("|", 1) for line in NAMES.read_text().splitlines() if line and not line.startswith("#"))
     assert table["org.kde.konsole"] == "Nexus Shell"
     assert table["org.kde.falkon"] == "Nexus Navigator"
+    # "Nexus Forge" is the Private Cloud portal's name, so the editor is Nexus Code.
+    assert table["org.kde.kate"] == "Nexus Code"
     assert table["org.kde.dolphin"] == "Nexus Vault"
     assert all(name.startswith("Nexus ") for name in table.values())
 

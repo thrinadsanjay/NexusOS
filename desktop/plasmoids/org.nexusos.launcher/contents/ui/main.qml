@@ -46,7 +46,7 @@ PlasmoidItem {
         cloud: { title: i18n("Cloud Platform"), description: i18n("Nexus applications and gateway"), icon: "cloud", desktop: ["org.nexusos.cloud"] },
         ai: { title: i18n("AI Assistant"), description: i18n("Local models with Ollama"), icon: "ai", desktop: ["org.nexusos.ai-assistant"] },
         browser: { title: i18n("Nexus Navigator"), description: i18n("Web browser"), icon: "browser", desktop: ["firefox", "org.mozilla.firefox", "chromium", "org.kde.falkon"] },
-        editor: { title: i18n("Nexus Forge"), description: i18n("Text and code editor"), icon: "editor", desktop: ["org.kde.kate"] },
+        editor: { title: i18n("Nexus Code"), description: i18n("Text and code editor"), icon: "editor", desktop: ["org.kde.kate"] },
         monitor: { title: i18n("Nexus Pulse"), description: i18n("Processes and resources"), icon: "monitor", desktop: ["org.kde.plasma-systemmonitor"] },
         settings: { title: i18n("Nexus Control"), description: i18n("System settings"), icon: "settings", desktop: ["systemsettings"] },
         more: { title: i18n("All shortcuts"), description: i18n("Show every shortcut with its name"), icon: "more", action: "expand" }
