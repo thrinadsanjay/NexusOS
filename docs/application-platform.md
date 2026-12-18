@@ -13,9 +13,9 @@ health checks, gateway metadata and integration contracts.
 | Private Cloud | `thrinadsanjay/ForgeCloud` release `main` | "Forge" self-service portal, Node.js + PostgreSQL, port 4100, `/health`; **Proxmox VE provider only** | experimental |
 | NexusOps | `thrinadsanjay/NexusOps` release `main` | IPAM/DNS/DHCP/LDAP/PKI/SMTP platform; FastAPI + Celery + Postgres + Redis + OpenLDAP | experimental |
 | Cloud Desktop | `thrinadsanjay/CloudDesk` release `main` | guacamole-lite Node gateway + guacd → RDP → host `xrdp 127.0.0.1:3389` (rootless Docker, `10.0.2.2`) | experimental |
-| Open WebUI | `ghcr.io/open-webui/open-webui:v0.13.3` | upstream image | available |
+| Open WebUI (separate) | — | replaced by Nexus AI, which includes it | unavailable |
 | Ansible UI | `thrinadsanjay/AnsibleUI` release `main` | FastAPI app; Ansible runs in the container (local mode) or on an SSH server (remote mode) | experimental |
-| Ollama | `ollama/ollama:0.40.22` | upstream image; API on `127.0.0.1:11434`; models chosen with checkboxes | available |
+| Nexus AI (`ollama`) | `ollama/ollama:0.40.22` + `ghcr.io/open-webui/open-webui:v0.13.3` | one project and network; Open WebUI → `http://ollama:11434`; API on `127.0.0.1:11434`, web chat on `127.0.0.1:3000`; models chosen with checkboxes | available |
 
 Notes taken from the source, not invented:
 

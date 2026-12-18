@@ -591,3 +591,15 @@ def test_install_refuses_a_release_that_builds(mini_registry, monkeypatch):
     with pytest.raises(NexusError, match="cannot be deployed"):
         lifecycle.install("hello", root=mini_registry)
     assert "up" not in actions, "nothing starts when the release breaks the rules"
+
+
+def test_port_shared_with_another_installed_app_blocks_install_and_update(monkeypatch):
+    nexus_ai, separate = registry.get("ollama"), registry.get("open-webui")
+    monkeypatch.setattr(lifecycle, "installed_ids", lambda: ["ollama", "open-webui"])
+    problems = lifecycle.port_conflicts(nexus_ai)
+    assert len(problems) == 1 and separate.name in problems[0] and "3000" in problems[0]
+    with pytest.raises(DependencyMissingError, match="cannot update Nexus AI") as exc:
+        lifecycle.update("ollama")
+    assert "uninstall it first" in exc.value.hint
+    monkeypatch.setattr(lifecycle, "installed_ids", lambda: ["ollama"])
+    assert lifecycle.port_conflicts(nexus_ai) == []

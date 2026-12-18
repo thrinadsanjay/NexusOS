@@ -219,12 +219,21 @@ def test_targets_offer_published_ports_with_app_hints():
     st = _containers(
         {"name": "nexus-open-webui-open-webui-1", "state": "running", "ports": ["127.0.0.1:3000->8080/tcp"]},
         {"name": "nexus-ollama-ollama-1", "state": "running", "ports": ["127.0.0.1:11434->11434/tcp"]},
+        {"name": "nexus-ollama-open-webui-1", "state": "running", "ports": ["127.0.0.1:3000->8080/tcp"]},
         {"name": "My_App", "state": "running", "ports": ["0.0.0.0:8080->80/tcp", ":::8080->80/tcp", "5432/tcp"]},
         {"name": "lan-only", "state": "running", "ports": ["192.168.1.5:9000->9000/tcp"]},
         {"name": "stopped", "state": "exited", "ports": ["127.0.0.1:1234->1/tcp"]},
     )
     found = {t["container"]: t for t in targets.targets(st)}
-    assert set(found) == {"nexus-open-webui-open-webui-1", "My_App"}  # no Ollama, unpublished, LAN-only, stopped
+    # never the Ollama API (no authentication), unpublished, LAN-only or stopped containers
+    assert set(found) == {"nexus-open-webui-open-webui-1", "nexus-ollama-open-webui-1", "My_App"}
+    ai = found["nexus-ollama-open-webui-1"]
+    assert (ai["backend_port"], ai["route_id"], ai["hostname"], ai["app_id"]) == (
+        3000,
+        "ollama",
+        "ai.nexus.lan",
+        "ollama",
+    )
     webui = found["nexus-open-webui-open-webui-1"]
     assert (webui["backend_host"], webui["backend_port"], webui["route_id"]) == ("127.0.0.1", 3000, "open-webui")
     assert webui["hostname"] == "chat.nexus.lan" and webui["websocket"] and webui["app_id"] == "open-webui"

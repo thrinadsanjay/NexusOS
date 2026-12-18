@@ -71,9 +71,15 @@ def test_same_origin():
 
 def test_web_app_needs_an_installed_app_with_a_web_interface(monkeypatch):
     from nexus_core.apps import lifecycle
+    from nexus_core.apps import registry as reg
 
+    real_get = reg.get
+    monkeypatch.setattr(
+        reg, "get", lambda app_id, root=None: real_get(app_id, root).model_copy(update={"gateway": None})
+    )
     with pytest.raises(NexusError, match="no web interface"):
         windows.web_app("ollama")
+    monkeypatch.setattr(reg, "get", real_get)
     monkeypatch.setattr(lifecycle, "status", lambda app_id, root=None: lifecycle.AppState(id=app_id, installed=False))
     with pytest.raises(NexusError, match="not installed"):
         windows.web_app("ansible-ui")

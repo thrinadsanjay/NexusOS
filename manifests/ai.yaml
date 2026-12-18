@@ -32,7 +32,7 @@ external:
       exposure: local only; do not set OLLAMA_HOST=0.0.0.0 on untrusted networks
   - name: open-webui
     source: https://docs.openwebui.com/getting-started/quick-start
-    install: opt-in post-install as a Docker container bound to 127.0.0.1
+    install: part of the Nexus AI application (same Compose project and network as Ollama), bound to 127.0.0.1
     reason: not in the Ubuntu archive
     service:
       bind: 127.0.0.1:3000

@@ -1,10 +1,15 @@
-# Open WebUI -- optional browser chat UI for Ollama. The native Command Center chat does not need it.
+# Open WebUI on its own -- superseded: Open WebUI is part of Nexus AI (registry id "ollama"),
+# in the same Compose project and network as Ollama. Kept so existing installs can be stopped,
+# backed up and uninstalled; new installs use Nexus AI.
 id: open-webui
-name: Open WebUI
+name: Open WebUI (separate, replaced)
 version: "0.13.3"
-summary: Web chat interface for local Ollama models (optional).
+summary: Replaced by Nexus AI, which includes Open WebUI. Uninstall this copy to use port 3000.
 category: AI
-status: available
+status: unavailable
+status_reason: >-
+  Open WebUI is now part of Nexus AI (one application with Ollama on one network). Back up and
+  uninstall this separate copy, then install or update Nexus AI.
 homepage: https://github.com/open-webui/open-webui
 deployment:
   method: compose

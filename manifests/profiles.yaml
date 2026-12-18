@@ -33,10 +33,10 @@ profiles:
     applications: [nexusops]
   - id: local-ai
     name: Local AI
-    description: Ollama (external, installed on request), native chat; Open WebUI optional; NVIDIA CUDA optional.
+    description: Nexus AI (Ollama + Open WebUI, installed on request), native chat; NVIDIA CUDA optional.
     manifests: []
     packages: []
     nexusos_packages: []
     external: [ollama]
     applications: []
-    optional_applications: [open-webui]
+    optional_applications: [ollama]

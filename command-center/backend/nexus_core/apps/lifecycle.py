@@ -184,8 +184,27 @@ def _port_listening(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def port_conflicts(app: AppDefinition, root: Path | None = None) -> list[str]:
+    """Other installed applications whose registry entry publishes one of *app*'s host ports
+    (e.g. the separate Open WebUI on 3000 after it became part of Nexus AI)."""
+    mine = {p.host_port for p in app.ports}
+    out = []
+    for other_id in installed_ids():
+        if other_id == app.id:
+            continue
+        try:
+            other = get(other_id, root)
+        except NexusError:
+            continue
+        shared = sorted(mine & {p.host_port for p in other.ports})
+        if shared:
+            ports = ", ".join(map(str, shared))
+            out.append(f"{other.name} uses port {ports}: uninstall it first (its data volumes are kept)")
+    return out
+
+
 def check_dependencies(app: AppDefinition) -> list[str]:
-    problems = []
+    problems = port_conflicts(app)
     if not app.installable:
         problems.append(f"{app.name} is {app.status}: {app.status_reason}")
     if runner.which("docker") is None:
@@ -681,6 +700,9 @@ def update(app_id: str, root: Path | None = None, on_event=None) -> AppState:
 def _update(app_id: str, root: Path | None, emit) -> AppState:
     app = _require_installed(app_id, root)
     _deployment(app)
+    conflicts = port_conflicts(app, root)
+    if conflicts:
+        raise DependencyMissingError(f"cannot update {app.name}", hint="; ".join(conflicts))
 
     def log(line: str) -> None:
         emit({"type": "log", "line": line})

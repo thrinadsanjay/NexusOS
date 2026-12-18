@@ -157,11 +157,12 @@ Not part of any image; install deliberately and review vendor scripts first.
   Prefer `sudo docker …` or rootless Docker; the `docker` group is root-equivalent.
 * **Virtualisation**: packages in `manifests/infrastructure.yaml`; add yourself to
   `libvirt` (and `kvm`) to manage system VMs.
-* **Ollama (CPU)**: simplest as a Nexus Application (Command Center → Nexus Applications →
-  Ollama: tick the models, Install). On the host instead (needed for GPU acceleration):
+* **Nexus AI (Ollama + Open WebUI, CPU)**: simplest as a Nexus Application (Command Center →
+  Nexus Applications → Nexus AI: tick the models, Install). One Compose project on one network:
+  the Ollama API on `127.0.0.1:11434`, the web chat on `127.0.0.1:3000` (create its
+  administrator account on first use); Open WebUI reaches Ollama as `http://ollama:11434`. On the host instead (needed for GPU acceleration):
   follow https://ollama.com/download/linux. Keep it bound to
   `127.0.0.1:11434`. Pull models explicitly, e.g. `ollama pull llama3.2:3b`, then
   `nexus ai models`.
-* **Open WebUI**: run as a container bound to localhost, e.g.
-  `docker run -d -p 127.0.0.1:3000:8080 --add-host=host.docker.internal:host-gateway -v open-webui:/app/backend/data --name open-webui ghcr.io/open-webui/open-webui:main`
-  and create the admin account immediately.
+* **Open WebUI**: included in Nexus AI (above). A separate Open WebUI installed earlier must be
+  uninstalled before Nexus AI can use port 3000 (its data volume is kept).

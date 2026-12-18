@@ -17,10 +17,25 @@ def ollama_app():
 
 def test_registry_entry(ollama_app):
     assert ollama_app.installable and ollama_app.models.api == "http://127.0.0.1:11434"
-    assert [p.host_port for p in ollama_app.ports] == [11434]  # where the AI page looks
+    assert [p.host_port for p in ollama_app.ports] == [11434, 3000]  # the AI page's API, the web chat
+    assert ollama_app.name == "Nexus AI" and ollama_app.gateway.backend_port == 3000
     defaults = [c.name for c in ollama_app.models.choices if c.default]
     assert defaults == ["llama3.2:3b"]
     assert all(c.size for c in ollama_app.models.choices)
+
+
+def test_nexus_ai_is_one_project_on_one_network():
+    import yaml
+    from nexus_core.apps.registry import registry_dir
+
+    compose = yaml.safe_load((registry_dir() / "ollama" / "compose.yaml").read_text())
+    ollama, webui = compose["services"]["ollama"], compose["services"]["open-webui"]
+    assert webui["environment"]["OLLAMA_BASE_URL"] == "http://ollama:11434"  # service name, not localhost
+    assert ollama["networks"] == webui["networks"] == ["ai"]
+    assert webui["depends_on"]["ollama"]["condition"] == "service_healthy"
+    assert all(p.startswith("127.0.0.1:") for svc in (ollama, webui) for p in svc["ports"])
+    assert {"ollama", "open-webui"} <= set(compose["volumes"])
+    assert ollama["healthcheck"] and webui["healthcheck"]
 
 
 @pytest.mark.parametrize("api", ["http://0.0.0.0:11434", "http://192.168.1.2:11434", "https://example.com"])

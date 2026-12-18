@@ -19,6 +19,15 @@ All notable changes to NexusOS are documented here. The format follows
 - Launcher rail: the shared window-preview item was drawn inside the panel (a window picture
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
+### Changed
+- Ollama and Open WebUI are one Nexus Application, **Nexus AI**: one Compose project and
+  network (Open WebUI reaches Ollama as `http://ollama:11434`), one card with one
+  Start/Stop/Restart and health view, health checks on both containers, persistent volumes for
+  models and chats (chats are backed up). Ports stay on 127.0.0.1 (API 11434, web chat 3000);
+  the Gateway picker offers only the web chat, never the unauthenticated Ollama API. Existing
+  Ollama installs update in place and keep their models; the separate Open WebUI entry is
+  marked replaced, and install/update name it if it still holds port 3000.
+
 ### Added
 - Nexus Applications lifecycle shows the actual Docker state: per-container state, health,
   image and ports, polled automatically; Start/Stop/Restart/Update show their phases

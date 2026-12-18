@@ -18,6 +18,6 @@
     "apps": [
       "ollama"
     ],
-    "hint": "Install Ollama (Nexus Applications or the Local AI profile) to use local models"
+    "hint": "Install Nexus AI (Nexus Applications) or Ollama on the host to use local models"
   }
 }
