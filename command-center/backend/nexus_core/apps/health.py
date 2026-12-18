@@ -105,7 +105,7 @@ def gateway_checks(
 
     access = lifecycle.exposure(app.id)
     if access.get("mode", "local") == "local":
-        return [_check("route", "Gateway route", "off", "not published: this computer only (choose Access to publish)")]
+        return [_check("route", "Gateway route", "off", "not published (this computer only)")]
     hostname = access.get("hostname") or ""
     try:
         routes = gw_status.routes()

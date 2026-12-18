@@ -98,20 +98,19 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
   listed under *Favourites* and as icons under the category rail, so they are one click away
   even with the panel hidden. A pinned tool that is not installed shows *Not installed* and
   opens Nexus Applications.
-* **Show / hide the pages panel:** the button at the bottom of the rail, next to the user
-  avatar (or **Ctrl+B**). With the panel hidden a category click opens it over the page.
-  **Auto-hide** (Settings → Command Center) opens it while the pointer rests on a category and
-  closes it when the pointer leaves. Both choices are remembered (`ui.nav_collapsed`,
-  `ui.nav_autohide`).
-* **Applications open in their own window:** Nexus AI, Containers and Nexus Applications
-  (`"window": true` in `module.json`) and installed Nexus Applications with a web interface
-  open as separate windows wherever they are started from: the pages panel, Favourites, search
-  (Ctrl+K), links between pages, application cards and menu entries (`nexus-center --page ai`
-  becomes `--page ai --standalone`). The Command Center keeps running on its own page. A Nexus
-  Application that is not installed opens its card in the Nexus Applications window. Turn it off
-  with Settings → Command Center → *Applications in their own window* (`ui.app_windows`).
-* **Pages in their own window:** the pop-out button in the header, or right-click an entry →
-  *Open in new window*, starts `nexus-center --page <id> --standalone`: a separate process
+* **Show / hide the pages panel:** the button next to the user's name at the bottom of the
+  panel (with the panel hidden: above the avatar at the bottom of the rail), or **Ctrl+B**.
+  With the panel hidden a category click opens it over the page. **Auto-hide** (Settings →
+  Command Center) opens it while the pointer rests on a category and closes it when the pointer
+  leaves. Both choices are remembered (`ui.nav_collapsed`, `ui.nav_autohide`).
+* **In place by default:** inside the Command Center, the pages panel, Favourites, search
+  (Ctrl+K), links between pages and application cards open pages in the same window.
+* **Separate windows from the system:** Nexus AI, Containers and Nexus Applications
+  (`"window": true` in `module.json`) started from the application menu or KRunner open as
+  separate windows (`nexus-center --page ai` becomes `--page ai --standalone`). Turn it off with
+  Settings → Command Center → *Separate windows from the system* (`ui.app_windows`).
+* **Pages in their own window:** the pop-out button in the header, the pop-out button on a
+  hovered entry, or right-click an entry → *Open in new window*, starts `nexus-center --page <id> --standalone`: a separate process
   with only that page, which keeps running when the Command Center closes. It shows in the task
   manager under its own name (desktop entry `org.nexusos.page.<id>` in
   `~/.local/share/applications`, hidden from the menu until you choose **Add to application

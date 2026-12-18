@@ -62,7 +62,7 @@ Item {
                     NxButton { admin: true; text: "Edit"; enabled: !!(d.agent && !!page.route); onClicked: { routeDialog.load(page.route); routeDialog.open() } }
                     NxButton { admin: true; text: "Approve"; variant: "primary"; enabled: !!(d.agent && page.route && !page.route.approved); onClicked: confirm.ask("Approve route", "Serve " + page.route.hostname + " (" + page.route.access + " access, TLS " + page.route.tls + ") after the next Apply?", [], "Approve", false, () => controller.approve(page.route.id)) }
                     NxButton { text: "Test backend"; enabled: !!page.route; onClicked: controller.testBackend(page.route.id) }
-                    NxButton { text: "Open application"; iconName: "apps"; visible: !!(page.route && page.route.app_id); onClicked: App.launch("page", "applications", "app:" + page.route.app_id) }
+                    NxButton { text: "Open application"; iconName: "apps"; visible: !!(page.route && page.route.app_id); onClicked: App.navigate("applications", "app:" + page.route.app_id) }
                     NxButton { admin: true; text: "Delete"; variant: "danger"; enabled: !!(d.agent && !!page.route); onClicked: confirm.ask("Delete route", "Delete " + page.route.hostname + "? It stops being served after the next Apply.", [], "Delete", true, () => controller.deleteRoute(page.route.id)) }
                 }
             }

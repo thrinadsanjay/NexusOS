@@ -99,7 +99,7 @@ Item {
             Layout.preferredWidth: 380
             Layout.maximumWidth: 380
             Layout.fillHeight: true
-            NxPageHeader { title: "Nexus Applications"; subtitle: "Optional, independently deployed apps. Nothing is installed automatically." }
+            NxPageHeader { title: "Nexus Applications" }
             NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
             ListView {
                 Layout.fillWidth: true
@@ -159,10 +159,8 @@ Item {
                         }
                         NxStatusBadge { status: page.app ? page.app.status : ""; label: page.app ? page.app.status + "  ·  " + page.app.version : "" }
                     }
-                    Text { text: page.app ? page.app.description || page.app.summary : ""; wrapMode: Text.WordWrap; color: Theme.c.text; font.family: Theme.fontFamily; Layout.fillWidth: true }
-                    NxBanner { kind: page.app && page.app.status === "unavailable" ? "error" : "warning"; text: page.app && page.app.status !== "available" ? page.app.status_reason : "" }
+                    Text { text: page.app ? (page.app.status === "unavailable" ? page.app.status_reason : page.app.summary) : ""; wrapMode: Text.WordWrap; color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.fillWidth: true }
                     NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
-                    NxBanner { kind: "info"; text: !(page.st && page.st.installed) && (d.setup || []).length ? "Install will also set up this computer:\n• " + d.setup.join("\n• ") : "" }
                     // Actual Docker state (polled), the running operation, and the last one's outcome.
                     Rectangle {
                         visible: page.installed
@@ -205,11 +203,6 @@ Item {
                                     color: parent.lo && parent.lo.result !== "ok" ? Theme.c.negative : Theme.c.textSecondary
                                     font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                                 }
-                                Text {
-                                    Layout.alignment: Qt.AlignRight
-                                    text: page.st && page.st.checked_at ? "Docker checked " + (page.tick, page.ago(page.st.checked_at)) : ""
-                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
-                                }
                             }
                         }
                     }
@@ -227,7 +220,7 @@ Item {
                         NxSectionTitle { text: page.installed ? "Access" : "Access after install" }
                         Text {
                             visible: !!(page.app && !page.app.gateway)
-                            text: "No web interface to publish: this application stays on this computer (127.0.0.1)."
+                            text: "Only on this computer (no web interface)"
                             color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true
                         }
                         RowLayout {
@@ -236,9 +229,9 @@ Item {
                             spacing: Theme.s2
                             Repeater {
                                 model: [
-                                    { id: "local", title: "This computer", icon: "lock", text: "127.0.0.1 only. Nothing listens on the network." },
-                                    { id: "lan", title: "Private network", icon: "network", text: "HTTPS through the Gateway; only LAN addresses are let in." },
-                                    { id: "external", title: "Internet", icon: "globe", text: "HTTPS through the Gateway with a public certificate. Needs a public DNS name." }
+                                    { id: "local", title: "This computer", icon: "lock", text: "Only on this computer" },
+                                    { id: "lan", title: "Private network", icon: "network", text: "Devices on your network (HTTPS)" },
+                                    { id: "external", title: "Internet", icon: "globe", text: "Anywhere, with a public certificate" }
                                 ]
                                 Rectangle {
                                     id: accessCard
@@ -264,7 +257,7 @@ Item {
                                             Text { text: accessCard.modelData.title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
                                         }
                                         Text {
-                                            text: accessCard.allowed ? accessCard.modelData.text : "Not offered: this application has no sign-in of its own."
+                                            text: accessCard.allowed ? accessCard.modelData.text : "Needs an application with its own sign-in"
                                             color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
                                             wrapMode: Text.WordWrap; Layout.fillWidth: true
                                         }
@@ -319,7 +312,7 @@ Item {
                         NxButton { text: "Update"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Update " + page.app.name, "Pull the images pinned in the registry (" + page.app.version + ") and recreate the containers. Data volumes are kept.", [], "Update", false, () => controller.update(page.app.id)) }
                         NxButton { text: d.following === (page.app ? page.app.id : "-") ? "Stop logs" : "Live logs"; iconName: "terminal"; visible: page.installed; onClicked: d.following === page.app.id ? controller.stopLogs() : controller.followLogs(page.app.id) }
                         NxButton { text: "Edit Compose"; iconName: "code"; visible: page.installed; enabled: !page.opRunning
-                            onClicked: App.launch("page", "containers", "compose:" + page.app.deployment.project) }
+                            onClicked: App.navigate("containers", "compose:" + page.app.deployment.project) }
                         NxButton { text: "Back up"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.backup(page.app.id) }
                         NxButton { text: "Uninstall"; variant: "danger"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
                     }
@@ -378,7 +371,7 @@ Item {
                             }
                             RowLayout {
                                 visible: !!(d.health && d.health.checks.some(c => c.id === "route" || c.id === "proxy" || c.id === "nginx") && d.access && d.access.mode !== "local")
-                                NxButton { text: "Open Gateway"; iconName: "globe"; onClicked: App.launch("page", "gateway", "") }
+                                NxButton { text: "Open Gateway"; iconName: "globe"; onClicked: App.navigate("gateway", "") }
                             }
                             Text {
                                 visible: !!(d.health && d.health.events && d.health.events.length)
@@ -423,14 +416,6 @@ Item {
                         Layout.fillWidth: true
                         visible: page.installed && (d.settings || []).length > 0
                         NxSectionTitle { text: "Settings" }
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: Theme.c.textSecondary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSmall
-                            text: "Stored in ~/.local/share/nexusos/apps/" + (page.app ? page.app.id : "") + "/.env (mode 600). Saving recreates the containers with the new values. Secret values are never shown: type a new one to replace it."
-                        }
                         Repeater {
                             model: d.settings || []
                             RowLayout {
@@ -522,18 +507,11 @@ Item {
                             }
                         }
                     }
-                    Text { visible: page.installed && page.st && (page.st.services || []).length === 0; text: "Docker reports no containers for this application (stopped and removed, or Docker is not running)."; color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    Text { visible: page.installed && page.st && (page.st.services || []).length === 0; text: "No containers"; color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     RowLayout {
                         visible: !!(page.st && page.st.installed)
                         Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                     }
-                    NxSectionTitle { text: "Integration contract" }
-                    NxFormRow { label: "Authentication"; Text { text: page.app ? page.app.contract.authentication : ""; color: Theme.c.text; font.family: Theme.fontFamily } }
-                    NxFormRow { label: "UI integration"; Text { text: page.app ? (page.app.contract.embed === "window" ? "separate window (browser fallback)" : page.app.contract.embed) : ""; color: Theme.c.text; font.family: Theme.fontFamily } }
-                    NxFormRow { label: "Capabilities"; Text { text: page.app ? page.app.contract.capabilities.join(", ") : ""; wrapMode: Text.WordWrap; color: Theme.c.text; font.family: Theme.fontFamily; width: 400 } }
-                    NxFormRow { label: "Gateway"; Text { text: page.app && page.app.gateway ? page.app.gateway.suggested_hostname + " → 127.0.0.1:" + page.app.gateway.backend_port : "—"; color: Theme.c.text; font.family: Theme.fontFamily } }
-                    NxFormRow { label: "Source"; Text { text: page.app && page.app.homepage ? "<a href='" + page.app.homepage + "'>" + page.app.homepage + "</a>" : "—"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
-                    Repeater { model: page.app ? page.app.dependencies.notes : []; Text { required property string modelData; text: "• " + modelData; color: Theme.c.textSecondary; wrapMode: Text.WordWrap; Layout.fillWidth: true; font.family: Theme.fontFamily } }
                     NxLogView { visible: !!((d.logs || "").length > 0); text: d.logs || ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
                 }
             }

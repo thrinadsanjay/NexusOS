@@ -85,20 +85,30 @@ ApplicationWindow {
         window.show(); window.raise(); window.requestActivate()
     }
 
-    // Show a page. Applications ("window": true in module.json) open in their own window
-    // (Settings → Command Center), from the navigation, search, favourites and page links alike.
+    // Show a page here. Separate windows open only from the system (application menu, KRunner)
+    // or on request: the "open in new window" buttons and menu entries.
     function navigate(pageId, intent) {
         if (pageId === currentPage && !intent) return
-        if (pageId !== currentPage && App.launch("page", pageId, intent || "")) return
-        if (Standalone && pageId !== currentPage) { App.openInCommandCenter(pageId); return }
+        if (Standalone && pageId !== currentPage) { App.openWindowWith("page", pageId, intent || ""); return }  // a page link in a separate window
         pendingIntent = intent || ""
         if (pageId === currentPage) loadPage()
         else currentPage = pageId
     }
 
+    function accessText(acc) {
+        return (acc.full_name || acc.user || "") + " · "
+            + (acc.admin === "root" ? "root" : acc.admin === "sudo" ? (acc.auth === "not-required" ? "Administrator (sudo, no password)" : "Administrator (sudo)") : "Standard user, no admin rights")
+            + (acc.reason ? "\n" + acc.reason : "")
+    }
+
     // Open a Nexus Application: its own window when installed with a web interface, else its card.
     function openApp(appId) {
-        if (!App.launch("app", appId, "")) navigate("applications", "app:" + appId)
+        navigate("applications", "app:" + appId)
+    }
+    // "Open in new window": a page, or an application's web interface (its card if it has none).
+    function openInNewWindow(entry) {
+        if (entry.kind === "app") App.launch("app", entry.id, "")
+        else App.openWindow("page", entry.id)
     }
 
     onCurrentPageChanged: loadPage()
@@ -325,32 +335,26 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        // Show / hide the pages panel: here, next to the user, away from the icons.
+                        // Panel hidden: a quiet "show" button and the user's initial at the bottom of the rail.
                         NxIconButton {
+                            visible: !sideSlot.panelShown
                             Layout.alignment: Qt.AlignHCenter
-                            iconName: "sidebar"; iconSize: 17; implicitWidth: 40; implicitHeight: 34
-                            active: sideSlot.docked
-                            tip: App.navAutoHide ? "Auto-hide is on: point at a category to open its pages. Click to keep the panel open (Ctrl+B)"
-                               : sideSlot.docked ? "Hide the pages panel (Ctrl+B)" : "Show the pages panel (Ctrl+B)"
+                            iconName: "sidebar"; iconSize: 17; implicitWidth: 36; implicitHeight: 32
+                            tip: "Show the pages panel (Ctrl+B)"
                             onClicked: sideSlot.toggle()
                         }
-                        // Who is signed in and what they may do (administrative tasks use their sudo rights).
                         Rectangle {
-                            id: userChip
+                            id: railUser
+                            visible: !sideSlot.panelShown
                             readonly property var acc: App.access || ({})
                             Layout.alignment: Qt.AlignHCenter
-                            width: 36; height: 36; radius: 18
+                            width: 34; height: 34; radius: 17
                             color: acc.admin === "none" ? Theme.c.border : Theme.c.accent
                             Accessible.name: "Signed in as " + (acc.user || "")
-                            Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
-                            HoverHandler { id: chipHover }
-                            ToolTip.visible: chipHover.hovered
-                            ToolTip.text: (acc.full_name || acc.user || "") + " · "
-                                + (acc.admin === "root" ? "root"
-                                   : acc.admin === "sudo" ? (acc.auth === "not-required" ? "Administrator (sudo, no password)" : "Administrator (sudo)")
-                                   : "Standard user, no admin rights")
-                                + (acc.reason ? "\n" + acc.reason : "")
-                                + (acc.admin === "none" ? "\nAdministrative actions are hidden or disabled." : "")
+                            Text { anchors.centerIn: parent; text: (railUser.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
+                            HoverHandler { id: railUserHover }
+                            ToolTip.visible: railUserHover.hovered
+                            ToolTip.text: window.accessText(acc)
                         }
                     }
                 }
@@ -446,14 +450,11 @@ ApplicationWindow {
                                             elide: Text.ElideRight; Layout.fillWidth: true
                                         }
                                     }
-                                    NxIcon {
-                                        visible: navItem.modelData.kind === "app" || App.appWindows && App.allModules.some(m => m.id === navItem.modelData.id && m.window)
-                                        name: "popout"; size: 13
-                                        color: Theme.c.textSecondary
-                                        opacity: 0.7
-                                        ToolTip.visible: popHover.hovered
-                                        ToolTip.text: "Opens in its own window"
-                                        HoverHandler { id: popHover }
+                                    NxIconButton {
+                                        visible: navItem.hovered && navItem.modelData.available !== false
+                                        iconName: "popout"; iconSize: 14; implicitWidth: 28; implicitHeight: 28
+                                        tip: "Open in new window"
+                                        onClicked: { if (!sideSlot.docked) sideSlot.flyout = false; window.openInNewWindow(navItem.modelData) }
                                     }
                                     // Pin / unpin (always visible once pinned).
                                     NxIconButton {
@@ -502,24 +503,37 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Rectangle {
+                        // Who is signed in and what they may do; the button hides the panel.
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.c.border }
+                        RowLayout {
+                            id: userChip
+                            readonly property var acc: App.access || ({})
                             Layout.fillWidth: true
                             Layout.margins: Theme.s3
-                            implicitHeight: hintRow.implicitHeight + Theme.s2 * 2
-                            radius: 10
-                            color: "transparent"
-                            border.color: Theme.c.border
-                            RowLayout {
-                                id: hintRow
-                                anchors.fill: parent; anchors.margins: Theme.s2
-                                spacing: Theme.s2
-                                NxIcon { name: "popout"; size: 15 }
+                            spacing: Theme.s2
+                            Accessible.name: "Signed in as " + (acc.user || "")
+                            Rectangle {
+                                width: 34; height: 34; radius: 17
+                                color: userChip.acc.admin === "none" ? Theme.c.border : Theme.c.accent
+                                Text { anchors.centerIn: parent; text: (userChip.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
+                            }
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+                                Text { text: userChip.acc.full_name || userChip.acc.user || ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
                                 Text {
-                                    Layout.fillWidth: true
-                                    text: "Right-click a page to pin it or open it in its own window"
-                                    wrapMode: Text.Wrap
-                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                    text: userChip.acc.admin === "root" ? "root" : userChip.acc.admin === "sudo" ? "Administrator" : "Standard user"
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
                                 }
+                                HoverHandler { id: chipHover }
+                                ToolTip.visible: chipHover.hovered
+                                ToolTip.text: window.accessText(userChip.acc)
+                            }
+                            NxIconButton {
+                                visible: sideSlot.docked
+                                iconName: "sidebar"; iconSize: 17; implicitWidth: 32; implicitHeight: 32
+                                tip: "Hide the pages panel (Ctrl+B)"
+                                onClicked: sideSlot.toggle()
                             }
                         }
                     }
@@ -537,11 +551,7 @@ ApplicationWindow {
                     }
                     onClosed: if (!sideSlot.docked && !sideHover.hovered) flyoutClose.restart()
                     MenuItem { text: "Open"; onTriggered: sideSlot.launch(navMenu.entry) }
-                    MenuItem {
-                        text: navMenu.entry.kind === "app" ? "Show in Nexus Applications" : "Open in new window"
-                        onTriggered: navMenu.entry.kind === "app" ? window.navigate("applications", "app:" + navMenu.entry.id)
-                                                                  : App.openWindow("page", navMenu.entry.id)
-                    }
+                    MenuItem { text: "Open in new window"; onTriggered: window.openInNewWindow(navMenu.entry) }
                     MenuSeparator {}
                     MenuItem { text: navMenu.pinned ? "Remove from Favourites" : "Pin to Favourites"; onTriggered: App.setFavourite(navMenu.entry.kind, navMenu.entry.id, !navMenu.pinned) }
                     MenuItem {

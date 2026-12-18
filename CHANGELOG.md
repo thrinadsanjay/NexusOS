@@ -20,6 +20,11 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Command Center: pages and applications open in the same window by default; separate windows
+  only from the application menu or KRunner, or with *Open in new window* (now a button on each
+  hovered entry). The panel footer shows the user's name again with a plain hide button; the
+  hint box is gone. Nexus Applications is less wordy (summary only, no integration details,
+  shorter access and settings texts).
 - Ollama and Open WebUI are one Nexus Application, **Nexus AI**: one Compose project and
   network (Open WebUI reaches Ollama as `http://ollama:11434`), one card with one
   Start/Stop/Restart and health view, health checks on both containers, persistent volumes for
