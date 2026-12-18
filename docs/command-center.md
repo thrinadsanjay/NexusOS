@@ -162,6 +162,38 @@ Container ports are never published beyond 127.0.0.1, whatever the choice: exter
 means exposing Docker ports. Routes are saved as *pending*; approve and apply them on the Gateway
 page.
 
+## Compose editor
+
+Containers → Compose → **Edit Compose…** (or **Edit Compose** on an installed Nexus
+Application) opens the project's Compose file in three tabs:
+
+- **Visual**: one form per service: service and container name, image and tag, restart
+  policy, command and entrypoint, CPU and memory limits, environment variables, ports,
+  volumes and bind mounts, networks (create, attach, detach), start order (`depends_on`),
+  health check and labels. Services, networks and named volumes can be added and removed.
+  The form writes only the fields it changed into the YAML (ruamel.yaml round trip), so
+  comments, order and long-syntax entries are kept; long-syntax ports and volumes are shown
+  read-only and are edited in YAML.
+- **YAML**: the file as it will be written; syntax errors are shown with their line.
+- **Preview & Apply**: `docker compose config` validates the result with the project's other
+  files and `.env`, the checks below run, and a diff is shown. **Apply** backs the file up
+  (`$NEXUSOS_DATA_DIR/compose-backups/<project>/`, mode 600), writes it atomically and,
+  if asked, runs `docker compose up -d` (named volumes and their data are kept). Backups can
+  be loaded back into the editor and applied to restore.
+
+Safeguards: values of variables whose names look secret (`PASSWORD`, `TOKEN`, `KEY`, …) are
+never sent to the form, are masked in the diff, and are kept unless a new value is typed; the
+activity log names the project only. Checks refuse invalid ports, mounting the Docker socket
+and undeclared networks, and warn about privileged containers, host networking and volumes
+removed from the file (their data is never deleted here). Files the user cannot write are
+read-only; the editor never uses sudo.
+
+Nexus Applications keep their release files untouched: edits go to
+`nexus.override.yaml` in the application's directory, which Compose reads after them and
+updates keep, and their ports must stay on `127.0.0.1` (use Access/the Gateway for other
+machines). Any other Compose project (one not created by NexusOS) is edited in place, using the
+files Docker recorded in the containers' labels.
+
 ## Running
 
 ```bash

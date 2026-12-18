@@ -23,6 +23,7 @@ from nexus_core.errors import DependencyMissingError, NexusError, ValidationErro
 from nexus_core.redact import redact_text
 
 BACKUP_IMAGE = "busybox:1.37"
+OVERRIDE_FILE = "nexus.override.yaml"  # Compose editor changes, applied after the release files
 
 
 class AppState(BaseModel):
@@ -130,6 +131,9 @@ def compose_files(app: AppDefinition) -> list[Path]:
     files += [
         d / Path(f).name for f in (app.deployment.files if app.deployment else []) if f.endswith((".yaml", ".yml"))
     ]
+    override = d / OVERRIDE_FILE
+    if override.is_file():
+        files.append(override)  # the user's changes from the Compose editor; updates keep it
     return files
 
 
@@ -795,6 +799,28 @@ def logs(app_id: str, tail: int = 200, root: Path | None = None) -> str:
     app = _require_installed(app_id, root)
     _deployment(app)
     return compose.logs(app.deployment.project, compose_files(app), app_dir(app_id) / ".env", tail)
+
+
+def redeploy(app_id: str, root: Path | None = None, on_event=None) -> AppState:
+    """Apply changed Compose files (the editor's override): ``up -d`` recreates what changed,
+    keeps volumes, re-checks the loopback rule and waits for the containers."""
+    app = _require_installed(app_id, root)
+    _deployment(app)
+    emit = on_event or (lambda event: None)
+    files, env_path = compose_files(app), app_dir(app.id) / ".env"
+    try:
+        emit({"type": "step", "message": "recreating"})
+        compose.run_action(
+            app.deployment.project, files, "up", env_path, on_line=lambda line: emit({"type": "log", "line": line})
+        )
+        _ensure_loopback_only(app, files, env_path)
+        emit({"type": "step", "message": "checking"})
+        wait_for(app, "running", 120, emit)
+    except NexusError as exc:
+        record_op(app_id, "reconfigure", "failed", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
+        raise
+    record_op(app_id, "reconfigure", "ok")
+    return status(app_id, root)
 
 
 def follow_logs(app_id: str, on_line, stop, tail: int = 200, root: Path | None = None) -> None:

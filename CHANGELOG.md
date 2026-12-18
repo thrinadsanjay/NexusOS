@@ -29,6 +29,12 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Command Center: Compose editor (Containers → Compose → Edit Compose…, or Edit Compose on a
+  Nexus Application) with a visual form per service (names, image and tag, environment,
+  ports, volumes, networks, restart, depends_on, health check, command/entrypoint, CPU and
+  memory, labels), a YAML tab and Preview & Apply (`docker compose config`, diff with secrets
+  masked, backup before writing, optional `up -d`). Nexus Applications are changed through a
+  `nexus.override.yaml` kept on updates; other Compose projects are edited in place.
 - Install asks for the access (deployment target): this computer only (default), private network
   or internet, both through the Nexus Gateway (HTTPS; LAN-only rules or a public certificate;
   internet only for applications with their own sign-in). Container ports always stay on

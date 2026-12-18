@@ -20,7 +20,8 @@ Depends: ${misc:Depends},
          ${python3:Depends},
          python3-pydantic (>= 2),
          python3-httpx,
-         python3-yaml
+         python3-yaml,
+         python3-ruamel.yaml
 Recommends: python3-secretstorage, python3-paramiko, openssh-client, udisks2, network-manager
 Description: NexusOS shared management backend
  The single implementation of NexusOS management operations used by the

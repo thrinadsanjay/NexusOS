@@ -11,6 +11,8 @@ Item {
     property string intent: ""
     readonly property var d: controller ? controller.data : ({})
     readonly property var sel: containerTable.currentRow
+    readonly property bool editing: !!(d.editor)
+    Component.onCompleted: if (intent.startsWith("compose:")) { tabs.currentIndex = 4; controller.openEditor(intent.slice(8)) }
 
     ColumnLayout {
         anchors.fill: parent
@@ -23,16 +25,17 @@ Item {
         }
         NxBanner { kind: "info"; text: d.note || "" }
         NxEmptyState {
-            visible: d.available === false
+            visible: d.available === false && !page.editing
             Layout.alignment: Qt.AlignCenter
             title: "Docker Engine is not available"
             message: (d.status ? (d.status.error || "") + "\n" + (d.status.hint || "") : "") + "\nDocker is part of the Development Workstation and Private Cloud Host profiles. The Command Center works without it."
         }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
-        NxTabBar { id: tabs; visible: d.available === true; Layout.fillWidth: true; tabs: ["Containers", "Images", "Volumes", "Networks", "Compose"]
+        ComposeEditor { visible: page.editing; controller: page.controller; confirm: page.confirm; Layout.fillWidth: true; Layout.fillHeight: true }
+        NxTabBar { id: tabs; visible: d.available === true && !page.editing; Layout.fillWidth: true; tabs: ["Containers", "Images", "Volumes", "Networks", "Compose"]
             onCurrentIndexChanged: controller.loadTab(["containers", "images", "volumes", "networks", "compose"][currentIndex]) }
         StackLayout {
-            visible: d.available === true
+            visible: d.available === true && !page.editing
             currentIndex: tabs.currentIndex
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -135,6 +138,7 @@ Item {
                     Repeater { model: ["up", "stop", "restart", "pull"]; NxButton { required property string modelData; text: modelData; onClicked: controller.composeAction(projTable.currentRow.name, modelData) } }
                     NxButton { text: "Down"; variant: "danger"; onClicked: confirm.ask("Compose down", "Stop and remove the containers of '" + projTable.currentRow.name + "'? Volumes are kept.", [], "Down", true, () => controller.composeAction(projTable.currentRow.name, "down")) }
                     NxButton { text: "Logs"; onClicked: controller.composeLogs(projTable.currentRow.name) }
+                    NxButton { text: "Edit Compose…"; iconName: "code"; variant: "primary"; onClicked: controller.openEditor(projTable.currentRow.name) }
                 }
                 RowLayout {
                     NxTextField { id: projName; placeholderText: "project name (a-z0-9_-)" }

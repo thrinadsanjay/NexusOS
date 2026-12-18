@@ -311,6 +311,8 @@ Item {
                         NxButton { text: "Restart"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.action(page.app.id, "restart") }
                         NxButton { text: "Update"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Update " + page.app.name, "Pull the images pinned in the registry (" + page.app.version + ") and recreate the containers. Data volumes are kept.", [], "Update", false, () => controller.update(page.app.id)) }
                         NxButton { text: d.following === (page.app ? page.app.id : "-") ? "Stop logs" : "Live logs"; iconName: "terminal"; visible: page.installed; onClicked: d.following === page.app.id ? controller.stopLogs() : controller.followLogs(page.app.id) }
+                        NxButton { text: "Edit Compose"; iconName: "code"; visible: page.installed; enabled: !page.opRunning
+                            onClicked: App.launch("page", "containers", "compose:" + page.app.deployment.project) }
                         NxButton { text: "Back up"; visible: page.installed; enabled: !page.opRunning; onClicked: controller.backup(page.app.id) }
                         NxButton { text: "Uninstall"; variant: "danger"; visible: page.installed; enabled: !page.opRunning; onClicked: confirm.ask("Uninstall " + page.app.name, "Stop and remove the containers. Data volumes and configuration are kept (delete them with: nexus apps uninstall " + page.app.id + " --delete-data).", [], "Uninstall", true, token => controller.uninstall(page.app.id, false)) }
                     }
