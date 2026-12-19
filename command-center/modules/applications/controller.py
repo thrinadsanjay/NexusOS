@@ -7,7 +7,7 @@ from pathlib import Path
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
-from nexus_core.apps import health, lifecycle, registry
+from nexus_core.apps import health, lifecycle, overview, registry
 from PySide6.QtCore import QTimer, Slot
 
 # Operation titles while running, and the step names lifecycle reports, as the UI shows them.
@@ -90,6 +90,7 @@ class Controller(ModuleController):
             following="",
             live="",
             health=None,
+            overview=None,
         )
         self._polling = False
         self._follow_job: int | None = None
@@ -107,17 +108,31 @@ class Controller(ModuleController):
             return
         self._polling = True
         selected = (self._data.get("selected") or {}).get("id")
+        # the background monitor's last results (Settings → health interval); none: no health items
+        known = dict(getattr(self.app, "_health", None) or {})
 
         def load() -> dict:
-            apps = [{"app": a, "state": s} for a, s in lifecycle.catalog()]
+            pairs = lifecycle.catalog()
+            apps = [{"app": a, "state": s} for a, s in pairs]
             pair = next((x for x in apps if x["app"].id == selected), None)
             state = pair["state"] if pair else None
-            return {"apps": apps, "state": state, "health": _health(pair["app"], state) if pair else None}
+            summary = None
+            if selected is None:  # the overview is shown while no application is selected
+                running = any(s.installed and s.status != "exited" for _, s in pairs)
+                summary = overview.summary(pairs, known, overview.container_stats() if running else {})
+            return {
+                "apps": apps,
+                "state": state,
+                "health": _health(pair["app"], state) if pair else None,
+                "overview": summary,
+            }
 
         def loaded(result: dict) -> None:
             self._polling = False
             current = (self._data.get("selected") or {}).get("id")
             values = {"apps": result["apps"]}
+            if result["overview"] is not None and current is None:
+                values["overview"] = result["overview"]
             if result["state"] is not None and current == selected:
                 values["state"] = result["state"]
                 values["health"] = result["health"]
@@ -142,6 +157,13 @@ class Controller(ModuleController):
     def deactivate(self) -> None:
         super().deactivate()
         self.stopLogs()
+
+    @Slot()
+    def deselect(self) -> None:
+        """Back to the overview."""
+        self.stopLogs()
+        self.set(selected=None, state=None, health=None, access=None, components=[], deps=[], models=[], settings=[])
+        self.refresh()
 
     @Slot(str)
     def select(self, app_id: str) -> None:

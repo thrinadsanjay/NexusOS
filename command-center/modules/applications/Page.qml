@@ -43,7 +43,27 @@ Item {
     function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : "" }
     property int tick: 0   // re-evaluates "x min ago"
     Timer { interval: 15000; running: true; repeat: true; onTriggered: page.tick++ }
-    Component.onCompleted: if (intent.startsWith("app:")) controller.select(intent.slice(4))
+    Component.onCompleted: {
+        if (intent.startsWith("app:")) controller.select(intent.slice(4))
+        else if (intent === "overview" && page.app) controller.deselect()
+    }
+    function bytes(n) {
+        if (!n) return "0 MB"
+        return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB"
+    }
+    // a value with a thin bar under it (overview: CPU, memory); fraction < 0 hides the bar
+    component UsageCell: ColumnLayout {
+        property string label: ""
+        property real fraction: -1
+        spacing: 4
+        Text { text: parent.label; color: parent.fraction < 0 ? Theme.c.textSecondary : Theme.c.text; font.family: Theme.fontFamily }
+        Rectangle {
+            visible: parent.fraction >= 0
+            Layout.fillWidth: true; Layout.rightMargin: Theme.s3
+            implicitHeight: 4; radius: 2; color: Theme.c.surfaceElevated
+            Rectangle { width: parent.width * Math.min(1, Math.max(0.02, parent.parent.fraction)); height: parent.height; radius: 2; color: Theme.c.accent }
+        }
+    }
     readonly property var smokeStates: ["ollama"]   // screenshot of the model checkboxes
     function applySmokeState(name) { if (name) controller.select(name) }
 
@@ -269,7 +289,217 @@ Item {
         NxCard {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            NxEmptyState { anchors.centerIn: parent; visible: !page.app; title: "Select an application" }
+            // ---------------------------------------------------------------- overview (no app selected)
+            ScrollView {
+                id: overviewView
+                objectName: "appsOverview"
+                anchors.fill: parent
+                visible: !page.app
+                contentWidth: availableWidth
+                readonly property var ov: d.overview || ({ counts: {}, memory: {}, attention: [], installed: [], available: [] })
+                // installed table: the same column widths in the header and every row
+                readonly property var cols: [0.27, 0.15, 0.13, 0.14, 0.27, 0.04]
+                function colW(i, w) { return (w - Theme.s3 * 5) * cols[i] }
+                ColumnLayout {
+                    width: parent.width
+                    spacing: Theme.s2
+                    Text { text: "Overview"; color: Theme.c.text; font.pixelSize: Theme.fontDisplay; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                    Text {
+                        readonly property var c: overviewView.ov.counts
+                        text: !d.overview ? "Loading…" : [c.installed + " installed", c.running + " running", c.published ? c.published + " published on the network" : ""].filter(x => x).join("  ·  ")
+                        color: Theme.c.textSecondary; font.family: Theme.fontFamily
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Theme.s2
+                        columns: 4
+                        columnSpacing: Theme.s2
+                        Repeater {
+                            model: d.overview ? [
+                                { n: String(overviewView.ov.counts.installed), of: " / " + overviewView.ov.counts.total, l: "Installed", tone: Theme.c.text },
+                                { n: String(overviewView.ov.counts.running), of: "", l: "Running", tone: overviewView.ov.counts.running ? Theme.c.positive : Theme.c.text },
+                                { n: String(overviewView.ov.counts.attention), of: "", l: "Need attention", tone: overviewView.ov.counts.attention ? Theme.c.warning : Theme.c.text },
+                                { n: page.bytes(overviewView.ov.memory.used), of: "", l: "Memory used by apps" + (overviewView.ov.memory.total ? " · " + Math.round(100 * overviewView.ov.memory.used / overviewView.ov.memory.total) + "% of " + page.bytes(overviewView.ov.memory.total) : ""), tone: Theme.c.text }
+                            ] : []
+                            Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                implicitHeight: statCol.implicitHeight + Theme.s3 * 2
+                                radius: Theme.radius
+                                color: Theme.c.background
+                                border.color: Theme.c.border
+                                ColumnLayout {
+                                    id: statCol
+                                    anchors.fill: parent; anchors.margins: Theme.s3
+                                    spacing: 2
+                                    Text { textFormat: Text.StyledText; text: "<b>" + parent.parent.modelData.n + "</b><font color='" + Theme.c.textSecondary + "' size='2'>" + parent.parent.modelData.of + "</font>"; color: parent.parent.modelData.tone; font.family: Theme.fontFamily; font.pixelSize: 24 }
+                                    Text { text: parent.parent.modelData.l; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                }
+                            }
+                        }
+                    }
+                    // what needs the user, each with the action that fixes it
+                    NxSectionTitle { visible: overviewView.ov.attention.length > 0; text: "Needs attention"; Layout.topMargin: Theme.s2 }
+                    Repeater {
+                        model: overviewView.ov.attention
+                        Rectangle {
+                            id: att
+                            required property var modelData
+                            readonly property color tone: modelData.severity === "failed" ? Theme.c.negative : Theme.c.warning
+                            Layout.fillWidth: true
+                            implicitHeight: 52
+                            radius: Theme.radius
+                            color: Qt.rgba(tone.r, tone.g, tone.b, 0.08)
+                            border.color: Qt.rgba(tone.r, tone.g, tone.b, 0.45)
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s2
+                                spacing: Theme.s3
+                                NxIcon { name: "warn"; size: 17; color: att.tone }
+                                Text {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.StyledText
+                                    text: "<b>" + att.modelData.name + "</b>  <font color='" + Theme.c.textSecondary + "'>· " + att.modelData.text + "</font>"
+                                    color: Theme.c.text; font.family: Theme.fontFamily; elide: Text.ElideRight
+                                }
+                                NxButton { visible: att.modelData.action === "gateway"; text: "Open Gateway"; onClicked: App.navigate("gateway", "") }
+                                NxButton { visible: att.modelData.action === "start"; text: "Start"; enabled: !page.opRunning; onClicked: { controller.select(att.modelData.app); controller.action(att.modelData.app, "start") } }
+                                NxButton { visible: att.modelData.action === "start"; text: "Logs"; onClicked: { controller.select(att.modelData.app); controller.followLogs(att.modelData.app) } }
+                                NxButton { visible: att.modelData.action === "open"; text: "Details"; onClicked: controller.select(att.modelData.app) }
+                            }
+                        }
+                    }
+                    // installed applications: status, resources, address
+                    NxSectionTitle { visible: overviewView.ov.installed.length > 0; text: "Installed"; Layout.topMargin: Theme.s2 }
+                    Rectangle {
+                        visible: overviewView.ov.installed.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: instCol.implicitHeight
+                        radius: Theme.radius
+                        color: "transparent"
+                        border.color: Theme.c.border
+                        clip: true
+                        ColumnLayout {
+                            id: instCol
+                            width: parent.width
+                            spacing: 0
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 30
+                                radius: Theme.radius
+                                color: Theme.c.surfaceElevated
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s3
+                                    spacing: Theme.s3
+                                    id: headRow
+                                    Repeater {
+                                        model: ["Application", "Status", "CPU", "Memory", "Address", ""]
+                                        Text {
+                                            required property string modelData
+                                            required property int index
+                                            text: modelData; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold
+                                            Layout.preferredWidth: overviewView.colW(index, headRow.width)
+                                        }
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: overviewView.ov.installed
+                                Rectangle {
+                                    id: inst
+                                    required property var modelData
+                                    readonly property var pair: (d.apps || []).find(x => x.app.id === modelData.id)
+                                    readonly property var st: pair ? page.statusOf(pair.app, pair.state) : { key: "", text: "", tone: Theme.c.textSecondary }
+                                    Layout.fillWidth: true
+                                    implicitHeight: 56
+                                    color: instHover.hovered ? Theme.c.surfaceElevated : "transparent"
+                                    Rectangle { width: parent.width; height: 1; color: Theme.c.border }
+                                    HoverHandler { id: instHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: controller.select(inst.modelData.id) }
+                                    RowLayout {
+                                        id: instRow
+                                        anchors.fill: parent; anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s3
+                                        spacing: Theme.s3
+                                        RowLayout {
+                                            Layout.preferredWidth: overviewView.colW(0, instRow.width)
+                                            spacing: Theme.s2
+                                            AppTile { glyph: App.appGlyph(inst.modelData.category); size: 30 }
+                                            Text { text: inst.modelData.name; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                            Rectangle {
+                                                visible: inst.modelData.update
+                                                implicitWidth: updText.implicitWidth + 14; implicitHeight: 20; radius: 10
+                                                color: "transparent"; border.color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.6)
+                                                Text { id: updText; anchors.centerIn: parent; text: "update"; color: Theme.c.accent; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                                                ToolTip.visible: updHover.hovered; ToolTip.text: "Installed " + inst.modelData.version + ", available " + inst.modelData.latest
+                                                HoverHandler { id: updHover }
+                                            }
+                                        }
+                                        Item {
+                                            Layout.preferredWidth: overviewView.colW(1, instRow.width); implicitHeight: 24
+                                            Rectangle {
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                implicitWidth: stRow.implicitWidth + 18; implicitHeight: 24; width: implicitWidth; height: implicitHeight; radius: 12
+                                                color: Qt.rgba(inst.st.tone.r, inst.st.tone.g, inst.st.tone.b, 0.14)
+                                                Row {
+                                                    id: stRow; anchors.centerIn: parent; spacing: 6
+                                                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: inst.st.tone }
+                                                    Text { text: ({ ok: "Healthy", warning: "Attention", failed: "Unhealthy" })[inst.modelData.health] && inst.modelData.status === "running" ? ({ ok: "Healthy", warning: "Attention", failed: "Unhealthy" })[inst.modelData.health] : page.cap(inst.modelData.status === "exited" ? "stopped" : inst.modelData.status); color: inst.st.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                                                }
+                                            }
+                                        }
+                                        UsageCell { Layout.preferredWidth: overviewView.colW(2, instRow.width); label: inst.modelData.cpu == null ? "—" : inst.modelData.cpu + "%"; fraction: inst.modelData.cpu == null ? -1 : inst.modelData.cpu / 100 }
+                                        UsageCell { Layout.preferredWidth: overviewView.colW(3, instRow.width); label: inst.modelData.memory == null ? "—" : page.bytes(inst.modelData.memory); fraction: inst.modelData.memory == null || !overviewView.ov.memory.total ? -1 : inst.modelData.memory / overviewView.ov.memory.total }
+                                        RowLayout {
+                                            Layout.preferredWidth: overviewView.colW(4, instRow.width)
+                                            spacing: 6
+                                            NxIcon { name: inst.modelData.address.scope === "internet" ? "globe" : inst.modelData.address.scope === "network" ? "network" : "lock"; size: 13 }
+                                            Text { text: inst.modelData.address.text; color: inst.modelData.address.scope === "local" ? Theme.c.textSecondary : Theme.c.text; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        }
+                                        NxIconButton {
+                                            iconName: "more"; iconSize: 15; implicitWidth: 28; implicitHeight: 28
+                                            tip: "Actions"
+                                            onClicked: if (inst.pair) appMenu.show(inst.pair.app, inst.pair.state, false)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    NxEmptyState { visible: !!d.overview && overviewView.ov.installed.length === 0; Layout.fillWidth: true; title: "No applications installed yet" }
+                    // what can be added
+                    NxSectionTitle { visible: overviewView.ov.available.length > 0; text: "Available to install"; Layout.topMargin: Theme.s2 }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: Theme.s2; rowSpacing: Theme.s2
+                        Repeater {
+                            model: overviewView.ov.available
+                            Rectangle {
+                                id: av
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                implicitHeight: 60
+                                radius: Theme.radius
+                                color: Theme.c.background
+                                border.color: Theme.c.border
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: Theme.s3; anchors.rightMargin: Theme.s3
+                                    spacing: Theme.s3
+                                    AppTile { glyph: App.appGlyph(av.modelData.category); size: 34 }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text { text: av.modelData.name; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Text { text: [av.modelData.summary, av.modelData.memory ? av.modelData.memory + " memory" : ""].filter(x => x).join("  ·  "); color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    }
+                                    NxButton { text: "Install"; iconName: "download"; onClicked: controller.select(av.modelData.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             ScrollView {
                 anchors.fill: parent
                 visible: !!page.app
@@ -280,6 +510,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.s4
+                        NxIconButton { objectName: "backToOverview"; iconName: "back"; iconSize: 17; tip: "Overview"; onClicked: controller.deselect() }
                         AppTile { glyph: page.app ? App.appGlyph(page.app.category) : "apps"; dot: page.stat.key; size: 56; dotBorder: Theme.c.surface }
                         ColumnLayout {
                             Layout.fillWidth: true

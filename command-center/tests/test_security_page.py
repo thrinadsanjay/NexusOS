@@ -193,5 +193,6 @@ def test_navigation_categories():
     modules = Path(__file__).resolve().parents[1] / "modules"
     cat = {p.parent.name: json.loads(p.read_text())["category"] for p in modules.glob("*/module.json")}
     assert [m for m, c in cat.items() if c == "home" and m != "notifications"] == ["overview"]
-    assert cat["activity"] == "system" and cat["ai"] == "apps" and cat["applications"] == "apps"
+    assert cat["activity"] == "system" and cat["ai"] == "workspace"
+    assert [m for m, c in cat.items() if c == "apps"] == ["applications"]  # Apps opens it directly
     assert app_glyph("AI") == "spark" and app_glyph("Something else") == "apps"

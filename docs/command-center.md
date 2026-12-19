@@ -93,9 +93,8 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
 * **Two levels:** a category rail (Favourites, Home, System, Workspace, Infrastructure,
   NexusApps; each module names its `category` and a one-line `blurb` in `module.json`) and a
   pages panel listing that category's pages with their descriptions. Home holds the dashboard
-  only; Activity History is under System. **NexusApps** lists Nexus Applications (the catalogue),
-  the Nexus AI chat when available, and every installed application: clicking one opens its card
-  in place, the pop-out button opens its web interface in a window.
+  only; Activity History is under System; the AI chat is under Workspace. **Apps** (NexusApps)
+  has no pages panel: it opens Nexus Applications on its overview.
 * **Favourites:** the star next to a page, right-click → *Pin to Favourites*, or the star on a
   Nexus Application card pins it, installed or not (stored as `ui.favourites`). Pinned items are
   listed under *Favourites* and as icons under the category rail, so they are one click away
@@ -200,6 +199,17 @@ later on the same page (`nexus apps install <id> --access local|lan|external --h
 Container ports are never published beyond 127.0.0.1, whatever the choice: external access never
 means exposing Docker ports. Routes are saved as *pending*; approve and apply them on the Gateway
 page.
+
+### Overview
+
+Shown when no application is selected (Apps in the navigation, or ← in an application's
+header): tiles for installed (of installable), running, needing attention and the memory the
+applications use; **Needs attention** with the action that fixes each item (*Start* and *Logs*
+for an application that stopped with an error, *Open Gateway* for a route waiting for approval
+or a failing Gateway check, *Details* otherwise); **Installed** with status, CPU and memory
+(`docker stats`, one sample per poll), the address (local port, or the Gateway address with its
+scheme) and an *update* badge when the registry pins a newer version; **Available to install**.
+Health items come from the background monitor (Settings → health interval).
 
 ### Page layout
 

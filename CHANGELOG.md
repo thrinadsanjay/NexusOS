@@ -20,6 +20,10 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- NexusApps: the Apps category opens Nexus Applications directly (no pages panel) on a new
+  overview: counts, memory used, what needs attention with a fix-it action, installed
+  applications with status, CPU, memory, address and available updates, and what can be
+  installed. The AI chat moved to Workspace.
 - Command Center navigation: Home holds the dashboard only, Activity History moved to System,
   and the last category is now **NexusApps** with Nexus Applications, the AI chat and every
   installed application.

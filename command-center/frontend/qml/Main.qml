@@ -88,10 +88,9 @@ ApplicationWindow {
     // Show a page here. Separate windows open only from the system (application menu, KRunner)
     // or on request: the "open in new window" buttons and menu entries.
     function navigate(pageId, intent) {
-        if (pageId === currentPage && !intent && !currentApp) return
+        if (pageId === currentPage && !intent) return
         if (Standalone && pageId !== currentPage) { App.openWindowWith("page", pageId, intent || ""); return }  // a page link in a separate window
         pendingIntent = intent || ""
-        currentApp = pageId === "applications" && pendingIntent.startsWith("app:") ? pendingIntent.slice(4) : ""
         if (pageId === currentPage) loadPage()
         else currentPage = pageId
     }
@@ -103,7 +102,6 @@ ApplicationWindow {
     }
 
     // Open a Nexus Application: its own window when installed with a web interface, else its card.
-    property string currentApp: ""   // the installed application whose card is open (NexusApps)
     function openApp(appId) {
         navigate("applications", "app:" + appId)
     }
@@ -160,7 +158,9 @@ ApplicationWindow {
                 z: 10
                 Layout.fillHeight: true
                 property bool previewHidden: false   // screenshots only (never stored)
-                readonly property bool docked: !App.navAutoHide && !App.navCollapsed && !previewHidden
+                // NexusApps has no pages panel: its category opens the Nexus Applications page itself
+                readonly property bool noPanel: browse === "apps"
+                readonly property bool docked: !App.navAutoHide && !App.navCollapsed && !previewHidden && !noPanel
                 property bool flyout: false
                 readonly property bool panelShown: docked || flyout
                 property string browse: window.currentMeta ? (window.currentMeta.category || "home") : "home"
@@ -169,7 +169,6 @@ ApplicationWindow {
                     : App.modules.filter(m => (m.category || "home") === browse).map(m => ({
                         kind: "page", id: m.id, title: m.title, glyph: m.glyph || "info",
                         subtitle: m.blurb || m.description || "", available: true, hint: "" }))
-                        .concat(browse === "apps" ? App.installedApps : [])
                 Layout.preferredWidth: Theme.railWidth + (docked ? Theme.sidebarWidth : 0)
 
                 function toggle() {
@@ -178,6 +177,7 @@ ApplicationWindow {
                     else App.navCollapsed = !App.navCollapsed
                 }
                 function pick(catId) {
+                    if (catId === "apps") { flyout = false; window.navigate("applications", "overview"); return }
                     if (!docked && flyout && browse === catId) { flyout = false; return }
                     browse = catId
                     if (!docked) { flyoutClose.stop(); flyout = true }
@@ -193,7 +193,7 @@ ApplicationWindow {
                 }
                 onPanelShownChanged: if (!panelShown) browse = Qt.binding(() => window.currentMeta ? (window.currentMeta.category || "home") : "home")
 
-                Timer { id: flyoutOpen; interval: 220; onTriggered: if (sideHover.hovered) sideSlot.flyout = true }
+                Timer { id: flyoutOpen; interval: 220; onTriggered: if (sideHover.hovered && !sideSlot.noPanel) sideSlot.flyout = true }
                 Timer { id: flyoutClose; interval: 380; onTriggered: if (!sideHover.hovered && !navMenu.visible) sideSlot.flyout = false }
                 // The floating panel lies outside this item's bounds: track rail and panel separately.
                 QtObject {
@@ -243,7 +243,7 @@ ApplicationWindow {
                                 padding: 0
                                 Accessible.name: modelData.title
                                 onClicked: sideSlot.pick(modelData.id)
-                                onHoveredChanged: if (hovered && App.navAutoHide && sideSlot.flyout) sideSlot.browse = modelData.id
+                                onHoveredChanged: if (hovered && App.navAutoHide && sideSlot.flyout && modelData.id !== "apps") sideSlot.browse = modelData.id
                                 ToolTip.visible: hovered && !sideSlot.panelShown
                                 ToolTip.delay: 300
                                 ToolTip.text: modelData.title + " — " + modelData.subtitle
@@ -340,7 +340,7 @@ ApplicationWindow {
                         }
                         // Panel hidden: a quiet "show" button and the user's initial at the bottom of the rail.
                         NxIconButton {
-                            visible: !sideSlot.panelShown
+                            visible: !sideSlot.panelShown && !(sideSlot.noPanel && !App.navAutoHide && !App.navCollapsed)
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "sidebar"; iconSize: 17; implicitWidth: 36; implicitHeight: 32
                             tip: "Show the pages panel (Ctrl+B)"
@@ -416,8 +416,7 @@ ApplicationWindow {
                                 width: nav.width - nav.leftMargin - nav.rightMargin
                                 height: 58
                                 padding: 0
-                                highlighted: modelData.kind === "page" ? modelData.id === window.currentPage && !(modelData.id === "applications" && window.currentApp)
-                                    : window.currentPage === "applications" && modelData.id === window.currentApp
+                                highlighted: modelData.kind === "page" && modelData.id === window.currentPage
                                 Accessible.name: modelData.title
                                 onClicked: sideSlot.launch(modelData)
                                 TapHandler {

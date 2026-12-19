@@ -74,7 +74,7 @@ NAV_CATEGORIES = [
         "glyph": "infra",
         "subtitle": "Containers, storage and the network edge",
     },
-    {"id": "apps", "title": "NexusApps", "short": "Apps", "glyph": "apps", "subtitle": "Installed applications"},
+    {"id": "apps", "title": "NexusApps", "short": "Apps", "glyph": "apps", "subtitle": "Nexus Applications"},
 ]
 
 # Icon for a Nexus Application by its registry category (the navigation and the cards).
@@ -225,7 +225,6 @@ class AppController(QObject):
         self.smoke = False  # set by main(): screenshots and smoke runs never open other windows
         self._app_names: dict[str, tuple[str, str, str]] | None = None
         self._favourites: list = self._resolve_favourites()
-        self._installed: list = self._resolve_installed()
         self._unread_timer = QTimer(self)
         self._unread_timer.timeout.connect(self.refreshUnread)
         self._unread_timer.start(60_000)  # cheap SQLite count once a minute
@@ -461,32 +460,8 @@ class AppController(QObject):
                 )
         return out
 
-    def _resolve_installed(self) -> list:
-        out = []
-        for ident in _installed_apps():
-            name, summary, glyph = self._apps_by_id().get(ident, (None, "", "apps"))
-            if name is not None:
-                out.append(
-                    {
-                        "kind": "app",
-                        "id": ident,
-                        "title": name,
-                        "glyph": glyph,
-                        "subtitle": summary,
-                        "available": True,
-                        "hint": "",
-                    }
-                )
-        return sorted(out, key=lambda e: e["title"].lower())
-
     def _get_favourites(self) -> list:
         return self._favourites
-
-    def _get_installed(self) -> list:
-        return self._installed
-
-    # Installed Nexus Applications as navigation entries (the NexusApps category).
-    installedApps = Property("QVariantList", _get_installed, notify=favouritesChanged)
 
     # Pinned pages and applications, resolved for the navigation (titles, icons, availability).
     favourites = Property("QVariantList", _get_favourites, notify=favouritesChanged)
@@ -553,9 +528,9 @@ class AppController(QObject):
 
     @Slot()
     def refreshFavourites(self) -> None:
-        fresh, installed = self._resolve_favourites(), self._resolve_installed()
-        if fresh != self._favourites or installed != self._installed:
-            self._favourites, self._installed = fresh, installed
+        fresh = self._resolve_favourites()
+        if fresh != self._favourites:
+            self._favourites = fresh
             self.favouritesChanged.emit()
 
     @Slot(str, str, result=bool)
