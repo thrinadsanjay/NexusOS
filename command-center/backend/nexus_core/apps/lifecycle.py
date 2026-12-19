@@ -999,10 +999,10 @@ def status(app_id: str, root: Path | None = None) -> AppState:
     )
 
 
-def logs(app_id: str, tail: int = 200, root: Path | None = None) -> str:
+def logs(app_id: str, tail: int = 200, root: Path | None = None, service: str | None = None) -> str:
     app = _require_installed(app_id, root)
     _deployment(app)
-    return compose.logs(app.deployment.project, compose_files(app), app_dir(app_id) / ".env", tail)
+    return compose.logs(app.deployment.project, compose_files(app), app_dir(app_id) / ".env", tail, service)
 
 
 def redeploy(app_id: str, root: Path | None = None, on_event=None) -> AppState:

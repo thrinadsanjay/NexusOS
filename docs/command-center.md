@@ -55,7 +55,7 @@ QML pages (modules/<id>/Page.qml)  ──slots/props──►  module controller
 | 11 | Nexus AI | `ollama`, `chat` | Implemented (API mocked in tests); **Experimental** against a real Ollama |
 | 12 | Notifications | `notifications` | Implemented (dedupe, preferences) |
 | 13 | Security | `security` + agent `firewall.*` | Implemented (ufw parsing and rule changes tested with mocked commands) |
-| 14 | Activity History | `activity` | Implemented |
+| 14 | Logs | `activity`, `logs` | Implemented |
 
 Global search / command palette: **Ctrl+K** (or Ctrl+Shift+P). Pages, settings,
 installed/available packages, SSH profiles, Nexus apps, files (Baloo) and quick actions
@@ -93,7 +93,7 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
 * **Two levels:** a category rail (Favourites, Home, System, Workspace, Infrastructure,
   NexusApps; each module names its `category` and a one-line `blurb` in `module.json`) and a
   pages panel listing that category's pages with their descriptions. Home holds the dashboard
-  only; Activity History is under System; the AI chat is under Workspace. **Apps** (NexusApps)
+  only; Logs (with the activity history) is under System; the AI chat is under Workspace. **Apps** (NexusApps)
   has no pages panel: it opens Nexus Applications on its overview.
 * **Favourites:** the star next to a page, right-click → *Pin to Favourites*, or the star on a
   Nexus Application card pins it, installed or not (stored as `ui.favourites`). Pinned items are
@@ -239,6 +239,18 @@ docker group, Secret Service, administrators).
   anywhere*, *Blocked* (default policy), *Blocked by a rule* or *Firewall off* (ufw takes the
   first matching rule). A blocked port has **Allow ▾** → *From the local network* (rules for
   10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16) or *From anywhere* (confirmed).
+
+## Logs
+
+System → **Logs** has tabs: **Activity** (operations started from the Command Center and the
+`nexus` CLI, as before), **System** (the journal: errors, warnings, info or all; this boot or
+earlier too), **Applications** (every installed Nexus Application, with a container filter),
+**Services** (system services NexusOS knows that exist on this computer, e.g. Docker, NGINX,
+SSH, the admin helper; *Show all services* lists every loaded unit) and **Gateway** (NGINX
+errors or requests, through the admin helper). Applications and services are found each time
+the page loads, so ones installed later appear on their own. Each log has a search box (filters
+the lines shown), a line count, **Live** (refresh every 5 s) and Refresh. Every text is
+redacted. System and service logs need membership of `adm` or `systemd-journal`.
 
 ## Compose editor
 

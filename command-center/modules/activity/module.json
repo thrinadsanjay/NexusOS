@@ -1,12 +1,12 @@
 {
   "id": "activity",
-  "title": "Activity History",
+  "title": "Logs",
   "order": 140,
   "icon": "view-history",
-  "glyph": "history",
+  "glyph": "doc",
   "category": "system",
-  "description": "Audit trail of operations started from NexusOS tools",
-  "blurb": "Every operation started from NexusOS tools",
+  "description": "Activity, system journal, application, service and gateway logs",
+  "blurb": "Activity, system and application logs",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

@@ -20,6 +20,9 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Activity History is now **Logs** with tabs: Activity, System (journal by level), Applications
+  (every installed Nexus Application, per container), Services (system services found on this
+  computer) and Gateway; search, line count and live refresh on each.
 - NexusApps: the Apps category opens Nexus Applications directly (no pages panel) on a new
   overview: counts, memory used, what needs attention with a fix-it action, installed
   applications with status, CPU, memory, address and available updates, and what can be

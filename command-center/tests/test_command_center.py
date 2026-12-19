@@ -45,7 +45,7 @@ TITLES = [
     "Nexus AI",
     "Notifications",
     "Security",
-    "Activity History",
+    "Logs",
 ]
 
 try:

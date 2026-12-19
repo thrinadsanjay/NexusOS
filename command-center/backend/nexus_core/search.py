@@ -44,7 +44,7 @@ PAGES = [
     ("ai", "Nexus AI"),
     ("notifications", "Notifications"),
     ("security", "Security"),
-    ("activity", "Activity History"),
+    ("activity", "Logs"),
 ]
 
 
