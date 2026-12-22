@@ -3,4 +3,4 @@
 services:
   forge:
     ports: !override
-      - "127.0.0.1:4100:4100"
+      - "127.0.0.1:${NEXUS_WEB_PORT:-4100}:4100"

@@ -4,11 +4,11 @@
 services:
   backend:
     ports: !override
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
       - "127.0.0.1:${SMTP_PORT:-2525}:2525"
   frontend:
     ports: !override
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
   postgres:
     ports: !override
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"

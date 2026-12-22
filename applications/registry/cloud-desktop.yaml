@@ -31,8 +31,8 @@ config:
   - {key: DISPLAY_HOSTNAME, default: "nexusos"}
   - {key: RDP_HOST, default: host.docker.internal, description: "xrdp address seen from the containers (Install sets 10.0.2.2 with rootless Docker)"}
 ports:
-  - {name: web, host_port: 9080}
-  - {name: tls, host_port: 9443}
+  - {name: web, host_port: 9080, env: NEXUS_WEB_PORT}
+  - {name: tls, host_port: 9443, env: NEXUS_TLS_PORT}
 health:
   url: http://127.0.0.1:9080/api/health
 gateway:

@@ -30,8 +30,8 @@ config:
   - {key: PUBLIC_HOST, default: "127.0.0.1", description: Host name browsers use (set to the gateway hostname)}
   - {key: SMTP_PORT, default: "2525", description: Host port for the SMTP listener (25 needs a free privileged port)}
 ports:
-  - {name: web, host_port: 5173}
-  - {name: api, host_port: 8000}
+  - {name: web, host_port: 5173, env: FRONTEND_PORT}
+  - {name: api, host_port: 8000, env: BACKEND_PORT}
 health:
   url: http://127.0.0.1:8000/health
 gateway:
@@ -40,7 +40,7 @@ gateway:
 dependencies:
   host_packages: [docker.io, docker-compose-v2, git]
   notes:
-    - "The web UI calls the API at PUBLIC_HOST:8000; behind the gateway add a second route for the API."
+    - "The web UI calls the API at PUBLIC_HOST:BACKEND_PORT; behind the gateway add a second route for the API."
 contract:
   api_endpoint: http://127.0.0.1:8000
   health_endpoint: http://127.0.0.1:8000/health

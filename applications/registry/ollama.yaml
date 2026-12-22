@@ -28,7 +28,7 @@ config:
   - {key: WEBUI_SECRET_KEY, secret: true, generate: token, description: "signs web chat sessions"}
 ports:
   - {name: api, host_port: 11434}
-  - {name: web, host_port: 3000}
+  - {name: web, host_port: 3000, env: WEBUI_PORT}
 health:
   url: http://127.0.0.1:11434/api/version
 gateway:

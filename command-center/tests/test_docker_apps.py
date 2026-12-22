@@ -718,3 +718,66 @@ def test_access_choices_build_gateway_routes_only():
         lifecycle.exposure_route(ai.model_copy(update={"gateway": None}), "lan")
     with pytest.raises(VE):
         lifecycle.exposure_route(ai, "lan", "bad host!")
+
+
+def _hello_with_port_variable(root: Path) -> None:
+    data = yaml.safe_load((root / "registry/hello.yaml").read_text())
+    data["ports"] = [{"name": "web", "host_port": 18080, "env": "WEB_PORT"}]
+    (root / "registry/hello.yaml").write_text(yaml.safe_dump(data))
+    (root / "hello" / "compose.yaml").write_text(
+        "services:\n  web:\n    image: nginx:1.27\n    ports: ['127.0.0.1:${WEB_PORT:-18080}:80']\n"
+    )
+
+
+def test_a_busy_port_is_changed_before_install(mini_registry, monkeypatch):
+    _hello_with_port_variable(mini_registry)
+    monkeypatch.setattr(runner, "which", lambda p: f"/usr/bin/{p}")
+    monkeypatch.setattr(runner, "run", lambda *a, **k: runner.CommandResult(tuple(a[0]), 0, "", ""))
+    monkeypatch.setattr(lifecycle, "_port_listening", lambda port: port in (18080, 18090))
+    app = registry.get("hello", mini_registry)
+    assert lifecycle.install_plan(app)[0] == ["port 18080 (web) is already in use: choose another port below"]
+    assert lifecycle.install_plan(app, None, {"WEB_PORT": "18081"})[0] == []
+    rows = {r["key"]: r for r in lifecycle.install_settings(app, mini_registry)}
+    assert rows["WEB_PORT"]["port"] == "web" and rows["WEB_PORT"]["value"] == "18080"
+    assert rows["SECRET_KEY"]["generated"] and rows["MODE"]["value"] is None  # defaults until edited
+    for bad in ("80", "70000", "web"):
+        with pytest.raises(ValidationError, match="WEB_PORT"):
+            lifecycle.build_env(app, {"WEB_PORT": bad})
+
+    actions = []
+    _fake_compose(monkeypatch, actions)
+    state = lifecycle.install("hello", {"WEB_PORT": "18081", "MODE": "dev"}, root=mini_registry)
+    assert state.urls == ["http://127.0.0.1:18081"]
+    env = lifecycle._read_env(lifecycle.app_dir("hello") / ".env")
+    assert env["WEB_PORT"] == "18081" and env["MODE"] == "dev"
+    # everything that reads the registry follows the installed port
+    deployed = registry.get("hello", mini_registry)
+    assert deployed.health.url == "http://127.0.0.1:18081/" and deployed.gateway.backend_port == 18081
+    row = {r["key"]: r for r in lifecycle.settings("hello", root=mini_registry)}["WEB_PORT"]
+    assert row["value"] == "18081" and row["default"] == "18080"
+
+    with pytest.raises(DependencyMissingError, match="cannot change"):
+        lifecycle.configure("hello", {"WEB_PORT": "18090"}, root=mini_registry)  # taken by something else
+    lifecycle.configure("hello", {"WEB_PORT": "18082"}, root=mini_registry)
+    assert registry.get("hello", mini_registry).ports[0].host_port == 18082
+    monkeypatch.setattr(lifecycle, "_port_listening", lambda port: False)  # 18080 freed meanwhile
+    lifecycle.configure("hello", reset=["WEB_PORT"], root=mini_registry)
+    assert registry.get("hello", mini_registry).ports[0].host_port == 18080
+
+
+def test_with_ports_moves_every_endpoint():
+    app = registry.get("nexusops", deployed=False)
+    moved = registry.with_ports(app, {"BACKEND_PORT": "8001", "FRONTEND_PORT": "5174"})
+    assert {p.name: p.host_port for p in moved.ports} == {"web": 5174, "api": 8001}
+    assert moved.health.url == "http://127.0.0.1:8001/health" and moved.gateway.backend_port == 5174
+    assert moved.contract.api_endpoint == "http://127.0.0.1:8001"
+    assert registry.with_ports(app, {"BACKEND_PORT": "80"}) is app  # invalid: left to build_env
+
+
+def test_registry_port_variables_are_published_by_compose():
+    root = registry.registry_dir()
+    for app in registry.load_registry(root, deployed=False).values():
+        text = "".join((root / app.id / f).read_text() for f in (app.deployment.files if app.deployment else []))
+        for port in app.ports:
+            if port.env:
+                assert f"127.0.0.1:${{{port.env}:-{port.host_port}}}:" in text, (app.id, port.env)

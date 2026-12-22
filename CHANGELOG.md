@@ -24,6 +24,12 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Nexus Applications: host ports and configuration variables can be edited before install
+  (*Settings before install*) and after (*Settings*). Ports are Compose variables
+  (`127.0.0.1:${VAR:-default}`), so a port already in use no longer blocks an install; the health
+  check, Gateway backend and *Open* follow the chosen port, and a changed web port re-proposes
+  the Gateway route. Editing the Compose file did not clear the "port … is already in use" check,
+  which read the registry's fixed ports.
 - Activity History is now **Logs** with tabs: Activity, System (journal by level), Applications
   (every installed Nexus Application, per container), Services (system services found on this
   computer) and Gateway; search, line count and live refresh on each.

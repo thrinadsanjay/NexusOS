@@ -42,6 +42,16 @@ class Port(BaseModel):
     name: str
     host_port: int
     bind: str = "127.0.0.1"
+    # the .env variable the Compose files publish this port with ("${ENV:-host_port}"): set,
+    # the port can be changed before and after install; unset, it is fixed
+    env: str | None = None
+
+    @field_validator("env")
+    @classmethod
+    def _env(cls, v: str | None) -> str | None:
+        if v is not None and not ENV_KEY_RE.match(v):
+            raise ValueError(f"invalid port variable {v!r}")
+        return v
 
     @model_validator(mode="after")
     def _loopback(self) -> Port:
@@ -212,6 +222,13 @@ class AppDefinition(BaseModel):
             raise ValueError(f"{self.id}: explain why the application is {self.status}")
         return self
 
+    @model_validator(mode="after")
+    def _port_vars(self) -> AppDefinition:
+        names = [p.env for p in self.ports if p.env]
+        if len(names) != len(set(names)) or set(names) & {f.key for f in self.config}:
+            raise ValueError(f"{self.id}: port variables must be unique and not configuration keys")
+        return self
+
     @property
     def installable(self) -> bool:
         return self.status in ("available", "experimental")
@@ -227,7 +244,74 @@ def registry_dir() -> Path:
     return Path(__file__).resolve().parents[4] / "applications"  # repository checkout
 
 
-def load_registry(root: Path | None = None) -> dict[str, AppDefinition]:
+PORT_MIN, PORT_MAX = 1024, 65535  # rootless Docker cannot publish privileged ports
+_URL_PORT_RE = re.compile(r"^(https?://(?:127\.0\.0\.1|\[::1\]|localhost)):(\d{1,5})(?=/|$)")
+
+
+def port_value(value: str) -> int | None:
+    """*value* as a host port NexusOS publishes, or None."""
+    value = str(value).strip()
+    if not value.isdigit():
+        return None
+    port = int(value)
+    return port if PORT_MIN <= port <= PORT_MAX else None
+
+
+def with_ports(app: AppDefinition, values: dict[str, str]) -> AppDefinition:
+    """*app* with the host ports chosen in *values* (port variable -> port): its ports, health
+    check, Gateway backend, contract endpoints and model API follow. Invalid values are ignored
+    here (build_env rejects them)."""
+    moved: dict[int, int] = {}
+    ports = []
+    for p in app.ports:
+        new = port_value(values.get(p.env, "")) if p.env else None
+        if new and new != p.host_port:
+            moved[p.host_port] = new
+            p = p.model_copy(update={"host_port": new})
+        ports.append(p)
+    if not moved:
+        return app
+
+    def url(u: str | None) -> str | None:
+        if not u:
+            return u
+        m = _URL_PORT_RE.match(u)
+        if not m or int(m.group(2)) not in moved:
+            return u
+        return f"{m.group(1)}:{moved[int(m.group(2))]}{u[m.end() :]}"
+
+    update: dict = {
+        "ports": ports,
+        "contract": app.contract.model_copy(
+            update={
+                "api_endpoint": url(app.contract.api_endpoint),
+                "health_endpoint": url(app.contract.health_endpoint),
+            }
+        ),
+    }
+    if app.health:
+        update["health"] = app.health.model_copy(update={"url": url(app.health.url)})
+    if app.gateway and app.gateway.backend_port in moved:
+        update["gateway"] = app.gateway.model_copy(update={"backend_port": moved[app.gateway.backend_port]})
+    if app.models:
+        update["models"] = app.models.model_copy(update={"api": url(app.models.api)})
+    return app.model_copy(update=update)
+
+
+def deployed_ports(app_id: str) -> dict[str, str]:
+    """Port variables from an installed application's .env (empty when not installed)."""
+    env = paths.data_dir() / "apps" / app_id / ".env"
+    try:
+        lines = env.read_text().splitlines()
+    except OSError:
+        return {}
+    pairs = (line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+    return {k.strip(): v.strip().strip("'\"") for k, v in pairs}
+
+
+def load_registry(root: Path | None = None, deployed: bool = True) -> dict[str, AppDefinition]:
+    """The registry; with *deployed*, installed applications carry the host ports they were
+    installed with (their .env) instead of the registry defaults."""
     root = root or registry_dir()
     apps: dict[str, AppDefinition] = {}
     for path in sorted((root / "registry").glob("*.yaml")):
@@ -241,6 +325,8 @@ def load_registry(root: Path | None = None) -> dict[str, AppDefinition]:
             for rel in app.deployment.files:
                 if not (root / app.id / rel).is_file():
                     raise ValidationError(f"{app.id}: deployment file missing: {rel}")
+        if deployed and any(p.env for p in app.ports):
+            app = with_ports(app, deployed_ports(app.id))
         apps[app.id] = app
     for app in apps.values():
         for dep in app.dependencies.applications:
@@ -249,8 +335,8 @@ def load_registry(root: Path | None = None) -> dict[str, AppDefinition]:
     return apps
 
 
-def get(app_id: str, root: Path | None = None) -> AppDefinition:
-    apps = load_registry(root)
+def get(app_id: str, root: Path | None = None, deployed: bool = True) -> AppDefinition:
+    apps = load_registry(root, deployed)
     if app_id not in apps:
         raise NexusError(f"unknown application {app_id!r}", hint="list applications with `nexus apps list`")
     return apps[app_id]

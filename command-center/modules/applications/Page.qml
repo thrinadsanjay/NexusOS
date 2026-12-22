@@ -102,7 +102,7 @@ Item {
     readonly property bool webOff: (d.components || []).some(c => c.gateway && chosen.indexOf(c.id) < 0)
     function toggleComponent(c, on) {
         const next = on ? chosen.concat([c.id]) : chosen.filter(x => x !== c.id)
-        if (!installed) { chosen = next; controller.checkComponents(app.id, next); return }
+        if (!installed) { chosen = next; controller.checkInstall(app.id, next, edits); return }
         chosen = next
         confirm.ask((on ? "Add " : "Remove ") + c.label,
             on ? c.label + " is added to " + app.name + " and started." + ((d.replaces || []).length ? " The separate " + d.replaces.join(", ") + " is removed; its data is moved here." : "")
@@ -128,7 +128,13 @@ Item {
         const e = Object.assign({}, edits)
         if (value === original) delete e[key]; else e[key] = value
         edits = e
+        if (!installed) recheck.restart()
     }
+    function portOk(text) { return /^[0-9]+$/.test(text) && +text >= 1024 && +text <= 65535 }
+    // the port an install would publish: the edited value, else the default
+    function portOf(p) { return p.env && portOk(edits[p.env] || "") ? +edits[p.env] : p.host_port }
+    readonly property bool editsValid: (d.settings || []).every(r => !r.port || edits[r.key] === undefined || portOk(edits[r.key]))
+    Timer { id: recheck; interval: 400; onTriggered: if (page.app && !page.installed) controller.checkInstall(page.app.id, page.chosen, page.edits) }
     function toggleReset(key) {
         resets = resets.indexOf(key) >= 0 ? resets.filter(k => k !== key) : resets.concat([key])
     }
@@ -165,11 +171,12 @@ Item {
         : "http://127.0.0.1:" + app.gateway.backend_port
     function installNow() {
         confirm.ask("Install " + app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-            (d.setup || []).map(step => "first: " + step).concat(["project: " + app.deployment.project, app.deployment.source_repo ? "source: " + app.deployment.source_repo + " @ " + app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + app.ports.filter(p => !(d.components || []).some(c => chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + p.host_port).join(", "), "memory: " + (app.resources.memory || "unknown"), webOff ? "access: this computer only" : accessSummary])
+            (d.setup || []).map(step => "first: " + step).concat(["project: " + app.deployment.project, app.deployment.source_repo ? "source: " + app.deployment.source_repo + " @ " + app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + app.ports.filter(p => !(d.components || []).some(c => chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + portOf(p)).join(", "), "memory: " + (app.resources.memory || "unknown"), webOff ? "access: this computer only" : accessSummary])
                 .concat((d.components || []).map(c => c.label + ": " + (chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
                 .concat((d.replaces || []).map(n => "replaces " + n + " (removed; " + (webOff ? "its data is kept" : "its data is moved here") + ")"))
+                .concat(Object.keys(edits).filter(k => !(d.settings || []).some(r => r.key === k && r.port)).map(k => "setting: " + k))
                 .concat(toAdd.map(n => "download model: " + n)), "Install", false,
-            () => controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps))
+            () => controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps, edits))
     }
 
     // icon tile with a status dot at its corner (cards and the header)
@@ -560,7 +567,7 @@ Item {
                         NxButton {
                             text: "Install"; variant: "primary"; iconName: "download"
                             visible: !!(page.app && !page.installed && page.app.installable !== false && page.app.status !== "unavailable" && page.app.status !== "planned")
-                            enabled: !!((d.deps || []).length === 0 && !controller.busy)
+                            enabled: !!((d.deps || []).length === 0 && page.editsValid && !recheck.running && !controller.busy)
                             onClicked: page.installNow()
                         }
                         NxIconButton {
@@ -823,8 +830,9 @@ Item {
                     // settings: the variables the app's Compose files read, stored in its private .env
                     ColumnLayout {
                         Layout.fillWidth: true
-                        visible: page.installed && (d.settings || []).length > 0
-                        NxSectionTitle { text: "Settings" }
+                        objectName: "appSettings"
+                        visible: !!(page.app && page.app.deployment && page.app.status !== "unavailable" && (d.settings || []).length > 0)
+                        NxSectionTitle { text: page.installed ? "Settings" : "Settings before install" }
                         Repeater {
                             model: d.settings || []
                             RowLayout {
@@ -844,17 +852,20 @@ Item {
                                     Layout.fillWidth: true
                                     enabled: !settingRow.resetting && !controller.busy
                                     echoMode: settingRow.modelData.secret ? TextInput.Password : TextInput.Normal
+                                    inputMethodHints: settingRow.modelData.port ? Qt.ImhDigitsOnly : Qt.ImhNone
                                     // reload the stored value whenever the settings are read again
                                     text: page.settingsRevision >= 0 && !settingRow.modelData.secret ? (settingRow.modelData.value || "") : ""
                                     placeholderText: settingRow.resetting ? (settingRow.modelData.generated ? "a new value is generated on save" : "back to " + (settingRow.modelData.default || "empty"))
-                                        : settingRow.modelData.secret ? (settingRow.modelData.is_set ? "hidden (type to replace)" : "not set") : (settingRow.modelData.default ? "default: " + settingRow.modelData.default : "")
-                                    invalid: !!(settingRow.modelData.length && text.length > 0 && text.length !== settingRow.modelData.length)
+                                        : settingRow.modelData.secret ? (!page.installed && settingRow.modelData.generated ? "generated (type to set your own)" : settingRow.modelData.is_set ? "hidden (type to replace)" : "not set")
+                                        : (settingRow.modelData.default ? "default: " + settingRow.modelData.default : "")
+                                    invalid: !!(settingRow.modelData.port ? !page.portOk(text)
+                                        : settingRow.modelData.length && text.length > 0 && text.length !== settingRow.modelData.length)
                                     onTextEdited: page.setEdit(settingRow.modelData.key, text, settingRow.modelData.secret ? "" : (settingRow.modelData.value || ""))
                                     ToolTip.visible: invalid && hovered
-                                    ToolTip.text: "Exactly " + settingRow.modelData.length + " characters (" + text.length + " now)"
+                                    ToolTip.text: settingRow.modelData.port ? "A port from 1024 to 65535" : "Exactly " + settingRow.modelData.length + " characters (" + text.length + " now)"
                                 }
                                 NxButton {
-                                    visible: !!(settingRow.modelData.generated || settingRow.modelData.default !== null)
+                                    visible: !!(page.installed && (settingRow.modelData.generated || settingRow.modelData.default !== null))
                                     text: settingRow.resetting ? "Undo" : (settingRow.modelData.generated ? "Generate" : "Default")
                                     enabled: !controller.busy
                                     onClicked: page.toggleReset(settingRow.modelData.key)
@@ -863,14 +874,21 @@ Item {
                         }
                         RowLayout {
                             NxButton {
+                                visible: !page.installed
+                                text: "Reset"
+                                enabled: Object.keys(page.edits).length > 0
+                                onClicked: { page.discardSettings(); recheck.restart() }
+                            }
+                            NxButton {
+                                visible: page.installed
                                 text: "Save and recreate"
                                 variant: "primary"
-                                enabled: !!(page.settingsChanges.length && !controller.busy && !(d.op && d.op.running))
+                                enabled: !!(page.settingsChanges.length && page.editsValid && !controller.busy && !(d.op && d.op.running))
                                 onClicked: confirm.ask("Change settings of " + page.app.name,
                                     "The new values are written to the app's .env and its containers are recreated (data volumes are kept). Sessions signed in to the app may end.",
                                     page.settingsChanges, "Save", false, () => controller.configure(page.app.id, page.edits, page.resets))
                             }
-                            NxButton { text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
+                            NxButton { visible: page.installed; text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
                         }
                     }
                     // Live logs (docker compose logs --follow; secrets redacted)

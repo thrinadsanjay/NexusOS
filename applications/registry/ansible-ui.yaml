@@ -29,7 +29,7 @@ config:
   - {key: ADMIN_USERNAME, default: admin}
   - {key: ADMIN_PASSWORD, secret: true, generate: password}
 ports:
-  - {name: web, host_port: 8088}
+  - {name: web, host_port: 8088, env: NEXUS_WEB_PORT}
 health:
   url: http://127.0.0.1:8088/health
 gateway:

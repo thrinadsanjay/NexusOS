@@ -3,4 +3,4 @@
 services:
   ansible-ui:
     ports: !override
-      - "127.0.0.1:8088:8888"
+      - "127.0.0.1:${NEXUS_WEB_PORT:-8088}:8888"

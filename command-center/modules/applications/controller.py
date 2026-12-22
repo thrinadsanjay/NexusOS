@@ -177,6 +177,7 @@ class Controller(ModuleController):
                 # blockers disable Install; host preparation steps are listed and confirmed with it
                 deps, plan = lifecycle.install_plan(app)
                 setup = plan.steps
+                settings = lifecycle.install_settings(app)  # ports and variables, editable before install
             else:
                 settings = lifecycle.settings(app_id)
                 if app.models:
@@ -214,23 +215,33 @@ class Controller(ModuleController):
             "installed",
         )
 
-    @Slot(str, list, str, str, list, bool)
+    @Slot(str, list, str, str, list, bool, "QVariantMap")
     def installWithAccess(
-        self, app_id: str, models: list, mode: str, hostname: str, components: list, https: bool = True
+        self,
+        app_id: str,
+        models: list,
+        mode: str,
+        hostname: str,
+        components: list,
+        https: bool = True,
+        values: dict | None = None,
     ) -> None:
-        """Install, then record the chosen access and propose its Gateway route (pending approval).
-        The access is validated before anything is installed."""
+        """Install with the edited ports and variables (*values*), then record the chosen access
+        and propose its Gateway route (pending approval). The access is validated before
+        anything is installed."""
         names = [str(m) for m in models]
-        app = registry.get(app_id)
+        config = {str(k): str(v) for k, v in (values or {}).items()}
+        app = registry.with_ports(registry.get(app_id), config)
         chosen = [str(c) for c in components] if app.components else None
         try:
+            lifecycle.build_env(app, config)  # a bad port or value is named before any download
             lifecycle.exposure_route(lifecycle.effective(app, chosen), mode, hostname, https)
         except Exception as exc:  # shown before any download starts
             self.toast.emit("error", f"{exc}" + (f": {exc.hint}" if getattr(exc, "hint", None) else ""))
             return
 
         def work(emit):
-            state = lifecycle.install(app_id, on_event=emit, models=names, components=chosen)
+            state = lifecycle.install(app_id, config, on_event=emit, models=names, components=chosen)
             route = lifecycle.set_exposure(app_id, mode, hostname, https=https)
             if route:
                 emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
@@ -241,11 +252,21 @@ class Controller(ModuleController):
 
     @Slot(str, list)
     def checkComponents(self, app_id: str, components: list) -> None:
-        """Before install: what blocks it with these components (e.g. a port only Open WebUI uses)."""
-        chosen = [str(c) for c in components]
+        self.checkInstall(app_id, components, {})
+
+    @Slot(str, list, "QVariantMap")
+    def checkInstall(self, app_id: str, components: list, values: dict) -> None:
+        """Before install: what blocks it with these components and ports (e.g. a port in use)."""
+        config = {str(k): str(v) for k, v in (values or {}).items()}
 
         def load() -> list[str]:
-            return lifecycle.install_plan(registry.get(app_id), chosen)[0]
+            app = registry.get(app_id)
+            chosen = [str(c) for c in components] if app.components else None
+            try:
+                lifecycle.build_env(app, config)
+            except Exception as exc:  # an invalid port is a blocker like a busy one
+                return [str(exc)]
+            return lifecycle.install_plan(app, chosen, config)[0]
 
         def done(deps: list[str]) -> None:
             if (self._data.get("selected") or {}).get("id") == app_id:
@@ -406,9 +427,30 @@ class Controller(ModuleController):
         """Save changed settings into the app's .env and recreate its containers."""
         changes = {str(k): str(v) for k, v in values.items()}
         keys = sorted(set(changes) | {str(k) for k in reset})
+
+        def work() -> str:
+            before = registry.get(app_id).gateway
+            lifecycle.configure(app_id, changes, [str(k) for k in reset])
+            after = registry.get(app_id).gateway
+            access = lifecycle.exposure(app_id)
+            if (
+                before
+                and after
+                and before.backend_port != after.backend_port
+                and access.get("mode", "local") != "local"
+            ):
+                # the Gateway route still points at the old port: propose it again (pending approval)
+                route = lifecycle.set_exposure(
+                    app_id, access["mode"], access.get("hostname", ""), https=access["https"]
+                )
+                if route:
+                    _save_route(route, lambda event: None)
+                    return f"{app_id}: settings saved; approve the updated route in Gateway"
+            return f"{app_id}: settings saved"
+
         self.run(
-            lambda: lifecycle.configure(app_id, changes, [str(k) for k in reset]),
-            lambda _: (self.toast.emit("success", f"{app_id}: settings saved"), self.refresh(), self.select(app_id)),
+            work,
+            lambda message: (self.toast.emit("success", message), self.refresh(), self.select(app_id)),
             record=("apps.configure", f"{app_id}: {', '.join(keys)}"),  # names only, never values
             notify_category="applications",
             label=f"configure {app_id}",

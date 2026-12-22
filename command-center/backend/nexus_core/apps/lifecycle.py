@@ -19,7 +19,17 @@ from pydantic import BaseModel
 
 from nexus_core import compose, ollama, paths, runner
 from nexus_core.apps import host_setup
-from nexus_core.apps.registry import MODEL_NAME_RE, AppDefinition, get, load_registry, registry_dir
+from nexus_core.apps.registry import (
+    MODEL_NAME_RE,
+    PORT_MAX,
+    PORT_MIN,
+    AppDefinition,
+    get,
+    load_registry,
+    port_value,
+    registry_dir,
+    with_ports,
+)
 from nexus_core.errors import DependencyMissingError, NexusError, ValidationError
 from nexus_core.redact import redact_text
 
@@ -230,13 +240,18 @@ def check_dependencies(app: AppDefinition, components: list[str] | None = None) 
             continue  # Install sets up xrdp itself (host_setup.plan)
         if not _port_listening(port):
             problems.append(f"required host service on port {port} is not listening")
+    seen: dict[int, str] = {}
     for port in app.ports:
+        if port.host_port in seen:
+            problems.append(f"{port.name} and {seen[port.host_port]} cannot both use port {port.host_port}")
+        seen[port.host_port] = port.name
         if (
             _port_listening(port.host_port)
             and app.id not in installed_ids()
             and port.host_port not in taken_by_replaced
         ):
-            problems.append(f"port {port.host_port} ({port.name}) is already in use")
+            change = ": choose another port below" if port.env else ""
+            problems.append(f"port {port.host_port} ({port.name}) is already in use{change}")
     for dep in app.dependencies.applications:
         if dep not in installed_ids():
             problems.append(f"requires application {dep}")
@@ -255,6 +270,11 @@ def _generate(kind: str) -> str:
 
 def _fits(field, value: str) -> bool:
     return field.length is None or len(value) == field.length
+
+
+def config_keys(app: AppDefinition) -> set[str]:
+    """The variables a user may set: the registry's configuration and the port variables."""
+    return {f.key for f in app.config} | {p.env for p in app.ports if p.env}
 
 
 def build_env(
@@ -281,7 +301,17 @@ def build_env(
             env[field.key] = field.default
         elif field.required:
             raise ValidationError(f"{app.id}: configuration value {field.key} is required")
-    unknown = set(overrides) - {f.key for f in app.config}
+    for port in app.ports:
+        if not port.env:
+            continue
+        value = str(overrides.get(port.env, existing.get(port.env, port.host_port))).strip()
+        if port_value(value) is None:
+            raise ValidationError(f"{port.env}: a port number from {PORT_MIN} to {PORT_MAX} (got {value or 'nothing'})")
+        env[port.env] = value
+    taken = [env[p.env] for p in app.ports if p.env]
+    if len(taken) != len(set(taken)):
+        raise ValidationError(f"{app.name}: two ports cannot use the same number")
+    unknown = set(overrides) - config_keys(app)
     if unknown:
         raise ValidationError(f"unknown configuration keys: {', '.join(sorted(unknown))}")
     if app.components:  # optional parts: kept across updates; installs before them get the defaults
@@ -558,8 +588,12 @@ def _ensure_loopback_only(app: AppDefinition, files: list[Path], env_path: Path,
             )
 
 
-def install_plan(app: AppDefinition, components: list[str] | None = None) -> tuple[list[str], host_setup.HostPlan]:
-    """(blocking problems, host preparation Install would do) for the confirmation."""
+def install_plan(
+    app: AppDefinition, components: list[str] | None = None, config: dict[str, str] | None = None
+) -> tuple[list[str], host_setup.HostPlan]:
+    """(blocking problems, host preparation Install would do) for the confirmation, with the
+    host ports chosen in *config*."""
+    app = with_ports(app, {k: str(v) for k, v in (config or {}).items()})
     plan = host_setup.plan(app)
     return check_dependencies(app, components) + plan.blockers, plan
 
@@ -590,7 +624,8 @@ def install(
     def step(message: str) -> None:
         emit({"type": "step", "message": message})
 
-    app = get(app_id, root)
+    config = {k: str(v) for k, v in (config or {}).items()}
+    app = with_ports(get(app_id, root), config)
     models = _check_models(app, models)
     components = _check_components(app, components)
     step("checking requirements")
@@ -607,7 +642,6 @@ def install(
                 f"required host service on port {port} is not listening",
                 hint="systemctl status xrdp" if port == 3389 else None,
             )
-    config = dict(config or {})
     if plan.rdp_host and any(f.key == "RDP_HOST" for f in app.config):
         config.setdefault("RDP_HOST", plan.rdp_host)
     d = app_dir(app.id)
@@ -836,8 +870,32 @@ def action(app_id: str, verb: str, root: Path | None = None, on_event=None, wait
 def settings(app_id: str, root: Path | None = None) -> list[dict]:
     """The application's configuration as stored in its .env; secret values are not returned."""
     app = _require_installed(app_id, root)
-    current = _read_env(app_dir(app.id) / ".env")
-    out = []
+    return _settings(app, _read_env(app_dir(app.id) / ".env"), root)
+
+
+def install_settings(app: AppDefinition, root: Path | None = None) -> list[dict]:
+    """The settings an install would write (defaults; secrets are generated unless typed)."""
+    return _settings(app, {}, root)
+
+
+def _settings(app: AppDefinition, current: dict[str, str], root: Path | None = None) -> list[dict]:
+    defaults = {p.name: p.host_port for p in get(app.id, root, deployed=False).ports} if app.ports else {}
+    out = [
+        {
+            "key": p.env,
+            "description": f"Port for {p.name} on 127.0.0.1",
+            "port": p.name,
+            "secret": False,
+            "value": current.get(p.env, str(p.host_port)),
+            "is_set": True,
+            "default": str(defaults.get(p.name, p.host_port)),
+            "generated": False,
+            "length": None,
+            "required": True,
+        }
+        for p in app.ports
+        if p.env
+    ]
     for field in app.config:
         value = current.get(field.key)
         out.append(
@@ -872,7 +930,7 @@ def configure(
     _deployment(app)
     values = {k: str(v) for k, v in (values or {}).items()}
     reset = list(reset or [])
-    known = {f.key for f in app.config}
+    known = config_keys(app)
     unknown = (set(values) | set(reset)) - known
     if unknown:
         raise ValidationError(
@@ -880,12 +938,23 @@ def configure(
             hint=f"{app.name} reads: {', '.join(sorted(known))}",
         )
     env_path = app_dir(app.id) / ".env"
-    existing = {k: v for k, v in _read_env(env_path).items() if k not in reset}
-    compose.write_env_file(env_path, build_env(app, values, existing))
+    current = _read_env(env_path)
+    existing = {k: v for k, v in current.items() if k not in reset}
+    env = build_env(get(app.id, root, deployed=False), values, existing)
+    mine = {p.host_port for p in app.ports}
+    busy = [
+        f"port {env[p.env]} is already in use"
+        for p in app.ports
+        if p.env and int(env[p.env]) not in mine and _port_listening(int(env[p.env]))
+    ]
+    if busy:
+        raise DependencyMissingError(f"cannot change {app.name} settings", hint="; ".join(busy))
+    compose.write_env_file(env_path, env)
+    app = get(app.id, root)  # with the new ports
     files = compose_files(app)
     # "up" recreates the containers whose configuration changed; restart would keep the old values
     compose.run_action(app.deployment.project, files, "up", env_path)
-    _ensure_loopback_only(app, files, env_path)
+    _ensure_loopback_only(effective(app), files, env_path)
     return status(app.id, root)
 
 

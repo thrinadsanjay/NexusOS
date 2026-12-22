@@ -36,7 +36,7 @@ config:
   - {key: JWT_SECRET, secret: true, generate: token, description: Session signing key}
   - {key: FORGE_ADMIN_PASSWORD, secret: true, generate: password, description: First-run admin password}
 ports:
-  - {name: web, host_port: 4100}
+  - {name: web, host_port: 4100, env: NEXUS_WEB_PORT}
 health:
   url: http://127.0.0.1:4100/health
 gateway:

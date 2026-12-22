@@ -148,6 +148,17 @@ redacted). The outcome is kept as the application's *last operation* (`last-op.j
 secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
 actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
 
+### Ports and settings before install
+
+*Settings before install* lists the application's host ports and the variables its Compose files
+read, so a busy port is changed before anything is downloaded (the *Cannot install yet* check
+re-runs as you type). Ports are published as `127.0.0.1:${VAR:-default}` in the NexusOS Compose
+files (`env` on a port in the registry entry; NexusOps uses its own `BACKEND_PORT` and
+`FRONTEND_PORT`, so the web UI's API address follows). Chosen ports are stored in the app's
+`.env`; the health check, the Gateway backend, *Open* and the conflict checks read them from
+there. Secrets are generated unless typed. After install the same fields are under *Settings*.
+A changed web port re-proposes the app's Gateway route for approval.
+
 ### Optional components
 
 An application can have optional parts (Compose profiles, `components` in its registry entry).
