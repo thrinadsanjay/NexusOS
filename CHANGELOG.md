@@ -72,6 +72,15 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Applications: **Add** an application from a Docker Compose file (upload, paste or a Git
+  repository URL). The file is analysed into a form with tabs (Basics, Services, Ports, Settings,
+  Storage, Safety, Review): ports move to 127.0.0.1 with port variables, folders become volumes,
+  secrets are generated and example values dropped, and the Docker socket, privileged or
+  host-namespace containers and builds are refused with one-click fixes; `:latest` images can be
+  pinned to their current digest. Added for this user (`~/.local/share/nexusos/custom-apps`) or,
+  with a toggle, for every user (`/etc/nexusos/apps`, privileged operation `apps.custom.save`).
+  **Edit definition…** edits any application, built-in ones as a separate copy with
+  **Restore original**.
 - Command Center: end-to-end application health (containers, service endpoint, web interface,
   Gateway route and approval/apply state, NGINX, certificate, request through the Gateway),
   checked in the background while the Command Center runs, with a Health panel per application,

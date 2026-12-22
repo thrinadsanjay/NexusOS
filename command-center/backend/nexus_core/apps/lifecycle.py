@@ -24,10 +24,10 @@ from nexus_core.apps.registry import (
     PORT_MAX,
     PORT_MIN,
     AppDefinition,
+    files_dir,
     get,
     load_registry,
     port_value,
-    registry_dir,
     with_ports,
 )
 from nexus_core.errors import DependencyMissingError, NexusError, ValidationError
@@ -192,6 +192,36 @@ def _check_release(app: AppDefinition, files: list[Path], env_path: Path) -> Non
             f"{app.name} release {app.deployment.source_ref[:12]} cannot be deployed",
             hint="; ".join(problems),
         )
+
+
+def added_problems(config: dict) -> list[str]:
+    """What the merged configuration of an added (or edited) application does that NexusOS
+    never runs: privileged or host-namespace containers, the Docker socket, ports beyond
+    loopback. Services left out (profile nexus-off) are not started and not checked."""
+    problems = []
+    for name, svc in (config.get("services") or {}).items():
+        if "nexus-off" in (svc.get("profiles") or []):
+            continue
+        if svc.get("privileged"):
+            problems.append(f"{name} runs privileged")
+        for key in ("network_mode", "pid", "ipc"):
+            if str(svc.get(key, "")) == "host":
+                problems.append(f"{name} uses {key}: host")
+        for vol in svc.get("volumes") or []:
+            if str(vol.get("source", "")).rstrip("/").endswith(("docker.sock", "podman.sock", "containerd.sock")):
+                problems.append(f"{name} mounts the Docker socket")
+        for port in svc.get("ports") or []:
+            if port.get("published") and str(port.get("host_ip", "")) not in ("127.0.0.1", "::1"):
+                problems.append(f"{name} publishes port {port.get('published')} beyond 127.0.0.1")
+    return problems
+
+
+def _check_added(app: AppDefinition, files: list[Path], env_path: Path) -> None:
+    if app.origin == "builtin":
+        return
+    problems = added_problems(compose.resolved(app.deployment.project, files, env_path))
+    if problems:
+        raise NexusError(f"{app.name} cannot be deployed", hint="; ".join(problems) + " (edit the application)")
 
 
 def _port_listening(port: int) -> bool:
@@ -646,9 +676,9 @@ def install(
         config.setdefault("RDP_HOST", plan.rdp_host)
     d = app_dir(app.id)
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
-    reg = root or registry_dir()
+    src = files_dir(app, root)
     for rel in app.deployment.files:
-        shutil.copyfile(reg / app.id / rel, d / Path(rel).name)
+        shutil.copyfile(src / rel, d / Path(rel).name)
     if app.deployment.source_repo:
         step(f"downloading the release files ({app.deployment.source_ref[:12]})")
         _fetch_release(app, d)
@@ -662,6 +692,7 @@ def install(
     if not ok:
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
     _check_release(app, files, env_path)
+    _check_added(app, files, env_path)
     copies = _replace(app, components, root, emit)
     step("downloading and starting the containers")
     compose.run_action(
@@ -1034,9 +1065,9 @@ def _update(app_id: str, root: Path | None, emit) -> AppState:
         emit({"type": "log", "line": line})
 
     d = app_dir(app.id)
-    reg = root or registry_dir()
+    src = files_dir(app, root)
     for rel in app.deployment.files:
-        shutil.copyfile(reg / app.id / rel, d / Path(rel).name)
+        shutil.copyfile(src / rel, d / Path(rel).name)
     state = json.loads(_state_file(app.id).read_text())
     if app.deployment.source_repo and (
         state.get("source_ref") != app.deployment.source_ref
@@ -1049,6 +1080,7 @@ def _update(app_id: str, root: Path | None, emit) -> AppState:
     compose.write_env_file(env_path, build_env(app, None, _read_env(env_path)))
     files = compose_files(app)
     _check_release(app, files, env_path)
+    _check_added(app, files, env_path)
     copies = _replace(app, enabled_components(app), root, emit)
     emit({"type": "step", "message": "pulling"})
     compose.run_action(app.deployment.project, files, "pull", env_path, on_line=log)

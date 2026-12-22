@@ -15,6 +15,11 @@ Rules enforced by the schema:
 * Secrets are generated at install time into `~/.local/share/nexusos/apps/<id>/.env` (0600).
 * `planned` / `unavailable` entries must explain why.
 
+Users add their own entries from a Compose file in Nexus Applications (**Add**): they are read
+from `~/.local/share/nexusos/custom-apps` (that user) and `/etc/nexusos/apps` (every user) after
+this directory, in the same layout; an entry with the id of one here replaces it (an edit). See
+`docs/command-center.md`, "Adding and editing applications".
+
 | id | status | source |
 |----|--------|--------|
 | private-cloud | experimental | ForgeCloud release `main` @ 4602175 (image sha-924e6ec) |

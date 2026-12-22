@@ -49,7 +49,7 @@ Everything in the Command Center and the CLI runs as the logged-in user. Adminis
 | Activation | systemd socket `/run/nexusos/agent.sock`, `0660 root:sudo`; service exits after 120 s idle |
 | Caller identity | `SO_PEERCRED` (pid, uid) + process start time passed to polkit (race-free subject) |
 | Authorization | `pkcheck --action-id org.nexusos.agent.* --allow-user-interaction`; root callers allowed; **no polkit → deny** (tested) |
-| Operations | fixed registry (`apt.*`, `apt.repo.*`, `gateway.*`, `storage.smart`, `firewall.*`, `service.control`, `system.*`, `xrdp.loopback`, `login.theme`, `agent.ping`) |
+| Operations | fixed registry (`apt.*`, `apt.repo.*`, `gateway.*`, `storage.smart`, `firewall.*`, `service.control`, `system.*`, `xrdp.loopback`, `login.theme`, `apps.custom.save`/`remove`, `agent.ping`) |
 | Input | Pydantic models with `extra="forbid"`; package names, hostnames, ports, paths validated; request size ≤ 256 KiB |
 | APT | names after `--`; re-simulation must match the confirmed plan; dpkg lock check; `--force-confold`; output redacted |
 | Gateway | SSRF guard, injection-proof rendering, `nginx -t` before reload, backup + rollback |

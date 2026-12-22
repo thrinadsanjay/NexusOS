@@ -615,6 +615,54 @@ def _xrdp_loopback(_: NoParams, ctx: Context) -> dict[str, Any]:
     return {"port": XRDP_LOOPBACK_PORT, "changed": new != text, "state": services.is_active("xrdp.service")}
 
 
+# ===================================================================== added applications
+class AppFiles(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: str
+    files: dict[str, str] = Field(max_length=12)
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, v: str) -> str:
+        from nexus_core.apps.registry import APP_ID_RE
+
+        if not APP_ID_RE.match(v):
+            raise ValueError("invalid application id")
+        return v
+
+
+class AppId(BaseModel):
+    model_config = {"extra": "forbid"}
+    id: str
+
+    _check = field_validator("id")(AppFiles._id.__func__)
+
+
+@op("apps.custom.save", ACTION_SYSTEM, AppFiles)
+def _apps_custom_save(p: AppFiles, ctx: Context) -> dict[str, Any]:
+    """Add (or replace) an application for every user in /etc/nexusos/apps. The files are
+    checked again here: names, sizes, the definition, and that the merged Compose files run
+    nothing privileged, mount no Docker socket and publish on 127.0.0.1 only."""
+    import yaml
+    from nexus_core.apps import custom
+
+    custom.validate_files(p.files)
+    if yaml.safe_load(p.files["registry.yaml"]).get("id") != p.id:
+        raise ValidationError("the definition declares another id")
+    custom.write_files(custom.system_dir(), p.id, p.files, mode=0o644)
+    ctx.emit({"type": "log", "line": f"{custom.system_dir()}/{p.id}: saved"})
+    return {"saved": p.id}
+
+
+@op("apps.custom.remove", ACTION_SYSTEM, AppId)
+def _apps_custom_remove(p: AppId, ctx: Context) -> dict[str, Any]:
+    """Remove an application added for every user (installed copies are not touched)."""
+    from nexus_core.apps import custom
+
+    custom.remove_files(custom.system_dir(), p.id)
+    return {"removed": p.id}
+
+
 # ===================================================================== login screen (SDDM)
 class LoginThemeParams(BaseModel):
     model_config = {"extra": "forbid"}

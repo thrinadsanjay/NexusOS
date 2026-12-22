@@ -306,6 +306,18 @@ Item {
         }
     }
     // icon tile with a status dot at its corner (cards and the header)
+    // "Added by you" / "Added for everyone" / "Edited" next to an application's name
+    component OriginTag: Rectangle {
+        id: otag
+        property var app: null
+        readonly property string label: !app ? "" : app.edited ? "Edited" : app.origin === "user" ? "Added by you" : app.origin === "system" ? "Added for everyone" : ""
+        visible: label.length > 0
+        implicitWidth: otText.implicitWidth + 14; implicitHeight: 18; radius: 5
+        color: "transparent"
+        border.color: Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.45)
+        Text { id: otText; anchors.centerIn: parent; text: otag.label; color: Theme.c.accent; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.DemiBold }
+    }
+
     component AppTile: Item {
         property string glyph: "apps"
         property string dot: ""
@@ -359,6 +371,25 @@ Item {
         MenuItem { text: "Edit Compose"; enabled: appMenu.inst && !appMenu.busy; onTriggered: App.navigate("containers", "compose:" + appMenu.a.deployment.project) }
         MenuItem { text: "Back up"; visible: appMenu.detail; height: visible ? implicitHeight : 0; enabled: appMenu.inst && !appMenu.busy; onTriggered: controller.backup(appMenu.a.id) }
         MenuSeparator {}
+        MenuItem { objectName: "editDefinition"; text: "Edit definition…"; enabled: !!appMenu.a && !appMenu.busy; onTriggered: controller.editApp(appMenu.a.id) }
+        MenuItem { text: "Show files"; enabled: !!appMenu.a && appMenu.a.origin !== "builtin"; onTriggered: Qt.openUrlExternally("file://" + controller.filesDir(appMenu.a.id)) }
+        MenuItem {
+            text: appMenu.a && appMenu.a.origin === "system" ? "Only for me" : "Make available to all users"
+            visible: !!appMenu.a && appMenu.a.origin !== "builtin"; height: visible ? implicitHeight : 0
+            enabled: !appMenu.busy && (typeof App === "undefined" || App.canAdmin)
+            onTriggered: controller.setScope(appMenu.a.id, appMenu.a.origin === "system" ? "user" : "system")
+        }
+        MenuItem {
+            id: removeItem
+            text: appMenu.a && appMenu.a.edited ? "Restore original" : "Remove from list"
+            visible: !!appMenu.a && appMenu.a.origin !== "builtin"; height: visible ? implicitHeight : 0
+            enabled: !appMenu.busy && (!appMenu.inst || (appMenu.a && appMenu.a.edited))
+            contentItem: Text { text: removeItem.text; color: Theme.c.negative; opacity: removeItem.enabled ? 1 : 0.4; font.family: Theme.fontFamily; verticalAlignment: Text.AlignVCenter }
+            onTriggered: appMenu.a.edited
+                ? confirm.ask("Restore " + appMenu.a.name, "Remove your changes to the definition and use the one that comes with NexusOS." + (appMenu.inst ? " The application keeps running with its current containers until it is updated." : ""), [], "Restore original", true, () => controller.removeAdded(appMenu.a.id))
+                : confirm.ask("Remove " + appMenu.a.name, "Remove the application from the list. Its files in " + (appMenu.a.origin === "system" ? "/etc/nexusos/apps" : "your home folder") + " are deleted; nothing is installed, so nothing else changes.", [], "Remove", true, () => controller.removeAdded(appMenu.a.id))
+        }
+        MenuSeparator {}
         MenuItem {
             id: uninstallItem
             text: "Uninstall…"; enabled: appMenu.inst && !appMenu.busy
@@ -375,7 +406,15 @@ Item {
             Layout.preferredWidth: 380
             Layout.maximumWidth: 380
             Layout.fillHeight: true
-            NxPageHeader { title: "Nexus Applications" }
+            NxPageHeader {
+                title: "Nexus Applications"
+                NxButton {
+                    objectName: "addAppButton"
+                    variant: "primary"; iconName: "plus"; text: "Add"
+                    implicitHeight: 30
+                    onClicked: addDialog.startNew()
+                }
+            }
             NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
             ListView {
                 Layout.fillWidth: true
@@ -400,7 +439,13 @@ Item {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
-                            Text { text: card.modelData.app.name; color: Theme.c.text; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                Text { text: card.modelData.app.name; color: Theme.c.text; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; font.family: Theme.fontFamily; Layout.fillWidth: implicitWidth > width; Layout.maximumWidth: implicitWidth; elide: Text.ElideRight }
+                                OriginTag { app: card.modelData.app }
+                                Item { Layout.fillWidth: true }
+                            }
                             Text { text: card.stat.text; color: card.stat.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true; elide: Text.ElideRight }
                         }
                         NxIconButton {
@@ -651,6 +696,7 @@ Item {
                             RowLayout {
                                 spacing: Theme.s3
                                 Text { text: page.app ? page.app.name : ""; color: Theme.c.text; font.pixelSize: Theme.fontDisplay; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.maximumWidth: 420 }
+                                OriginTag { app: page.app }
                                 Rectangle {
                                     objectName: "appStatusPill"
                                     implicitWidth: pillRow.implicitWidth + 20
@@ -1143,6 +1189,8 @@ Item {
 
     // Install: one dialog with a tab per decision (access, components, ports, settings, models)
     // and a review. Tabs can be visited in any order; Next walks them in order.
+    AddAppDialog { id: addDialog; controller: page.controller }
+
     Dialog {
         id: installDialog
         objectName: "installDialog"

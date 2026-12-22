@@ -31,6 +31,7 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setenv("NEXUSOS_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("NEXUSOS_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("NEXUSOS_SYSTEM_CONFIG_DIR", str(tmp_path / "etc-nexusos"))
+    monkeypatch.setenv("NEXUSOS_SYSTEM_APPS", str(tmp_path / "etc-nexusos-apps"))
     monkeypatch.setenv("NEXUSOS_AGENT_SOCKET", str(tmp_path / "agent.sock"))
     monkeypatch.setenv("NEXUSOS_AGENT_AUDIT", str(tmp_path / "audit.log"))
     runtime = tmp_path / "run"

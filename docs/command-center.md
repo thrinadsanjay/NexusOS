@@ -164,6 +164,40 @@ check, the Gateway backend, *Open* and the conflict checks read them from there.
 the same sections are on the application page; a changed web port re-proposes the app's Gateway
 route for approval.
 
+### Adding and editing applications
+
+**Add** (top of the application list) adds an application from a Docker Compose file:
+*Upload files* (drop or browse a Compose file and its `.env` / `.env.example`), *Paste*, or
+*Git repository* (an `https://` URL and a branch, tag or commit; only the Compose and variable
+files of that commit are downloaded, and the commit is recorded). **Analyze** reads the files
+(nothing is downloaded or started) and opens a form with tabs:
+
+| Tab | What it holds |
+|-----|---------------|
+| Basics | name, id (folder and Compose project `nexus-<id>`), summary, category (icon), version, *Make available to all users* |
+| Services | each service with its image (editable, e.g. to pin a version); untick one to leave it out (Compose profile `nexus-off`) |
+| Ports | every published port becomes `127.0.0.1:${VAR:-port}:container`; ports below 1024 move up (80 → 8080); which port is the web interface, its health path and expected status, WebSockets, own sign-in, Gateway name |
+| Settings | every `${VAR}` of the Compose file and every variable of its `.env` files: label, default and kind (*Text*, *Generate*, *Ask at install*). Names with PASSWORD, SECRET, KEY or TOKEN are generated and their example values dropped; passwords written in the Compose file become variables |
+| Storage | folders (bind mounts) become Docker volumes by default, or a folder in the home folder; what is backed up |
+| Safety | what NexusOS refuses to run, each with a one-click fix: the Docker socket, `privileged`, `network_mode`/`pid`/`ipc: host`, images built from source, files next to the Compose file; warnings to accept: `:latest` (or **Pin current version**: the digest the registry serves now), extra capabilities, devices, kept folders |
+| Review | the files that will be written and the generated override |
+
+**Create application** writes, for this user, `~/.local/share/nexusos/custom-apps/`
+(`registry/<id>.yaml` and `<id>/compose.yaml`, `compose.nexusos.yaml`, `.env.example` with secret
+values blanked, `draft.json`), mode 600. With *Make available to all users* the files go to
+`/etc/nexusos/apps` through the privileged operation `apps.custom.save`, which checks them again
+(definition, file names and sizes, and that the merged Compose files run nothing privileged,
+mount no Docker socket and publish on 127.0.0.1 only). The application then appears in the list
+tagged *Added by you* / *Added for everyone* and installs like the others; Install also refuses an
+added application whose merged configuration does any of those things.
+
+**Edit definition…** in an application's ⋮ menu opens the same form. For a built-in application
+it holds the name, summary, category, version, default ports, web interface and health check,
+setting labels, defaults and kinds, and backed-up volumes; the result is kept as a separate copy
+(tag *Edited*) and **Restore original** removes it. Saving an installed application recreates its
+containers (data kept); an installed application keeps its id. The menu also has **Show files**,
+**Make available to all users** / **Only for me** and **Remove from list** (not installed only).
+
 ### Optional components
 
 An application can have optional parts (Compose profiles, `components` in its registry entry).

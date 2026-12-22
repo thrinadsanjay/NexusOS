@@ -7,8 +7,8 @@ from pathlib import Path
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
-from nexus_core.apps import health, lifecycle, overview, registry
-from PySide6.QtCore import QTimer, Slot
+from nexus_core.apps import custom, health, lifecycle, overview, registry
+from PySide6.QtCore import QTimer, QUrl, Slot
 
 # Operation titles while running, and the step names lifecycle reports, as the UI shows them.
 TITLES = {
@@ -72,6 +72,31 @@ def _components(app) -> list[dict]:
     ]
 
 
+# Add dialog state. rev changes when the draft is replaced (analysis, a fix, an edit opened):
+# the form then reloads it; background checks of the form's own edits leave rev alone.
+_ADD_EMPTY = {
+    "draft": None,
+    "check": None,
+    "files": {},
+    "busy": "",
+    "error": "",
+    "git": None,
+    "saved": "",
+    "open": 0,
+    "rev": 0,
+}
+
+
+def _file_kind(name: str, text: str) -> tuple[str, int]:
+    """("compose", services) or ("env", 0) for a file the user chose."""
+    if name.lower().endswith((".yml", ".yaml")):
+        try:
+            return "compose", len(custom.parse_compose(text)["services"])
+        except Exception:
+            return "invalid", 0
+    return "env", 0
+
+
 class Controller(ModuleController):
     poll_interval_ms = 5000  # Docker state of the catalogue and the selected app (Settings interval)
 
@@ -92,7 +117,10 @@ class Controller(ModuleController):
             live="",
             health=None,
             overview=None,
+            add=_ADD_EMPTY,
         )
+        self._git: dict = {}
+        self._add_seq = 0
         self._polling = False
         self._follow_job: int | None = None
         self._live: list[str] = []
@@ -538,3 +566,201 @@ class Controller(ModuleController):
         self._tracked(
             app_id, "backup", TITLES["backup"], lambda emit: str(lifecycle.backup(app_id, dest, on_event=emit)), "saved"
         )
+
+    # ------------------------------------------------------------ Add / edit an application
+    def _add(self, **values) -> None:
+        self.set(add={**(self._data.get("add") or _ADD_EMPTY), **values})
+
+    @Slot()
+    def addReset(self) -> None:
+        self._git = {}
+        self.set(add={**_ADD_EMPTY, "open": (self._data.get("add") or {}).get("open", 0)})
+
+    @Slot(list, result="QVariantList")
+    def readFiles(self, urls: list) -> list:
+        """The files the user dropped or chose: name, text, kind (compose/env/invalid), services."""
+        out = []
+        for url in urls:
+            path = Path(QUrl(str(url)).toLocalFile() or str(url))
+            try:
+                if path.stat().st_size > custom.MAX_FILE:
+                    raise ValueError("larger than 512 KB")
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError, ValueError) as exc:
+                out.append({"name": path.name, "text": "", "kind": "invalid", "services": 0, "error": str(exc)})
+                continue
+            kind, services = _file_kind(path.name, text)
+            out.append(
+                {"name": path.name, "text": text, "kind": kind, "services": services, "size": len(text), "error": ""}
+            )
+        return out
+
+    def _rev(self) -> int:
+        return (self._data.get("add") or {}).get("rev", 0) + 1
+
+    def _analyzed(self, draft: dict) -> None:
+        result = custom.preview(draft)
+        self._add(
+            draft=draft, check=result["check"], files=result["files"], busy="", error="", saved="", rev=self._rev()
+        )
+
+    @Slot(str, "QVariantMap", str, "QVariantMap")
+    def analyze(self, compose_text: str, env_files: dict, hint: str, source: dict) -> None:
+        self._add(busy="analyze", error="")
+
+        def work() -> dict:
+            draft = custom.analyze(
+                compose_text,
+                {str(k): str(v) for k, v in (env_files or {}).items()},
+                hint,
+                dict(source or {}),
+                custom.taken_ids(),
+            )
+            return {"draft": draft, **custom.preview(draft)}
+
+        def done(r: dict) -> None:
+            self._add(draft=r["draft"], check=r["check"], files=r["files"], busy="", saved="", rev=self._rev())
+
+        self.tasks.submit(work, done, lambda m, h: self._add(busy="", error=m))
+
+    @Slot(str, str)
+    def gitScan(self, url: str, ref: str) -> None:
+        self._add(busy="git", error="", git=None)
+
+        def done(r: dict) -> None:
+            self._git = {"url": url.strip(), "ref": ref.strip(), **r}
+            files = [{k: f[k] for k in ("path", "kind", "services")} for f in r["files"]]
+            self._add(busy="", git={"commit": r["commit"], "files": files})
+
+        self.tasks.submit(lambda: custom.git_files(url, ref), done, lambda m, h: self._add(busy="", error=m))
+
+    @Slot(str, list)
+    def analyzeGit(self, compose_path: str, env_paths: list) -> None:
+        texts = {f["path"]: f["text"] for f in self._git.get("files", [])}
+        if compose_path not in texts:
+            self._add(error="choose a Compose file")
+            return
+        source = {
+            "kind": "git",
+            "repo": self._git["url"],
+            "ref": self._git["ref"] or "default branch",
+            "commit": self._git["commit"],
+            "path": compose_path,
+        }
+        envs = {Path(p).name: texts[p] for p in env_paths if p in texts}
+        hint = self._git["url"].rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
+        self.analyze(texts[compose_path], envs, hint, source)
+
+    @Slot("QVariantMap")
+    def updateDraft(self, draft: dict) -> None:
+        """The form changed: check it again (the latest change wins)."""
+        self._add_seq += 1
+        seq = self._add_seq
+        draft = _plain(draft)
+
+        def done(r: dict) -> None:
+            if seq == self._add_seq:
+                self._add(draft=r["draft"], check=r["check"], files=r["files"])
+
+        def work() -> dict:
+            result = custom.preview(draft)
+            return {"draft": draft, **result}
+
+        self.tasks.submit(work, done, lambda m, h: self._add(error=m))
+
+    @Slot(str, str, "QVariantMap")
+    def fixIssue(self, issue_id: str, action: str, draft: dict) -> None:
+        """A one-click fix of a problem, applied to the form as it is now."""
+        draft = _plain(draft)
+        self._add(busy="pin" if action == "pin" else "fix", error="")
+        if action == "pin":
+            service = issue_id.split(":", 1)[1]
+            work = lambda: custom.pin(draft, service)  # noqa: E731
+        else:
+            work = lambda: custom.apply_action(draft, issue_id, action)  # noqa: E731
+        self.tasks.submit(
+            work,
+            lambda d: self._analyzed(d),
+            lambda m, h: self._add(busy="", error=f"{m}{': ' + h if h else ''}"),
+        )
+
+    @Slot("QVariantMap")
+    def saveDraft(self, draft: dict) -> None:
+        draft = _plain(draft)
+        if not draft:
+            return
+        self._add(busy="save", error="")
+        installed = draft.get("edits") in lifecycle.installed_ids()
+
+        def done(app_id: str) -> None:
+            self._add(busy="", saved=app_id)
+            self.toast.emit("info", f"{draft['name']} saved")
+            self.refresh()
+            self.select(app_id)
+            if installed:  # recreate with the new definition (data kept)
+                self.update(app_id)
+
+        def failed(message: str, hint: str) -> None:
+            self._add(busy="", error=message + (f": {hint}" if hint else ""))
+
+        self.tasks.submit(lambda: custom.save(draft), done, failed)
+
+    @Slot(str)
+    def editApp(self, app_id: str) -> None:
+        """Open the form with an application's definition."""
+        self._git = {}
+        nonce = (self._data.get("add") or {}).get("open", 0) + 1
+
+        def work() -> dict:
+            draft = custom.load_draft(registry.get(app_id, deployed=False))
+            return {"draft": draft, **custom.preview(draft)}
+
+        def done(r: dict) -> None:
+            self.set(add={**_ADD_EMPTY, **r, "open": nonce, "rev": self._rev()})
+
+        self.tasks.submit(work, done, lambda m, h: self.toast.emit("error", m))
+
+    @Slot(str, result=str)
+    def filesDir(self, app_id: str) -> str:
+        try:
+            return str(registry.files_dir(registry.get(app_id, deployed=False)))
+        except Exception:
+            return ""
+
+    @Slot(str, str)
+    def setScope(self, app_id: str, scope: str) -> None:
+        """Share an added application with every user, or keep it for this user only."""
+
+        def work() -> str:
+            draft = custom.load_draft(registry.get(app_id, deployed=False))
+            draft["scope"] = "system" if scope == "system" else "user"
+            return custom.save(draft)
+
+        self.run(work, lambda _id: (self.refresh(), self.select(app_id)))
+
+    @Slot(str)
+    def removeAdded(self, app_id: str) -> None:
+        """Remove an added application from the list, or undo the edits of a built-in one."""
+
+        def done(_=None) -> None:
+            self.refresh()
+            try:
+                registry.get(app_id)
+                self.select(app_id)  # a built-in application again
+            except Exception:
+                self.deselect()
+
+        self.run(lambda: custom.remove(app_id), done)
+
+
+def _plain(value):
+    """QML's JS objects as plain Python values (QJSValue maps and lists)."""
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value

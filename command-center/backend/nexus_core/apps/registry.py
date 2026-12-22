@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from nexus_core import paths
 from nexus_core.errors import NexusError, ValidationError
 
+log = logging.getLogger(__name__)
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9\-]{1,40}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ENV_KEY_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,63}$")
@@ -208,6 +210,14 @@ class AppDefinition(BaseModel):
     models: Models | None = None
     components: list[Component] = Field(default_factory=list)
     replaces: list[Replacement] = Field(default_factory=list)
+    # set by load_registry, never read from the YAML: where the entry comes from
+    #   builtin  the package's registry (/usr/share/nexusos/applications)
+    #   system   added for every user (/etc/nexusos/apps)
+    #   user     added by this user (~/.local/share/nexusos/custom-apps)
+    # edited: a system or user entry that replaces a built-in one with the same id
+    origin: Literal["builtin", "system", "user"] = "builtin"
+    edited: bool = False
+    _dir: Path | None = PrivateAttr(default=None)
 
     @field_validator("id")
     @classmethod
@@ -244,6 +254,21 @@ def registry_dir() -> Path:
     if installed.exists():
         return installed
     return Path(__file__).resolve().parents[4] / "applications"  # repository checkout
+
+
+def user_apps_dir() -> Path:
+    """Applications this user added (or built-in ones they edited)."""
+    return paths.data_dir() / "custom-apps"
+
+
+def system_apps_dir() -> Path:
+    """Applications added for every user (written by the privileged agent)."""
+    return Path(os.environ.get("NEXUSOS_SYSTEM_APPS", "/etc/nexusos/apps"))
+
+
+def files_dir(app: AppDefinition, root: Path | None = None) -> Path:
+    """The directory holding *app*'s deployment files."""
+    return app._dir or (root or registry_dir()) / app.id
 
 
 PORT_MIN, PORT_MAX = 1024, 65535  # rootless Docker cannot publish privileged ports
@@ -311,25 +336,56 @@ def deployed_ports(app_id: str) -> dict[str, str]:
     return {k.strip(): v.strip().strip("'\"") for k, v in pairs}
 
 
-def load_registry(root: Path | None = None, deployed: bool = True) -> dict[str, AppDefinition]:
+def _read_entry(path: Path, base: Path) -> AppDefinition:
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+        data.pop("origin", None)
+        data.pop("edited", None)
+        app = AppDefinition(**data)
+    except (yaml.YAMLError, ValueError, TypeError, OSError) as exc:
+        raise ValidationError(f"invalid registry entry {path.name}: {exc}") from exc
+    if app.id != path.stem:
+        raise ValidationError(f"registry file {path.name} declares id {app.id}")
+    if app.deployment:
+        for rel in app.deployment.files:
+            if "/" in rel or not (base / app.id / rel).is_file():
+                raise ValidationError(f"{app.id}: deployment file missing: {rel}")
+    app._dir = base / app.id
+    return app
+
+
+def load_registry(
+    root: Path | None = None, deployed: bool = True, custom: bool | None = None
+) -> dict[str, AppDefinition]:
     """The registry; with *deployed*, installed applications carry the host ports they were
-    installed with (their .env) instead of the registry defaults."""
+    installed with (their .env) instead of the registry defaults. *custom* (default: when
+    *root* is not given) adds the applications added for every user and by this user; an
+    added entry with the id of a built-in one replaces it (an edit)."""
     root = root or registry_dir()
+    if custom is None:
+        custom = root == registry_dir()
     apps: dict[str, AppDefinition] = {}
     for path in sorted((root / "registry").glob("*.yaml")):
-        try:
-            app = AppDefinition(**(yaml.safe_load(path.read_text()) or {}))
-        except (yaml.YAMLError, ValueError, TypeError) as exc:
-            raise ValidationError(f"invalid registry entry {path.name}: {exc}") from exc
-        if app.id != path.stem:
-            raise ValidationError(f"registry file {path.name} declares id {app.id}")
-        if app.deployment:
-            for rel in app.deployment.files:
-                if not (root / app.id / rel).is_file():
-                    raise ValidationError(f"{app.id}: deployment file missing: {rel}")
+        apps[path.stem] = _read_entry(path, root)
+    builtin = set(apps)
+    if custom:
+        for origin, base in (("system", system_apps_dir()), ("user", user_apps_dir())):
+            for path in sorted((base / "registry").glob("*.yaml")) if (base / "registry").is_dir() else []:
+                try:
+                    app = _read_entry(path, base)
+                except ValidationError as exc:  # a broken added entry never hides the others
+                    log.warning("skipping %s: %s", path, exc.message)
+                    continue
+                d = app._dir
+                app = app.model_copy(update={"origin": origin, "edited": app.id in builtin})
+                app._dir = d
+                apps[app.id] = app
+    for app_id, app in list(apps.items()):
         if deployed and any(p.env for p in app.ports):
+            d = app._dir
             app = with_ports(app, deployed_ports(app.id))
-        apps[app.id] = app
+            app._dir = d
+            apps[app_id] = app
     for app in apps.values():
         for dep in app.dependencies.applications:
             if dep not in apps:
