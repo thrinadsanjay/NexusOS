@@ -141,6 +141,32 @@ Item {
     readonly property var configRows: (d.settings || []).filter(r => !r.port && !r.secret)
     readonly property var secretRows: (d.settings || []).filter(r => !r.port && r.secret)
     property bool showSecrets: false
+    readonly property var readme: (d.readme && page.app && d.readme.for === page.app.id) ? d.readme : ({ loading: true })
+    readonly property var links: readme.links || ({})
+    // the README's HTML with this theme's colours and code font
+    readonly property string readmeHtml: !readme.html ? "" : readme.html
+        .replace(/@TEXT@/g, Theme.c.text).replace(/@MUTED@/g, Theme.c.textSecondary)
+        .replace(/@ACCENT@/g, Theme.c.accent).replace(/@BORDER@/g, Theme.c.border)
+        .replace(/@CODEBG@/g, Theme.c.surfaceElevated).replace(/@MONO@/g, Theme.monoFamily)
+    readonly property var detailRows: {
+        const a = app
+        if (!a) return []
+        const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        const rows = []
+        if (links.repository) rows.push({ label: "Source", value: esc(links.repository.replace("https://", "")), link: links.repository })
+        if (a.deployment && a.deployment.source_repo)
+            rows.push({ label: "Release", value: a.deployment.source_ref.slice(0, 12), link: links.commit, mono: true })
+        else if (a.deployment)
+            rows.push({ label: "Release", value: "Container images only (" + a.version + ")" })
+        rows.push({ label: "Category", value: a.category })
+        if (a.status_reason) rows.push({ label: a.status === "experimental" ? "Why experimental" : "Status", value: a.status_reason })
+        if (a.resources && a.resources.memory) rows.push({ label: "Memory", value: a.resources.memory })
+        if ((a.ports || []).length) rows.push({ label: "Ports (127.0.0.1)", value: a.ports.map(p => (p.label || p.name) + " " + p.host_port).join(" · ") })
+        if (a.contract && (a.contract.capabilities || []).length) rows.push({ label: "Provides", value: a.contract.capabilities.join(", ") })
+        if (a.dependencies && (a.dependencies.host_packages || []).length) rows.push({ label: "Needs on this computer", value: a.dependencies.host_packages.join(", "), mono: true })
+        for (const n of (a.dependencies ? a.dependencies.notes || [] : [])) rows.push({ label: "Note", value: n })
+        return rows
+    }
     // Install dialog: AppArmor/SELinux confinement off for this app (explicit choice, off by default)
     property bool relaxConfinement: false
     readonly property var conf: d.confinement || ({})
@@ -1241,6 +1267,146 @@ Item {
                         Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                     }
                     NxLogView { visible: !!((d.logs || "").length > 0); text: d.logs || ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
+                    // About: the README (release copy, or GitHub at the pinned commit) and the details
+                    GridLayout {
+                        id: aboutGrid
+                        objectName: "appAbout"
+                        visible: !!page.app
+                        Layout.fillWidth: true
+                        Layout.topMargin: page.installed ? Theme.s3 : Theme.s1
+                        columns: width > 900 ? 2 : 1
+                        columnSpacing: Theme.s4; rowSpacing: Theme.s4
+                        Rectangle {
+                            id: readmeCard
+                            objectName: "readmeCard"
+                            property bool expanded: false
+                            readonly property real collapsedHeight: 560
+                            readonly property bool long: readmeText.implicitHeight > collapsedHeight
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignTop
+                            Layout.row: aboutGrid.columns === 2 ? 0 : 1
+                            Layout.column: 0
+                            implicitHeight: readmeCol.implicitHeight + Theme.s4 * 2
+                            radius: Theme.radius
+                            color: Theme.c.background
+                            border.color: Theme.c.border
+                            Connections { target: page; function onAppChanged() { readmeCard.expanded = false } }
+                            ColumnLayout {
+                                id: readmeCol
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                anchors.margins: Theme.s4
+                                spacing: Theme.s3
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Theme.s2
+                                    NxIcon { name: "file"; size: 16; color: Theme.c.textSecondary }
+                                    Text { text: "README"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                    Text {
+                                        text: page.readme.source === "release" ? "from the installed release"
+                                            : page.readme.source === "github" ? (page.links.commit ? "from GitHub at " + page.app.deployment.source_ref.slice(0, 7) : "from GitHub") : ""
+                                        color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                        Layout.fillWidth: true; elide: Text.ElideRight
+                                    }
+                                    NxButton {
+                                        visible: !!page.readme.url
+                                        text: "Open on GitHub"; iconName: "external"
+                                        onClicked: Qt.openUrlExternally(page.readme.url)
+                                    }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.c.border }
+                                Text {
+                                    visible: !!page.readme.loading
+                                    text: "Loading the README…"
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily
+                                }
+                                Text {
+                                    visible: !page.readme.loading && !page.readme.text
+                                    text: page.readme.url ? "The README could not be loaded (offline?)." : "This application has no README."
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily
+                                    wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                }
+                                Item {
+                                    visible: !!page.readme.text
+                                    Layout.fillWidth: true
+                                    implicitHeight: readmeCard.long && !readmeCard.expanded ? readmeCard.collapsedHeight : readmeText.implicitHeight
+                                    clip: true
+                                    TextEdit {
+                                        id: readmeText
+                                        objectName: "readmeText"
+                                        width: parent.width
+                                        text: page.readme.html ? page.readmeHtml : (page.readme.text || "")
+                                        textFormat: page.readme.html ? TextEdit.RichText : TextEdit.MarkdownText
+                                        wrapMode: TextEdit.Wrap
+                                        readOnly: true; selectByMouse: true
+                                        color: Theme.c.text
+                                        selectionColor: Theme.c.accent; selectedTextColor: Theme.c.textOnAccent
+                                        font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody
+                                        onLinkActivated: link => { if (/^https?:\/\//.test(link)) Qt.openUrlExternally(link) }
+                                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                                    }
+                                    Rectangle {  // fades the cut-off end
+                                        visible: readmeCard.long && !readmeCard.expanded
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        height: 72
+                                        gradient: Gradient {
+                                            GradientStop { position: 0; color: Qt.rgba(Theme.c.background.r, Theme.c.background.g, Theme.c.background.b, 0) }
+                                            GradientStop { position: 1; color: Theme.c.background }
+                                        }
+                                    }
+                                }
+                                NxButton {
+                                    visible: readmeCard.long
+                                    objectName: "readmeMore"
+                                    text: readmeCard.expanded ? "Show less" : "Show all"
+                                    iconName: readmeCard.expanded ? "up" : "chevdown"
+                                    onClicked: readmeCard.expanded = !readmeCard.expanded
+                                }
+                            }
+                        }
+                        Rectangle {
+                            objectName: "detailsCard"
+                            Layout.preferredWidth: aboutGrid.columns === 2 ? 320 : -1
+                            Layout.fillWidth: aboutGrid.columns === 1
+                            Layout.alignment: Qt.AlignTop
+                            Layout.row: 0
+                            Layout.column: aboutGrid.columns === 2 ? 1 : 0
+                            implicitHeight: detailsCol.implicitHeight + Theme.s4 * 2
+                            radius: Theme.radius
+                            color: Theme.c.background
+                            border.color: Theme.c.border
+                            ColumnLayout {
+                                id: detailsCol
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                anchors.margins: Theme.s4
+                                spacing: Theme.s3
+                                Text { text: "Details"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                Text {
+                                    visible: !!(page.app && page.app.description)
+                                    text: page.app ? page.app.description : ""
+                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                    wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                }
+                                Repeater {
+                                    model: page.detailRows
+                                    ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text { text: parent.modelData.label; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                                        Text {
+                                            text: parent.modelData.link ? "<a href='" + parent.modelData.link + "'>" + parent.modelData.value + "</a>" : parent.modelData.value
+                                            textFormat: parent.modelData.link ? Text.StyledText : Text.PlainText
+                                            color: Theme.c.text; linkColor: Theme.c.accent
+                                            font.family: parent.modelData.mono ? Theme.monoFamily : Theme.fontFamily
+                                            wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                            onLinkActivated: link => Qt.openUrlExternally(link)
+                                            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

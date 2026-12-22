@@ -7,7 +7,7 @@ from pathlib import Path
 
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
-from nexus_core.apps import custom, health, lifecycle, overview, registry
+from nexus_core.apps import custom, health, lifecycle, overview, readme, registry
 from PySide6.QtCore import QTimer, QUrl, Slot
 
 # Operation titles while running, and the step names lifecycle reports, as the UI shows them.
@@ -238,7 +238,30 @@ class Controller(ModuleController):
                 "confinement": lifecycle.confinement_state(app_id),
             }
 
-        self.run(load, lambda d: self.set(**d))
+        self.run(load, lambda d: (self.set(**d), self._load_readme(app_id)))
+
+    def _load_readme(self, app_id: str) -> None:
+        """README and web links of the selected application; a slow network never delays the page."""
+        current = self._data.get("readme") or {}
+        if current.get("for") == app_id and current.get("text"):
+            return
+        self.set(readme={"for": app_id, "loading": True, "text": "", "links": {}})
+
+        def load() -> dict:
+            app = registry.get(app_id)
+            installed = app_id in lifecycle.installed_ids()
+            info = readme.read(app, lifecycle.app_dir(app_id) if installed else None)
+            return {"for": app_id, "loading": False, "links": readme.links(app), **info}
+
+        def done(result: dict) -> None:
+            if (self._data.get("readme") or {}).get("for") == app_id:
+                self.set(readme=result)
+
+        def failed(message: str, hint: str) -> None:
+            if (self._data.get("readme") or {}).get("for") == app_id:
+                self.set(readme={"for": app_id, "loading": False, "text": "", "links": {}})
+
+        self.tasks.submit(load, done, failed)
 
     @Slot(str)
     def install(self, app_id: str) -> None:

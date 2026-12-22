@@ -78,6 +78,11 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Applications: an application's page shows its README and a Details panel (source
+  repository, pinned release commit, category, why it is experimental, memory, ports, what it
+  provides and needs, notes) instead of empty space. The README is the installed release's copy,
+  or GitHub's at the pinned commit (cached per commit; retried when offline); images, badges and
+  raw HTML are removed, so the page loads nothing from other sites, and links open in the browser.
 - Nexus Applications: *Turn off AppArmor/SELinux for this application*, off by default, in the
   install dialog's Review tab and on an installed application's page (confirmation, containers
   recreated), plus `nexus apps install --no-confinement` and `nexus apps confinement <id> on|off`.
