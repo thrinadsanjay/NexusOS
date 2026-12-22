@@ -148,16 +148,21 @@ redacted). The outcome is kept as the application's *last operation* (`last-op.j
 secrets) with its time. Buttons are disabled while an operation runs; Start and Stop follow the
 actual state. The `nexus apps start|stop|restart|update` commands wait for the same checks.
 
-### Ports and settings before install
+### Install dialog
 
-*Settings before install* lists the application's host ports and the variables its Compose files
-read, so a busy port is changed before anything is downloaded (the *Cannot install yet* check
-re-runs as you type). Ports are published as `127.0.0.1:${VAR:-default}` in the NexusOS Compose
-files (`env` on a port in the registry entry; NexusOps uses its own `BACKEND_PORT` and
-`FRONTEND_PORT`, so the web UI's API address follows). Chosen ports are stored in the app's
-`.env`; the health check, the Gateway backend, *Open* and the conflict checks read them from
-there. Secrets are generated unless typed. After install the same fields are under *Settings*.
-A changed web port re-proposes the app's Gateway route for approval.
+**Install** opens a dialog with a tab per decision: *Access*, *Components* (when the app has
+optional parts), *Ports*, *Settings*, *Models* (AI runtimes) and *Review*. Tabs can be opened in
+any order; *Next* walks through them. Each port shows whether it is free; a busy one is marked
+on its card, the *Ports* tab carries a red count, and **Use N** picks the next free port. Plain
+settings show a readable name with the variable under it; passwords and keys are generated and
+folded away (*Set your own*). *Install* on the *Review* tab is enabled once nothing blocks it.
+
+Ports are published as `127.0.0.1:${VAR:-default}` in the NexusOS Compose files (`env` on a port
+in the registry entry; NexusOps uses its own `BACKEND_PORT`, `FRONTEND_PORT` and `SMTP_PORT`, so
+the web UI's API address follows). Chosen ports are stored in the app's `.env`; the health
+check, the Gateway backend, *Open* and the conflict checks read them from there. After install
+the same sections are on the application page; a changed web port re-proposes the app's Gateway
+route for approval.
 
 ### Optional components
 

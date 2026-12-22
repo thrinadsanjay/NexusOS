@@ -878,12 +878,63 @@ def install_settings(app: AppDefinition, root: Path | None = None) -> list[dict]
     return _settings(app, {}, root)
 
 
+PORT_LABELS = {"web": "Web interface", "api": "API", "tls": "HTTPS"}
+
+
+def port_label(port) -> str:
+    return port.label or PORT_LABELS.get(port.name, port.name.upper())
+
+
+def port_status(app: AppDefinition, config: dict[str, str] | None = None, root: Path | None = None) -> dict[str, dict]:
+    """Per port variable: {port, state, suggest} with the ports chosen in *config*.
+
+    state: "free", "busy" (something listens there or another installed application publishes
+    it), "invalid" or "duplicate"; *suggest* is the next free port for a busy one. An installed
+    application's own current ports count as free."""
+    config = {k: str(v) for k, v in (config or {}).items()}
+    installed = app.id in installed_ids()
+    own = {p.host_port for p in app.ports} if installed else set()
+    replaced = {r.app for r in app.replaces}
+    taken: set[int] = set()
+    for other_id in installed_ids():
+        if other_id != app.id and other_id not in replaced:
+            with contextlib.suppress(NexusError):
+                taken |= {p.host_port for p in get(other_id, root).ports}
+    chosen = with_ports(app, config)
+    numbers = [p.host_port for p in chosen.ports]
+
+    def busy(port: int) -> bool:
+        return port not in own and (port in taken or _port_listening(port))
+
+    out: dict[str, dict] = {}
+    for p in chosen.ports:
+        if not p.env:
+            continue
+        raw = config.get(p.env, str(p.host_port)).strip()
+        entry = {"port": p.host_port, "state": "free", "suggest": None}
+        if port_value(raw) is None:
+            entry["state"] = "invalid"
+        elif numbers.count(p.host_port) > 1:
+            entry["state"] = "duplicate"
+        elif busy(p.host_port):
+            entry["state"] = "busy"
+            candidate = p.host_port + 1
+            while candidate <= PORT_MAX and candidate < p.host_port + 200:
+                if candidate not in numbers and not busy(candidate):
+                    entry["suggest"] = candidate
+                    break
+                candidate += 1
+        out[p.env] = entry
+    return out
+
+
 def _settings(app: AppDefinition, current: dict[str, str], root: Path | None = None) -> list[dict]:
     defaults = {p.name: p.host_port for p in get(app.id, root, deployed=False).ports} if app.ports else {}
     out = [
         {
             "key": p.env,
-            "description": f"Port for {p.name} on 127.0.0.1",
+            "label": port_label(p),
+            "description": "",
             "port": p.name,
             "secret": False,
             "value": current.get(p.env, str(p.host_port)),
@@ -900,6 +951,7 @@ def _settings(app: AppDefinition, current: dict[str, str], root: Path | None = N
         value = current.get(field.key)
         out.append(
             {
+                "label": field.label,
                 "key": field.key,
                 "description": field.description,
                 "secret": field.secret,

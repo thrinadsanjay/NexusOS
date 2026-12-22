@@ -21,6 +21,7 @@ Status = Literal["available", "experimental", "planned", "unavailable"]
 
 class ConfigField(BaseModel):
     key: str
+    label: str = ""  # shown instead of the key (e.g. "Public host name")
     description: str = ""
     secret: bool = False
     default: str | None = None
@@ -42,6 +43,7 @@ class Port(BaseModel):
     name: str
     host_port: int
     bind: str = "127.0.0.1"
+    label: str = ""  # e.g. "Mail (SMTP)"; default from the name (web, api, tls)
     # the .env variable the Compose files publish this port with ("${ENV:-host_port}"): set,
     # the port can be changed before and after install; unset, it is fixed
     env: str | None = None

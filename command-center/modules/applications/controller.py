@@ -87,6 +87,7 @@ class Controller(ModuleController):
             op=None,
             models=[],
             settings=[],
+            ports={},
             following="",
             live="",
             health=None,
@@ -162,7 +163,17 @@ class Controller(ModuleController):
     def deselect(self) -> None:
         """Back to the overview."""
         self.stopLogs()
-        self.set(selected=None, state=None, health=None, access=None, components=[], deps=[], models=[], settings=[])
+        self.set(
+            selected=None,
+            state=None,
+            health=None,
+            access=None,
+            components=[],
+            deps=[],
+            models=[],
+            settings=[],
+            ports={},
+        )
         self.refresh()
 
     @Slot(str)
@@ -194,6 +205,7 @@ class Controller(ModuleController):
                 "replaces": [registry.get(r).name for r in lifecycle.replaced_installed(app)],
                 "models": models,
                 "settings": settings,
+                "ports": lifecycle.port_status(app),
             }
 
         self.run(load, lambda d: self.set(**d))
@@ -259,18 +271,21 @@ class Controller(ModuleController):
         """Before install: what blocks it with these components and ports (e.g. a port in use)."""
         config = {str(k): str(v) for k, v in (values or {}).items()}
 
-        def load() -> list[str]:
+        def load() -> dict:
             app = registry.get(app_id)
+            ports = lifecycle.port_status(app, config)
+            if app_id in lifecycle.installed_ids():
+                return {"ports": ports}  # Settings of an installed app: port status only
             chosen = [str(c) for c in components] if app.components else None
             try:
                 lifecycle.build_env(app, config)
             except Exception as exc:  # an invalid port is a blocker like a busy one
-                return [str(exc)]
-            return lifecycle.install_plan(app, chosen, config)[0]
+                return {"deps": [str(exc)], "ports": ports}
+            return {"deps": lifecycle.install_plan(app, chosen, config)[0], "ports": ports}
 
-        def done(deps: list[str]) -> None:
+        def done(result: dict) -> None:
             if (self._data.get("selected") or {}).get("id") == app_id:
-                self.set(deps=deps)
+                self.set(**result)
 
         self.tasks.submit(load, done, lambda m, h: None)
 

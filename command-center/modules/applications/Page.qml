@@ -116,7 +116,7 @@ Item {
     property var edits: ({})
     property var resets: []
     readonly property string settingsKey: (app ? app.id : "") + "|" + JSON.stringify(d.settings || [])
-    onSettingsKeyChanged: discardSettings()
+    onSettingsKeyChanged: { discardSettings(); showSecrets = false }
     property int settingsRevision: 0   // bumped to reload the fields from the stored values
     function discardSettings() { edits = {}; resets = []; settingsRevision++ }
     readonly property var settingsChanges: Object.keys(edits).map(k => k + (edits[k] === "" ? ": cleared" : ": new value"))
@@ -128,13 +128,35 @@ Item {
         const e = Object.assign({}, edits)
         if (value === original) delete e[key]; else e[key] = value
         edits = e
-        if (!installed) recheck.restart()
+        recheck.restart()
     }
     function portOk(text) { return /^[0-9]+$/.test(text) && +text >= 1024 && +text <= 65535 }
     // the port an install would publish: the edited value, else the default
     function portOf(p) { return p.env && portOk(edits[p.env] || "") ? +edits[p.env] : p.host_port }
     readonly property bool editsValid: (d.settings || []).every(r => !r.port || edits[r.key] === undefined || portOk(edits[r.key]))
-    Timer { id: recheck; interval: 400; onTriggered: if (page.app && !page.installed) controller.checkInstall(page.app.id, page.chosen, page.edits) }
+    Timer { id: recheck; interval: 400; onTriggered: if (page.app) controller.checkInstall(page.app.id, page.chosen, page.edits) }
+    // settings split for display: ports (cards), plain values, passwords and keys (folded)
+    function portOff(name) { return (d.components || []).some(c => chosen.indexOf(c.id) < 0 && c.ports.indexOf(name) >= 0) }
+    readonly property var portRows: (d.settings || []).filter(r => r.port && !portOff(r.port))
+    readonly property var configRows: (d.settings || []).filter(r => !r.port && !r.secret)
+    readonly property var secretRows: (d.settings || []).filter(r => !r.port && r.secret)
+    property bool showSecrets: false
+    function portLevel(r) {
+        if (edits[r.key] !== undefined && !portOk(edits[r.key])) return "invalid"
+        const s = (d.ports || {})[r.key]
+        return s ? s.state : "free"
+    }
+    readonly property var portProblems: installed ? [] : portRows.filter(r => portLevel(r) !== "free")
+    readonly property var otherDeps: (d.deps || []).filter(x => !/^port \d+ \(/.test(x) && x.indexOf("cannot both use port") < 0)
+    readonly property string blocker: {
+        if (portProblems.length) {
+            const r = portProblems[0], lvl = portLevel(r)
+            return lvl === "busy" ? "Port " + ((d.ports || {})[r.key] || {}).port + " (" + r.label + ") is in use"
+                 : lvl === "duplicate" ? "Two ports use the same number" : r.label + ": a port from 1024 to 65535"
+        }
+        return otherDeps.length ? otherDeps[0] : ""
+    }
+    readonly property bool canInstall: !!((d.deps || []).length === 0 && portProblems.length === 0 && editsValid && !recheck.running && !controller.busy)
     function toggleReset(key) {
         resets = resets.indexOf(key) >= 0 ? resets.filter(k => k !== key) : resets.concat([key])
     }
@@ -169,16 +191,120 @@ Item {
     readonly property string openUrl: !app || !app.gateway ? ""
         : d.access && d.access.mode !== "local" && d.access.hostname ? (d.access.https === false ? "http://" : "https://") + d.access.hostname
         : "http://127.0.0.1:" + app.gateway.backend_port
-    function installNow() {
-        confirm.ask("Install " + app.name, "NexusOS will fetch the pinned version, generate secrets into a private .env file (mode 600), publish ports on 127.0.0.1 only and start the Compose project.",
-            (d.setup || []).map(step => "first: " + step).concat(["project: " + app.deployment.project, app.deployment.source_repo ? "source: " + app.deployment.source_repo + " @ " + app.deployment.source_ref.slice(0, 12) : "images only", "ports: " + app.ports.filter(p => !(d.components || []).some(c => chosen.indexOf(c.id) < 0 && c.ports.indexOf(p.name) >= 0)).map(p => "127.0.0.1:" + portOf(p)).join(", "), "memory: " + (app.resources.memory || "unknown"), webOff ? "access: this computer only" : accessSummary])
-                .concat((d.components || []).map(c => c.label + ": " + (chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
-                .concat((d.replaces || []).map(n => "replaces " + n + " (removed; " + (webOff ? "its data is kept" : "its data is moved here") + ")"))
-                .concat(Object.keys(edits).filter(k => !(d.settings || []).some(r => r.key === k && r.port)).map(k => "setting: " + k))
-                .concat(toAdd.map(n => "download model: " + n)), "Install", false,
-            () => controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps, edits))
+    function installLines() {
+        if (!app || !app.deployment) return []
+        return (d.setup || []).map(step => "First: " + step)
+            .concat([webOff ? "Access: this computer only" : cap(accessSummary.replace("access: ", "")),
+                "Ports: " + app.ports.filter(p => !portOff(p.name)).map(p => "127.0.0.1:" + portOf(p)).join(", "),
+                app.deployment.source_repo ? "Release " + app.deployment.source_ref.slice(0, 12) + " from " + app.deployment.source_repo.replace("https://github.com/", "") : "Images only",
+                "Memory: " + (app.resources.memory || "unknown")])
+            .concat((d.components || []).map(c => c.label + ": " + (chosen.indexOf(c.id) >= 0 ? "yes" : "no")))
+            .concat((d.replaces || []).map(n => "Replaces " + n + " (" + (webOff ? "its data is kept" : "its data is moved here") + ")"))
+            .concat(Object.keys(edits).filter(k => !(d.settings || []).some(r => r.key === k && r.port)).map(k => "Your value for " + k))
+            .concat(toAdd.map(n => "Download model: " + n))
+    }
+    function doInstall() {
+        controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps, edits)
     }
 
+
+    // a host port: its number, whether it is free, and the next free one when it is not
+    component PortCard: Rectangle {
+        id: pc
+        property var host
+        property var row
+        readonly property string level: host.portLevel(row)
+        readonly property var status: (host.d.ports || {})[row.key] || null
+        readonly property bool showStatus: !host.installed || host.edits[row.key] !== undefined
+        readonly property bool bad: showStatus && level !== "free"
+        readonly property color tone: level === "free" ? Theme.c.positive : Theme.c.negative
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        implicitHeight: pcCol.implicitHeight + Theme.s3 * 2
+        radius: Theme.radius
+        color: Theme.c.background
+        border.color: bad ? Theme.c.negative : Theme.c.border
+        ColumnLayout {
+            id: pcCol
+            anchors.fill: parent; anchors.margins: Theme.s3
+            spacing: Theme.s2
+            RowLayout {
+                Layout.fillWidth: true
+                Text { text: pc.row.label; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                Rectangle {
+                    visible: pc.showStatus
+                    implicitWidth: pillText.implicitWidth + 16; implicitHeight: 20; radius: 10
+                    color: Qt.rgba(pc.tone.r, pc.tone.g, pc.tone.b, 0.14)
+                    Text {
+                        id: pillText
+                        anchors.centerIn: parent
+                        text: ({ free: "Free", busy: "In use", invalid: "1024–65535", duplicate: "Used twice" })[pc.level] || pc.level
+                        color: pc.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                NxTextField {
+                    id: portField
+                    Layout.fillWidth: true
+                    text: pc.host.settingsRevision >= 0 ? (pc.row.value || "") : ""
+                    font.family: Theme.monoFamily
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: RegularExpressionValidator { regularExpression: /[0-9]{0,5}/ }
+                    invalid: pc.bad
+                    onTextEdited: pc.host.setEdit(pc.row.key, text, pc.row.value || "")
+                }
+                NxButton {
+                    objectName: "useFreePort"
+                    visible: !!(pc.showStatus && pc.level === "busy" && pc.status && pc.status.suggest)
+                    text: "Use " + (pc.status ? pc.status.suggest : "")
+                    variant: "primary"
+                    onClicked: { portField.text = String(pc.status.suggest); pc.host.setEdit(pc.row.key, portField.text, pc.row.value || "") }
+                }
+            }
+            Text { text: pc.row.key; color: Theme.c.textSecondary; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall - 1 }
+        }
+    }
+    // a value from the app's .env: a readable label, its variable name and the field
+    component SettingField: ColumnLayout {
+        id: sf
+        property var host
+        property var row
+        readonly property bool resetting: host.resets.indexOf(row.key) >= 0
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        spacing: 3
+        RowLayout {
+            spacing: Theme.s2
+            Text { text: sf.row.label || sf.row.key; color: Theme.c.text; font.family: sf.row.label ? Theme.fontFamily : Theme.monoFamily; font.weight: Font.DemiBold }
+            Text { visible: !!sf.row.label; text: sf.row.key; color: Theme.c.textSecondary; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall - 1 }
+        }
+        Text { visible: !!sf.row.description; text: sf.row.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.s2
+            NxTextField {
+                Layout.fillWidth: true
+                enabled: !sf.resetting
+                echoMode: sf.row.secret ? TextInput.Password : TextInput.Normal
+                text: sf.host.settingsRevision >= 0 && !sf.row.secret ? (sf.row.value || "") : ""
+                placeholderText: sf.resetting ? (sf.row.generated ? "a new value is generated on save" : "back to " + (sf.row["default"] || "empty"))
+                    : sf.row.secret ? (!sf.host.installed && sf.row.generated ? "Generated automatically" : sf.row.is_set ? "Hidden (type to replace)" : "Not set")
+                    : (sf.row["default"] ? sf.row["default"] : "")
+                invalid: !!(sf.row.length && text.length > 0 && text.length !== sf.row.length)
+                onTextEdited: sf.host.setEdit(sf.row.key, text, sf.row.secret ? "" : (sf.row.value || ""))
+                ToolTip.visible: invalid && hovered
+                ToolTip.text: "Exactly " + sf.row.length + " characters (" + text.length + " now)"
+            }
+            NxButton {
+                visible: !!(sf.host.installed && (sf.row.generated || sf.row["default"] !== null))
+                text: sf.resetting ? "Undo" : (sf.row.generated ? "Generate" : "Default")
+                onClicked: sf.host.toggleReset(sf.row.key)
+            }
+        }
+    }
     // icon tile with a status dot at its corner (cards and the header)
     component AppTile: Item {
         property string glyph: "apps"
@@ -564,11 +690,18 @@ Item {
                             enabled: !!(page.st && page.st.status === "running")
                             onClicked: Qt.openUrlExternally(page.openUrl)
                         }
+                        RowLayout {
+                            visible: !!(page.app && !page.installed && page.blocker)
+                            spacing: 6
+                            NxIcon { name: "warn"; size: 15; color: Theme.c.warning }
+                            Text { text: page.blocker; color: Theme.c.warning; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.maximumWidth: 300 }
+                        }
                         NxButton {
+                            objectName: "installButton"
                             text: "Install"; variant: "primary"; iconName: "download"
                             visible: !!(page.app && !page.installed && page.app.installable !== false && page.app.status !== "unavailable" && page.app.status !== "planned")
-                            enabled: !!((d.deps || []).length === 0 && page.editsValid && !recheck.running && !controller.busy)
-                            onClicked: page.installNow()
+                            enabled: !controller.busy && !page.opRunning
+                            onClicked: installDialog.start()
                         }
                         NxIconButton {
                             readonly property bool pinned: !!page.app && App.favourites.some(f => f.kind === "app" && f.id === page.app.id)
@@ -585,33 +718,40 @@ Item {
                         }
                     }
                     Text { text: page.app ? (page.app.status === "unavailable" ? page.app.status_reason : page.app.summary) : ""; wrapMode: Text.WordWrap; color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.fillWidth: true; Layout.topMargin: Theme.s1 }
-                    NxBanner { kind: "warning"; text: (d.deps || []).length ? "Cannot install yet:\n• " + d.deps.join("\n• ") : "" }
                     NxBanner {
                         kind: "error"
                         text: page.st && page.st.last_op && page.st.last_op.result === "failed" && !page.opRunning && page.st.status !== "running"
                             ? page.st.last_op.verb + " failed: " + page.st.last_op.message : ""
                     }
                     ColumnLayout {
+                        id: compSlot
+                        visible: page.installed
                         Layout.fillWidth: true
-                        visible: (d.components || []).length > 0
-                        spacing: Theme.s1
-                        NxSectionTitle { text: "Components" }
-                        Repeater {
-                            model: d.components || []
-                            RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                spacing: Theme.s3
-                                Switch {
-                                    checked: page.chosen.indexOf(parent.modelData.id) >= 0
-                                    enabled: !page.opRunning
-                                    onToggled: page.toggleComponent(parent.modelData, checked)
-                                }
-                                ColumnLayout {
-                                    spacing: 0
+                        spacing: 0
+                        ColumnLayout {
+                            id: componentsSection
+                            parent: page.installed ? compSlot : compTab
+                            Layout.fillWidth: true
+                            visible: (d.components || []).length > 0
+                            spacing: Theme.s1
+                            NxSectionTitle { visible: page.installed; text: "Components" }
+                            Repeater {
+                                model: d.components || []
+                                RowLayout {
+                                    required property var modelData
                                     Layout.fillWidth: true
-                                    Text { text: parent.parent.modelData.label; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
-                                    Text { text: parent.parent.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    spacing: Theme.s3
+                                    Switch {
+                                        checked: page.chosen.indexOf(parent.modelData.id) >= 0
+                                        enabled: !page.opRunning
+                                        onToggled: page.toggleComponent(parent.modelData, checked)
+                                    }
+                                    ColumnLayout {
+                                        spacing: 0
+                                        Layout.fillWidth: true
+                                        Text { text: parent.parent.modelData.label; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                        Text { text: parent.parent.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    }
                                 }
                             }
                         }
@@ -619,117 +759,125 @@ Item {
                     // Access: local / private network / internet. Never by publishing container ports:
                     // other machines go through the Nexus Gateway (NGINX, HTTPS, access rules).
                     ColumnLayout {
+                        id: accessSlot
+                        visible: page.installed
                         Layout.fillWidth: true
-                        visible: !!(page.app && page.app.status !== "unavailable" && page.app.deployment && !page.webOff)
-                        spacing: Theme.s2
-                        NxSectionTitle { text: page.installed ? "Access" : "Access after install" }
-                        Text {
-                            visible: !!(page.app && !page.app.gateway)
-                            text: "Only on this computer (no web interface)"
-                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true
-                        }
-                        RowLayout {
-                            visible: !!(page.app && page.app.gateway)
+                        spacing: 0
+                        ColumnLayout {
+                            id: accessSection
+                            parent: page.installed ? accessSlot : accessTab
                             Layout.fillWidth: true
+                            visible: !!(page.app && page.app.status !== "unavailable" && page.app.deployment && !page.webOff)
                             spacing: Theme.s2
-                            Repeater {
-                                model: [
-                                    { id: "local", title: "This computer", icon: "lock", text: "Only on this computer" },
-                                    { id: "lan", title: "Private network", icon: "network", text: "Devices on your network" },
-                                    { id: "external", title: "Internet", icon: "globe", text: "Anywhere, with a public certificate" }
-                                ]
-                                Rectangle {
-                                    id: accessCard
-                                    required property var modelData
-                                    readonly property bool chosen: page.accessMode === modelData.id
-                                    readonly property bool allowed: modelData.id !== "external" || !(page.app && page.app.contract.authentication === "none")
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    Layout.preferredWidth: 1
-                                    implicitHeight: accessCol.implicitHeight + Theme.s3 * 2
-                                    radius: Theme.radius
-                                    opacity: allowed ? 1 : 0.5
-                                    color: chosen ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.12) : Theme.c.background
-                                    border.color: chosen ? Theme.c.accent : Theme.c.border
-                                    border.width: chosen ? 2 : 1
-                                    ColumnLayout {
-                                        id: accessCol
-                                        anchors.fill: parent; anchors.margins: Theme.s3
-                                        spacing: 4
-                                        RowLayout {
-                                            spacing: Theme.s2
-                                            NxIcon { name: accessCard.modelData.icon; size: 16; color: accessCard.chosen ? Theme.c.accent : Theme.c.textSecondary }
-                                            Text { text: accessCard.modelData.title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                                        }
-                                        Text {
-                                            text: accessCard.allowed ? accessCard.modelData.text : "Needs an application with its own sign-in"
-                                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
-                                            wrapMode: Text.WordWrap; Layout.fillWidth: true
-                                        }
-                                    }
-                                    HoverHandler { cursorShape: accessCard.allowed ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                                    TapHandler {
-                                        enabled: accessCard.allowed && !page.opRunning
-                                        onTapped: {
-                                            page.accessMode = accessCard.modelData.id
-                                            if (page.accessMode === "external" && page.accessHost.endsWith(".lan")) page.accessHost = ""
-                                        }
-                                    }
-                                }
+                            NxSectionTitle { visible: page.installed; text: "Access" }
+                            Text {
+                                visible: !!(page.app && !page.app.gateway)
+                                text: "Only on this computer (no web interface)"
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true
                             }
-                        }
-                        RowLayout {
-                            visible: !!(page.app && page.app.gateway) && page.accessMode !== "local"
-                            Layout.fillWidth: true
-                            spacing: Theme.s2
-                            Text { text: "Address"; color: Theme.c.text; font.family: Theme.fontFamily }
-                            // protocol picker (H2): HTTPS by default; plain HTTP only on the private network
-                            Button {
-                                id: schemeButton
-                                objectName: "schemePicker"
-                                enabled: page.accessMode === "lan" && !page.opRunning
-                                implicitHeight: Theme.controlHeight
-                                leftPadding: 10; rightPadding: 8
-                                contentItem: Row {
-                                    spacing: 4
-                                    Text { anchors.verticalCenter: parent.verticalCenter; text: page.accessScheme; color: page.accessScheme === "http://" ? Theme.c.warning : Theme.c.text; font.family: Theme.monoFamily }
-                                    NxIcon { anchors.verticalCenter: parent.verticalCenter; visible: schemeButton.enabled; name: "chevdown"; size: 13 }
-                                }
-                                background: Rectangle { radius: Theme.radiusSmall; color: schemeButton.hovered && schemeButton.enabled ? Theme.c.surfaceElevated : Theme.c.background; border.color: Theme.c.border }
-                                onClicked: schemeMenu.popup(schemeButton, 0, schemeButton.height)
-                                ToolTip.visible: hovered && !enabled && page.accessMode === "external"
-                                ToolTip.text: "Internet access is always HTTPS"
-                                Menu {
-                                    id: schemeMenu
-                                    MenuItem { text: "https://  (encrypted)"; checkable: true; checked: page.accessHttps; onTriggered: page.accessHttps = true }
-                                    MenuItem { text: "http://  (not encrypted)"; checkable: true; checked: !page.accessHttps; onTriggered: page.accessHttps = false }
-                                }
-                            }
-                            NxTextField {
+                            RowLayout {
+                                visible: !!(page.app && page.app.gateway)
                                 Layout.fillWidth: true
-                                text: page.accessHost
-                                placeholderText: page.accessMode === "external" ? "e.g. ai.example.com (public DNS name pointing here)" : "e.g. " + (page.app && page.app.gateway ? page.app.gateway.suggested_hostname : "app.nexus.lan")
-                                onTextEdited: page.accessHost = text.toLowerCase().trim()
+                                spacing: Theme.s2
+                                Repeater {
+                                    model: [
+                                        { id: "local", title: "This computer", icon: "lock", text: "Only on this computer" },
+                                        { id: "lan", title: "Private network", icon: "network", text: "Devices on your network" },
+                                        { id: "external", title: "Internet", icon: "globe", text: "Anywhere, with a public certificate" }
+                                    ]
+                                    Rectangle {
+                                        id: accessCard
+                                        required property var modelData
+                                        readonly property bool chosen: page.accessMode === modelData.id
+                                        readonly property bool allowed: modelData.id !== "external" || !(page.app && page.app.contract.authentication === "none")
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Layout.preferredWidth: 1
+                                        implicitHeight: accessCol.implicitHeight + Theme.s3 * 2
+                                        radius: Theme.radius
+                                        opacity: allowed ? 1 : 0.5
+                                        color: chosen ? Qt.rgba(Theme.c.accent.r, Theme.c.accent.g, Theme.c.accent.b, 0.12) : Theme.c.background
+                                        border.color: chosen ? Theme.c.accent : Theme.c.border
+                                        border.width: chosen ? 2 : 1
+                                        ColumnLayout {
+                                            id: accessCol
+                                            anchors.fill: parent; anchors.margins: Theme.s3
+                                            spacing: 4
+                                            RowLayout {
+                                                spacing: Theme.s2
+                                                NxIcon { name: accessCard.modelData.icon; size: 16; color: accessCard.chosen ? Theme.c.accent : Theme.c.textSecondary }
+                                                Text { text: accessCard.modelData.title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                            }
+                                            Text {
+                                                text: accessCard.allowed ? accessCard.modelData.text : "Needs an application with its own sign-in"
+                                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                                wrapMode: Text.WordWrap; Layout.fillWidth: true
+                                            }
+                                        }
+                                        HoverHandler { cursorShape: accessCard.allowed ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                                        TapHandler {
+                                            enabled: accessCard.allowed && !page.opRunning
+                                            onTapped: {
+                                                page.accessMode = accessCard.modelData.id
+                                                if (page.accessMode === "external" && page.accessHost.endsWith(".lan")) page.accessHost = ""
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                visible: !!(page.app && page.app.gateway) && page.accessMode !== "local"
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                Text { text: "Address"; color: Theme.c.text; font.family: Theme.fontFamily }
+                                // protocol picker (H2): HTTPS by default; plain HTTP only on the private network
+                                Button {
+                                    id: schemeButton
+                                    objectName: "schemePicker"
+                                    enabled: page.accessMode === "lan" && !page.opRunning
+                                    implicitHeight: Theme.controlHeight
+                                    leftPadding: 10; rightPadding: 8
+                                    contentItem: Row {
+                                        spacing: 4
+                                        Text { anchors.verticalCenter: parent.verticalCenter; text: page.accessScheme; color: page.accessScheme === "http://" ? Theme.c.warning : Theme.c.text; font.family: Theme.monoFamily }
+                                        NxIcon { anchors.verticalCenter: parent.verticalCenter; visible: schemeButton.enabled; name: "chevdown"; size: 13 }
+                                    }
+                                    background: Rectangle { radius: Theme.radiusSmall; color: schemeButton.hovered && schemeButton.enabled ? Theme.c.surfaceElevated : Theme.c.background; border.color: Theme.c.border }
+                                    onClicked: schemeMenu.popup(schemeButton, 0, schemeButton.height)
+                                    ToolTip.visible: hovered && !enabled && page.accessMode === "external"
+                                    ToolTip.text: "Internet access is always HTTPS"
+                                    Menu {
+                                        id: schemeMenu
+                                        MenuItem { text: "https://  (encrypted)"; checkable: true; checked: page.accessHttps; onTriggered: page.accessHttps = true }
+                                        MenuItem { text: "http://  (not encrypted)"; checkable: true; checked: !page.accessHttps; onTriggered: page.accessHttps = false }
+                                    }
+                                }
+                                NxTextField {
+                                    Layout.fillWidth: true
+                                    text: page.accessHost
+                                    placeholderText: page.accessMode === "external" ? "e.g. ai.example.com (public DNS name pointing here)" : "e.g. " + (page.app && page.app.gateway ? page.app.gateway.suggested_hostname : "app.nexus.lan")
+                                    onTextEdited: page.accessHost = text.toLowerCase().trim()
+                                }
+                                NxButton {
+                                    visible: page.installed
+                                    text: "Apply access"
+                                    variant: "primary"
+                                    enabled: page.accessChanged && !page.opRunning && page.accessHost.length > 0
+                                    onClicked: confirm.ask("Change access to " + page.app.name, "The container ports stay on 127.0.0.1. The Gateway route is saved as pending: approve and apply it on the Gateway page.", [page.accessSummary], "Apply", page.accessMode === "external", () => controller.setAccess(page.app.id, page.accessMode, page.accessHost, page.accessMode === "external" || page.accessHttps))
+                                }
+                            }
+                            NxBanner {
+                                objectName: "httpWarning"
+                                kind: "warning"
+                                text: !!(page.app && page.app.gateway) && page.accessMode === "lan" && !page.accessHttps
+                                    ? "HTTP is not encrypted: passwords and data sent to " + page.app.name + " can be read by others on the network." : ""
                             }
                             NxButton {
-                                visible: page.installed
-                                text: "Apply access"
-                                variant: "primary"
-                                enabled: page.accessChanged && !page.opRunning && page.accessHost.length > 0
-                                onClicked: confirm.ask("Change access to " + page.app.name, "The container ports stay on 127.0.0.1. The Gateway route is saved as pending: approve and apply it on the Gateway page.", [page.accessSummary], "Apply", page.accessMode === "external", () => controller.setAccess(page.app.id, page.accessMode, page.accessHost, page.accessMode === "external" || page.accessHttps))
+                                visible: page.installed && page.accessChanged && page.accessMode === "local"
+                                text: "Make it local only (remove the Gateway route)"
+                                enabled: !page.opRunning
+                                onClicked: confirm.ask("Remove network access to " + page.app.name, "The Gateway route is deleted; apply the Gateway configuration afterwards to stop serving it.", [], "Remove", true, () => controller.setAccess(page.app.id, "local", "", true))
                             }
-                        }
-                        NxBanner {
-                            objectName: "httpWarning"
-                            kind: "warning"
-                            text: !!(page.app && page.app.gateway) && page.accessMode === "lan" && !page.accessHttps
-                                ? "HTTP is not encrypted: passwords and data sent to " + page.app.name + " can be read by others on the network." : ""
-                        }
-                        NxButton {
-                            visible: page.installed && page.accessChanged && page.accessMode === "local"
-                            text: "Make it local only (remove the Gateway route)"
-                            enabled: !page.opRunning
-                            onClicked: confirm.ask("Remove network access to " + page.app.name, "The Gateway route is deleted; apply the Gateway configuration afterwards to stop serving it.", [], "Remove", true, () => controller.setAccess(page.app.id, "local", "", true))
                         }
                     }
                     // the running (or last) operation: phase, percentage, live output (kept after it ends)
@@ -798,97 +946,145 @@ Item {
                     }
                     // models: ticked ones are downloaded with the install; later, Apply downloads/deletes
                     ColumnLayout {
+                        id: modelsSlot
+                        visible: page.installed
                         Layout.fillWidth: true
-                        visible: page.modelRows.length > 0
-                        NxSectionTitle { text: page.installed ? "Models" : "Models to download with the install" }
-                        Text { visible: page.installed && !!page.st && page.st.status !== "running"; text: "Start " + (page.app ? page.app.name : "") + " to see and change its models."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
-                        Repeater {
-                            model: page.modelRows
-                            CheckBox {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                text: modelData.label + (modelData.size ? "  ·  " + modelData.size : "") + (modelData.note ? "  —  " + modelData.note : "")
-                                checked: !!page.picked[modelData.name]
-                                enabled: !(d.op && d.op.running) && !(page.installed && page.st && page.st.status !== "running")
-                                onToggled: { const m = Object.assign({}, page.picked); m[modelData.name] = checked; page.picked = m }
-                                ToolTip.visible: hovered
-                                ToolTip.text: modelData.name
+                        spacing: 0
+                        ColumnLayout {
+                            id: modelsSection
+                            parent: page.installed ? modelsSlot : modelsTab
+                            Layout.fillWidth: true
+                            visible: page.modelRows.length > 0
+                            NxSectionTitle { visible: page.installed; text: "Models" }
+                            Text { visible: page.installed && !!page.st && page.st.status !== "running"; text: "Start " + (page.app ? page.app.name : "") + " to see and change its models."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
+                            Repeater {
+                                model: page.modelRows
+                                CheckBox {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.label + (modelData.size ? "  ·  " + modelData.size : "") + (modelData.note ? "  —  " + modelData.note : "")
+                                    checked: !!page.picked[modelData.name]
+                                    enabled: !(d.op && d.op.running) && !(page.installed && page.st && page.st.status !== "running")
+                                    onToggled: { const m = Object.assign({}, page.picked); m[modelData.name] = checked; page.picked = m }
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: modelData.name
+                                }
                             }
-                        }
-                        RowLayout {
-                            visible: page.installed
-                            NxButton {
-                                text: "Apply model changes"
-                                variant: "primary"
-                                enabled: !!((page.toAdd.length || page.toRemove.length) && page.st && page.st.status === "running" && !controller.busy)
-                                onClicked: confirm.ask("Change models of " + page.app.name, "Ticked models are downloaded from the Ollama library; unticked ones are deleted from this computer and must be downloaded again to use them.",
-                                    page.toAdd.map(n => "download: " + n).concat(page.toRemove.map(n => "delete: " + n)), "Apply", page.toRemove.length > 0, () => controller.setModels(page.app.id, page.toAdd, page.toRemove))
+                            RowLayout {
+                                visible: page.installed
+                                NxButton {
+                                    text: "Apply model changes"
+                                    variant: "primary"
+                                    enabled: !!((page.toAdd.length || page.toRemove.length) && page.st && page.st.status === "running" && !controller.busy)
+                                    onClicked: confirm.ask("Change models of " + page.app.name, "Ticked models are downloaded from the Ollama library; unticked ones are deleted from this computer and must be downloaded again to use them.",
+                                        page.toAdd.map(n => "download: " + n).concat(page.toRemove.map(n => "delete: " + n)), "Apply", page.toRemove.length > 0, () => controller.setModels(page.app.id, page.toAdd, page.toRemove))
+                                }
+                                NxButton { text: "Reset"; enabled: !!(page.toAdd.length || page.toRemove.length); onClicked: page.resetPicks() }
                             }
-                            NxButton { text: "Reset"; enabled: !!(page.toAdd.length || page.toRemove.length); onClicked: page.resetPicks() }
                         }
                     }
-                    // settings: the variables the app's Compose files read, stored in its private .env
+                    // ports and settings: the variables the app's Compose files read, stored in its
+                    // private .env. Before install they are tabs of the install dialog.
                     ColumnLayout {
+                        id: portsSlot
+                        visible: page.installed
                         Layout.fillWidth: true
-                        objectName: "appSettings"
-                        visible: !!(page.app && page.app.deployment && page.app.status !== "unavailable" && (d.settings || []).length > 0)
-                        NxSectionTitle { text: page.installed ? "Settings" : "Settings before install" }
-                        Repeater {
-                            model: d.settings || []
-                            RowLayout {
-                                id: settingRow
-                                required property var modelData
-                                readonly property bool resetting: page.resets.indexOf(modelData.key) >= 0
+                        spacing: 0
+                        ColumnLayout {
+                            id: portsSection
+                            objectName: "appPorts"
+                            parent: page.installed ? portsSlot : portsTab
+                            Layout.fillWidth: true
+                            visible: page.portRows.length > 0
+                            spacing: Theme.s2
+                            NxSectionTitle { visible: page.installed; text: "Ports" }
+                            GridLayout {
                                 Layout.fillWidth: true
-                                spacing: Theme.s2
-                                ColumnLayout {
-                                    Layout.preferredWidth: 220
-                                    Layout.maximumWidth: 220
-                                    spacing: 0
-                                    Text { text: settingRow.modelData.key; color: Theme.c.text; font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
-                                    Text { visible: !!settingRow.modelData.description; text: settingRow.modelData.description; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                                }
-                                NxTextField {
-                                    Layout.fillWidth: true
-                                    enabled: !settingRow.resetting && !controller.busy
-                                    echoMode: settingRow.modelData.secret ? TextInput.Password : TextInput.Normal
-                                    inputMethodHints: settingRow.modelData.port ? Qt.ImhDigitsOnly : Qt.ImhNone
-                                    // reload the stored value whenever the settings are read again
-                                    text: page.settingsRevision >= 0 && !settingRow.modelData.secret ? (settingRow.modelData.value || "") : ""
-                                    placeholderText: settingRow.resetting ? (settingRow.modelData.generated ? "a new value is generated on save" : "back to " + (settingRow.modelData.default || "empty"))
-                                        : settingRow.modelData.secret ? (!page.installed && settingRow.modelData.generated ? "generated (type to set your own)" : settingRow.modelData.is_set ? "hidden (type to replace)" : "not set")
-                                        : (settingRow.modelData.default ? "default: " + settingRow.modelData.default : "")
-                                    invalid: !!(settingRow.modelData.port ? !page.portOk(text)
-                                        : settingRow.modelData.length && text.length > 0 && text.length !== settingRow.modelData.length)
-                                    onTextEdited: page.setEdit(settingRow.modelData.key, text, settingRow.modelData.secret ? "" : (settingRow.modelData.value || ""))
-                                    ToolTip.visible: invalid && hovered
-                                    ToolTip.text: settingRow.modelData.port ? "A port from 1024 to 65535" : "Exactly " + settingRow.modelData.length + " characters (" + text.length + " now)"
-                                }
-                                NxButton {
-                                    visible: !!(page.installed && (settingRow.modelData.generated || settingRow.modelData.default !== null))
-                                    text: settingRow.resetting ? "Undo" : (settingRow.modelData.generated ? "Generate" : "Default")
-                                    enabled: !controller.busy
-                                    onClicked: page.toggleReset(settingRow.modelData.key)
+                                columns: width > 700 ? 3 : width > 440 ? 2 : 1
+                                columnSpacing: Theme.s3; rowSpacing: Theme.s3
+                                Repeater {
+                                    model: page.portRows
+                                    PortCard { required property var modelData; host: page; row: modelData }
                                 }
                             }
+                            Text { text: "All ports listen on 127.0.0.1 only."; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
                         }
-                        RowLayout {
-                            NxButton {
-                                visible: !page.installed
-                                text: "Reset"
-                                enabled: Object.keys(page.edits).length > 0
-                                onClicked: { page.discardSettings(); recheck.restart() }
+                    }
+                    ColumnLayout {
+                        id: configSlot
+                        visible: page.installed
+                        Layout.fillWidth: true
+                        spacing: 0
+                        ColumnLayout {
+                            id: configSection
+                            objectName: "appSettings"
+                            parent: page.installed ? configSlot : settingsTab
+                            Layout.fillWidth: true
+                            visible: page.configRows.length + page.secretRows.length > 0 || (page.installed && page.portRows.length > 0)
+                            spacing: Theme.s3
+                            NxSectionTitle { visible: page.installed; text: "Settings" }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                visible: page.configRows.length > 0
+                                columns: width > 560 ? 2 : 1
+                                columnSpacing: Theme.s5; rowSpacing: Theme.s3
+                                Repeater {
+                                    model: page.configRows
+                                    SettingField { required property var modelData; host: page; row: modelData }
+                                }
                             }
-                            NxButton {
+                            // passwords and keys: generated, so folded away until asked for
+                            Rectangle {
+                                objectName: "secretsToggle"
+                                visible: page.secretRows.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: secretsRow.implicitHeight + Theme.s3 * 2
+                                radius: Theme.radius
+                                color: secretsHover.hovered ? Theme.c.surfaceElevated : Theme.c.background
+                                border.color: Theme.c.border
+                                RowLayout {
+                                    id: secretsRow
+                                    anchors.fill: parent; anchors.margins: Theme.s3
+                                    spacing: Theme.s3
+                                    NxIcon { name: "lock"; size: 16; color: Theme.c.textSecondary }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text { text: "Passwords and keys"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                        Text {
+                                            text: page.secretRows.length + (page.installed ? " values stored in the app's private settings file" : " values generated automatically")
+                                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                        }
+                                    }
+                                    Text { text: page.showSecrets ? "Hide" : (page.installed ? "Change" : "Set your own"); color: Theme.c.accent; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                    NxIcon { name: page.showSecrets ? "chevdown" : "chevron"; size: 15; color: Theme.c.textSecondary }
+                                }
+                                HoverHandler { id: secretsHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: page.showSecrets = !page.showSecrets }
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                visible: page.showSecrets && page.secretRows.length > 0
+                                columns: width > 560 ? 2 : 1
+                                columnSpacing: Theme.s5; rowSpacing: Theme.s3
+                                Repeater {
+                                    model: page.secretRows
+                                    SettingField { required property var modelData; host: page; row: modelData }
+                                }
+                            }
+                            RowLayout {
                                 visible: page.installed
-                                text: "Save and recreate"
-                                variant: "primary"
-                                enabled: !!(page.settingsChanges.length && page.editsValid && !controller.busy && !(d.op && d.op.running))
-                                onClicked: confirm.ask("Change settings of " + page.app.name,
-                                    "The new values are written to the app's .env and its containers are recreated (data volumes are kept). Sessions signed in to the app may end.",
-                                    page.settingsChanges, "Save", false, () => controller.configure(page.app.id, page.edits, page.resets))
+                                NxButton {
+                                    text: "Save and recreate"
+                                    variant: "primary"
+                                    enabled: !!(page.settingsChanges.length && page.editsValid && !controller.busy && !(d.op && d.op.running))
+                                    onClicked: confirm.ask("Change settings of " + page.app.name,
+                                        "The new values are written to the app's .env and its containers are recreated (data volumes are kept). Sessions signed in to the app may end.",
+                                        page.settingsChanges, "Save", false, () => controller.configure(page.app.id, page.edits, page.resets))
+                                }
+                                NxButton { text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
                             }
-                            NxButton { visible: page.installed; text: "Discard"; enabled: page.settingsChanges.length > 0; onClicked: page.discardSettings() }
                         }
                     }
                     // Live logs (docker compose logs --follow; secrets redacted)
@@ -940,6 +1136,129 @@ Item {
                         Repeater { model: page.st ? page.st.urls : []; Text { required property string modelData; text: "<a href='" + modelData + "'>" + modelData + "</a>"; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; linkColor: Theme.c.accent; font.family: Theme.fontFamily } }
                     }
                     NxLogView { visible: !!((d.logs || "").length > 0); text: d.logs || ""; Layout.fillWidth: true; Layout.preferredHeight: 220 }
+                }
+            }
+        }
+    }
+
+    // Install: one dialog with a tab per decision (access, components, ports, settings, models)
+    // and a review. Tabs can be visited in any order; Next walks them in order.
+    Dialog {
+        id: installDialog
+        objectName: "installDialog"
+        parent: Overlay.overlay
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min((parent ? parent.width : 960) - 48, 880)
+        height: Math.min((parent ? parent.height : 760) - 48, 680)
+        padding: Theme.s5
+        background: Rectangle { color: Theme.c.surface; radius: Theme.radius + 4; border.color: Theme.c.border }
+        readonly property var allTabs: [
+            { id: "access", title: "Access", show: !page.webOff },
+            { id: "components", title: "Components", show: (d.components || []).length > 0 },
+            { id: "ports", title: "Ports", show: page.portRows.length > 0 },
+            { id: "settings", title: "Settings", show: page.configRows.length + page.secretRows.length > 0 },
+            { id: "models", title: "Models", show: page.modelRows.length > 0 },
+            { id: "review", title: "Review", show: true }
+        ]
+        readonly property var tabs: allTabs.filter(t => t.show)
+        readonly property string current: (tabs[itabs.currentIndex] || {}).id || ""
+        function start() { itabs.currentIndex = 0; recheck.restart(); open() }
+        function go(id) { const i = tabs.findIndex(t => t.id === id); if (i >= 0) itabs.currentIndex = i }
+        // the dialog closes by itself if the app gets installed meanwhile
+        Connections { target: page; function onInstalledChanged() { if (page.installed) installDialog.close() } }
+        contentItem: ColumnLayout {
+            spacing: Theme.s3
+            RowLayout {
+                spacing: Theme.s3
+                AppTile { glyph: page.app ? App.appGlyph(page.app.category) : "apps"; size: 44 }
+                ColumnLayout {
+                    spacing: 2
+                    Layout.fillWidth: true
+                    Text { text: page.app ? "Install " + page.app.name : ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle + 2; font.weight: Font.DemiBold }
+                    Text {
+                        text: page.app ? [page.app.version, page.app.resources.memory || ""].filter(x => x).join("  ·  ") : ""
+                        color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
+                    }
+                }
+                NxIconButton { iconName: "x"; iconSize: 16; tip: "Close"; onClicked: installDialog.close() }
+            }
+            NxTabBar {
+                id: itabs
+                objectName: "installTabs"
+                Layout.fillWidth: true
+                tabs: installDialog.tabs.map(t => t.title)
+                badges: installDialog.tabs.map(t => t.id === "ports" ? page.portProblems.length : t.id === "review" ? page.otherDeps.length : 0)
+            }
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: installDialog.allTabs.findIndex(t => t.id === installDialog.current)
+                ScrollView { id: accessScroll; contentWidth: availableWidth; ColumnLayout { id: accessTab; width: accessScroll.availableWidth; spacing: Theme.s2 } }
+                ScrollView { id: compScroll; contentWidth: availableWidth; ColumnLayout { id: compTab; width: compScroll.availableWidth; spacing: Theme.s2 } }
+                ScrollView { id: portsScroll; contentWidth: availableWidth; ColumnLayout { id: portsTab; width: portsScroll.availableWidth; spacing: Theme.s2 } }
+                ScrollView { id: settingsScroll; contentWidth: availableWidth; ColumnLayout { id: settingsTab; width: settingsScroll.availableWidth; spacing: Theme.s2 } }
+                ScrollView { id: modelsScroll; contentWidth: availableWidth; ColumnLayout { id: modelsTab; width: modelsScroll.availableWidth; spacing: Theme.s2 } }
+                ScrollView {
+                    id: reviewScroll
+                    contentWidth: availableWidth
+                    ColumnLayout {
+                        width: reviewScroll.availableWidth
+                        spacing: Theme.s3
+                        NxBanner { kind: "warning"; text: page.otherDeps.length ? "Cannot install yet:\n• " + page.otherDeps.join("\n• ") : "" }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: reviewCol.implicitHeight + Theme.s4 * 2
+                            radius: Theme.radius
+                            color: Theme.c.background
+                            border.color: Theme.c.border
+                            ColumnLayout {
+                                id: reviewCol
+                                anchors.fill: parent; anchors.margins: Theme.s4
+                                spacing: Theme.s2
+                                Repeater {
+                                    model: installDialog.visible ? page.installLines() : []
+                                    RowLayout {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        spacing: Theme.s2
+                                        NxIcon { name: "check"; size: 15; color: Theme.c.accent; Layout.alignment: Qt.AlignTop }
+                                        Text { text: parent.modelData; color: Theme.c.text; font.family: Theme.fontFamily; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "Secrets are written to a private settings file (mode 600). Nothing is published beyond 127.0.0.1 without a Gateway route you approve."
+                            color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.s2
+                NxIcon { visible: !!page.blocker; name: "warn"; size: 15; color: Theme.c.warning }
+                Text {
+                    text: page.blocker
+                    color: Theme.c.warning; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight; Layout.fillWidth: true
+                    TapHandler { onTapped: installDialog.go(page.portProblems.length ? "ports" : "review") }
+                }
+                NxButton { text: "Cancel"; onClicked: installDialog.close() }
+                NxButton { visible: itabs.currentIndex > 0; text: "Back"; onClicked: itabs.currentIndex-- }
+                NxButton {
+                    visible: itabs.currentIndex < installDialog.tabs.length - 1
+                    text: "Next"; variant: "primary"
+                    enabled: !(installDialog.current === "ports" && page.portProblems.length)
+                    onClicked: itabs.currentIndex++
+                }
+                NxButton {
+                    objectName: "confirmInstall"
+                    visible: itabs.currentIndex === installDialog.tabs.length - 1
+                    text: "Install"; iconName: "download"; variant: "primary"
+                    enabled: page.canInstall
+                    onClicked: { page.doInstall(); installDialog.close() }
                 }
             }
         }

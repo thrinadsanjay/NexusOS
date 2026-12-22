@@ -24,14 +24,14 @@ deployment:
 config:
   - {key: POSTGRES_PASSWORD, secret: true, generate: password}
   - {key: JWT_SECRET_KEY, secret: true, generate: token}
-  - {key: DEFAULT_ADMIN_PASSWORD, secret: true, generate: password, description: Initial admin password}
+  - {key: DEFAULT_ADMIN_PASSWORD, label: Initial admin password, secret: true, generate: password, description: Sign-in for the admin account}
   - {key: LDAP_ADMIN_PASSWORD, secret: true, generate: password}
   - {key: LDAP_READONLY_USER_PASSWORD, secret: true, generate: password}
-  - {key: PUBLIC_HOST, default: "127.0.0.1", description: Host name browsers use (set to the gateway hostname)}
-  - {key: SMTP_PORT, default: "2525", description: Host port for the SMTP listener (25 needs a free privileged port)}
+  - {key: PUBLIC_HOST, label: Public host name, default: "127.0.0.1", description: The name browsers use to reach NexusOps (the Gateway hostname when published)}
 ports:
   - {name: web, host_port: 5173, env: FRONTEND_PORT}
   - {name: api, host_port: 8000, env: BACKEND_PORT}
+  - {name: smtp, host_port: 2525, env: SMTP_PORT, label: Mail (SMTP)}
 health:
   url: http://127.0.0.1:8000/health
 gateway:

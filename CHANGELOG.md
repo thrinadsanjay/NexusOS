@@ -24,6 +24,10 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Nexus Applications: Install opens a dialog with tabs (Access, Components, Ports, Settings,
+  Models, Review) instead of listing every setting on the page. Ports show free / in use with a
+  one-click next free port; settings have readable names; passwords and keys are folded away.
+  NexusOps' SMTP port is a checked port like the web and API ports.
 - Nexus Applications: host ports and configuration variables can be edited before install
   (*Settings before install*) and after (*Settings*). Ports are Compose variables
   (`127.0.0.1:${VAR:-default}`), so a port already in use no longer blocks an install; the health

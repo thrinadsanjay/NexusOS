@@ -737,6 +737,10 @@ def test_a_busy_port_is_changed_before_install(mini_registry, monkeypatch):
     app = registry.get("hello", mini_registry)
     assert lifecycle.install_plan(app)[0] == ["port 18080 (web) is already in use: choose another port below"]
     assert lifecycle.install_plan(app, None, {"WEB_PORT": "18081"})[0] == []
+    # per-port status for the install dialog, with the next free port for a busy one
+    assert lifecycle.port_status(app)["WEB_PORT"] == {"port": 18080, "state": "busy", "suggest": 18081}
+    assert lifecycle.port_status(app, {"WEB_PORT": "18081"})["WEB_PORT"]["state"] == "free"
+    assert lifecycle.port_status(app, {"WEB_PORT": "80"})["WEB_PORT"]["state"] == "invalid"
     rows = {r["key"]: r for r in lifecycle.install_settings(app, mini_registry)}
     assert rows["WEB_PORT"]["port"] == "web" and rows["WEB_PORT"]["value"] == "18080"
     assert rows["SECRET_KEY"]["generated"] and rows["MODE"]["value"] is None  # defaults until edited
@@ -768,7 +772,7 @@ def test_a_busy_port_is_changed_before_install(mini_registry, monkeypatch):
 def test_with_ports_moves_every_endpoint():
     app = registry.get("nexusops", deployed=False)
     moved = registry.with_ports(app, {"BACKEND_PORT": "8001", "FRONTEND_PORT": "5174"})
-    assert {p.name: p.host_port for p in moved.ports} == {"web": 5174, "api": 8001}
+    assert {p.name: p.host_port for p in moved.ports} == {"web": 5174, "api": 8001, "smtp": 2525}
     assert moved.health.url == "http://127.0.0.1:8001/health" and moved.gateway.backend_port == 5174
     assert moved.contract.api_endpoint == "http://127.0.0.1:8001"
     assert registry.with_ports(app, {"BACKEND_PORT": "80"}) is app  # invalid: left to build_env
