@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Fixed
+- Login screen: the SDDM drop-in asked for a Wayland greeter without naming a compositor, so
+  SDDM tried `weston` (not installed) and fell back to a rootless X11 greeter that kept the GPU
+  after login; Plasma (Wayland) then could not take the display and the machine looked frozen
+  or was power-cycled. The greeter now runs in KWin (`[Wayland] CompositorCommand=kwin_wayland`).
 - Local AI: "Nexus AI" in the menu opened a terminal with `nexus ai status` only; it now opens
   the Command Center AI page (chat and models) and is hidden in favour of "Nexus AI Assistant",
   which offers the terminal status as a right-click action. The AI page, its menu entry and its

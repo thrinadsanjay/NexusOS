@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import configparser
 import json
 import sys
 import xml.etree.ElementTree as ET
@@ -174,6 +175,11 @@ def test_login_screen_is_the_nexus_sddm_theme():
         assert icon in qml and (theme / icon).is_file()
     conf = (REPO_ROOT / "configs/sddm/50-nexusos.conf").read_text()
     assert "Current=nexus" in conf and "\nInputMethod=\n" in conf  # no on-screen keyboard over the card
+    # a Wayland greeter needs a compositor that is installed; SDDM's default (weston) is not
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read_string(conf)
+    assert ini["General"]["DisplayServer"] == "wayland"
+    assert ini["Wayland"]["CompositorCommand"].startswith("kwin_wayland --drm ")
     # the background and logo come from nexusos-branding, rendered from these masters
     settings = (theme / "theme.conf").read_text()
     assert "/usr/share/wallpapers/NexusOS-Aurora/contents/images/1920x1080.png" in settings
