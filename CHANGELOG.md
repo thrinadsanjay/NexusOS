@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Fixed
+- NexusOps install failed with "cannot expose privileged port 389": LDAP is now published on
+  127.0.0.1:1389 (editable in the install dialog's Ports tab). Install now refuses any published
+  port below `net.ipv4.ip_unprivileged_port_start` before a container starts, and the Docker
+  error, if it still happens, says which port to change.
 - NexusOps install failed with "open sysctl kernel.domainname file: reopen fd 8: permission
   denied": the NexusOS overlay removes `domainname` from OpenLDAP (rootless Docker cannot set it).
   The same error from any application now says which setting to remove; Add/Edit application

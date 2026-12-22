@@ -209,6 +209,7 @@ def test_lifecycle_with_fake_compose(mini_registry, monkeypatch):
     actions = []
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(
         compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
     )
@@ -259,6 +260,7 @@ def test_overall_state_reflects_docker():
 def test_actions_wait_for_actual_state_and_record_the_outcome(mini_registry, monkeypatch):
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
     monkeypatch.setattr(lifecycle.time, "sleep", lambda s: None)
@@ -291,6 +293,7 @@ def test_actions_wait_for_actual_state_and_record_the_outcome(mini_registry, mon
 def test_restart_loop_is_reported(mini_registry, monkeypatch):
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     monkeypatch.setattr(compose, "ps", lambda *a, **k: [_row("web", "running")])
     monkeypatch.setattr(lifecycle, "health", lambda app, transport=None: "healthy")
@@ -343,6 +346,7 @@ def test_health_check():
 def test_backup_archive_is_private(mini_registry, monkeypatch, tmp_path):
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: None)
     lifecycle.install("hello", root=mini_registry)
     archive = lifecycle.backup("hello", tmp_path / "backups", root=mini_registry)
@@ -431,6 +435,7 @@ def test_env_variables_redaction(entry, shown, secret):
 def _fake_compose(monkeypatch, actions):
     monkeypatch.setattr(lifecycle, "check_dependencies", lambda app, components=None: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(
         compose, "run_action", lambda project, files, action, env=None, timeout=0, on_line=None: actions.append(action)
     )
@@ -628,6 +633,7 @@ def fake_docker(monkeypatch):
     monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
     monkeypatch.setattr(lifecycle, "wait_for", lambda *a, **k: [])
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(
         compose,
         "run_action",
@@ -777,7 +783,7 @@ def test_a_busy_port_is_changed_before_install(mini_registry, monkeypatch):
 def test_with_ports_moves_every_endpoint():
     app = registry.get("nexusops", deployed=False)
     moved = registry.with_ports(app, {"BACKEND_PORT": "8001", "FRONTEND_PORT": "5174"})
-    assert {p.name: p.host_port for p in moved.ports} == {"web": 5174, "api": 8001, "smtp": 2525}
+    assert {p.name: p.host_port for p in moved.ports} == {"web": 5174, "api": 8001, "smtp": 2525, "ldap": 1389}
     assert moved.health.url == "http://127.0.0.1:8001/health" and moved.gateway.backend_port == 5174
     assert moved.contract.api_endpoint == "http://127.0.0.1:8001"
     assert registry.with_ports(app, {"BACKEND_PORT": "80"}) is app  # invalid: left to build_env
@@ -877,3 +883,31 @@ def test_docker_security_reads_the_engine_security_options(monkeypatch):
     monkeypatch.setattr(confinement, "_host_lsms", lambda: {"apparmor"})
     info = confinement.docker_security()
     assert info == {"modules": [], "rootless": True, "host": ["apparmor"], "known": True}
+
+
+def test_ports_below_1024_are_refused_before_anything_starts():
+    config = {
+        "services": {
+            "ldap": {"ports": [{"published": "389", "target": 389, "host_ip": "127.0.0.1"}]},
+            "web": {"ports": [{"published": "8080", "target": 80}]},
+            "off": {"profiles": ["nexus-off"], "ports": [{"published": "80", "target": 80}]},
+        }
+    }
+    (problem,) = lifecycle.privileged_port_problems(config, 1024)
+    assert problem.startswith("ldap publishes port 389, below 1024")
+    assert lifecycle.privileged_port_problems(config, 80) == []  # ip_unprivileged_port_start lowered
+
+
+def test_privileged_port_error_is_explained():
+    raw = (
+        "Error response from daemon: ... error while calling RootlessKit PortManager.AddPort(): "
+        "cannot expose privileged port 389, you can add 'net.ipv4.ip_unprivileged_port_start=389' ..."
+    )
+    assert "port 389 is below 1024" in compose.explain(raw)
+
+
+def test_nexusops_publishes_ldap_above_1024():
+    app = registry.get("nexusops")
+    assert {p.name: p.host_port for p in app.ports}["ldap"] == 1389
+    overlay = (registry.files_dir(app) / "compose.nexusos.yaml").read_text()
+    assert "${LDAP_PORT:-1389}:389" in overlay

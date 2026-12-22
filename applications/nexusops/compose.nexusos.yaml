@@ -6,6 +6,9 @@
 # sysctl. Rootless Docker refuses that ("open sysctl kernel.domainname file: reopen fd 8:
 # permission denied") even with AppArmor unconfined. The hostname already carries the
 # domain (ldap.<LDAP_DOMAIN>), so `hostname --fqdn` still works without it.
+#
+# LDAP is published on 1389: rootless Docker cannot bind ports below 1024 (the release's 389).
+# Inside the stack the services still reach openldap on 389.
 services:
   backend:
     ports: !override
@@ -23,4 +26,4 @@ services:
   openldap:
     domainname: !reset null
     ports: !override
-      - "127.0.0.1:${LDAP_PORT:-389}:389"
+      - "127.0.0.1:${LDAP_PORT:-1389}:389"

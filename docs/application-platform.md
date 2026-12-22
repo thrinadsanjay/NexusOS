@@ -30,7 +30,9 @@ Notes taken from the source, not invented:
   the release's `domainname` on OpenLDAP: rootless Docker cannot write the `kernel.domainname`
   sysctl ("open sysctl kernel.domainname file: reopen fd 8: permission denied"); the hostname
   `ldap.<LDAP_DOMAIN>` keeps `hostname --fqdn` working. The release already runs these
-  containers with `apparmor:unconfined`, so AppArmor is not involved.
+  containers with `apparmor:unconfined`, so AppArmor is not involved. LDAP is published on
+  `127.0.0.1:1389` (`LDAP_PORT`), not the release's 389: rootless Docker cannot bind ports
+  below 1024, and Install refuses such ports for every application before starting anything.
 * **Cloud Desktop** — Install prepares the host after showing each step: installs `xrdp`,
   `xorgxrdp`, `plasma-session-x11` and `kwin-x11` (admin, password box), makes xrdp listen on
   **127.0.0.1:3389 only** (admin operation `xrdp.loopback`; the original file is kept as

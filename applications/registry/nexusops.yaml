@@ -32,6 +32,7 @@ ports:
   - {name: web, host_port: 5173, env: FRONTEND_PORT}
   - {name: api, host_port: 8000, env: BACKEND_PORT}
   - {name: smtp, host_port: 2525, env: SMTP_PORT, label: Mail (SMTP)}
+  - {name: ldap, host_port: 1389, env: LDAP_PORT, label: LDAP}
 health:
   url: http://127.0.0.1:8000/health
 gateway:

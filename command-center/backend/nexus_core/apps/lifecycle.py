@@ -206,6 +206,37 @@ def _check_release(app: AppDefinition, files: list[Path], env_path: Path) -> Non
         )
 
 
+def unprivileged_port_start() -> int:
+    """The lowest port an unprivileged process (rootless Docker) may bind: 1024 by default."""
+    try:
+        return int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text().strip())
+    except (OSError, ValueError):
+        return 1024
+
+
+def privileged_port_problems(config: dict, start: int | None = None) -> list[str]:
+    """Published host ports rootless Docker cannot bind (they fail only once containers start)."""
+    start = unprivileged_port_start() if start is None else start
+    problems = []
+    for name, svc in sorted((config.get("services") or {}).items()):
+        if "nexus-off" in (svc.get("profiles") or []):
+            continue
+        for port in svc.get("ports") or []:
+            published = str(port.get("published") or "").split("-")[0]
+            if published.isdigit() and 0 < int(published) < start:
+                problems.append(
+                    f"{name} publishes port {published}, below {start}: rootless Docker cannot use it; "
+                    "choose a port of 1024 or more"
+                )
+    return problems
+
+
+def _check_ports(app: AppDefinition, files: list[Path], env_path: Path) -> None:
+    problems = privileged_port_problems(compose.resolved(app.deployment.project, files, env_path))
+    if problems:
+        raise NexusError(f"{app.name} cannot be deployed", hint="; ".join(problems))
+
+
 def added_problems(config: dict) -> list[str]:
     """What the merged configuration of an added (or edited) application does that NexusOS
     never runs: privileged or host-namespace containers, the Docker socket, ports beyond
@@ -723,6 +754,7 @@ def install(
         raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
     _check_release(app, files, env_path)
     _check_added(app, files, env_path)
+    _check_ports(app, files, env_path)
     copies = _replace(app, components, root, emit)
     step("downloading and starting the containers")
     compose.run_action(

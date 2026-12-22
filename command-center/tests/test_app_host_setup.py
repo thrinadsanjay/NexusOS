@@ -194,6 +194,7 @@ def test_install_prepares_the_host_then_deploys(monkeypatch, tmp_path, released_
     monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
     monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
     monkeypatch.setattr(compose, "run_action", lambda *a, **k: order.append("compose up"))
     lifecycle.install("cloud-desktop", root=released_registry)
     assert order == ["host", "port 3389", "compose up"]
@@ -230,6 +231,7 @@ def test_install_reports_its_steps(monkeypatch, released_registry):
     monkeypatch.setattr(lifecycle, "_fetch_release", _fake_release)
     monkeypatch.setattr(lifecycle, "_check_release", lambda *a: None)
     monkeypatch.setattr(compose, "validate", lambda *a, **k: (True, ""))
+    monkeypatch.setattr(compose, "resolved", lambda *a, **k: {"services": {}})
 
     def up(*a, on_line=None, **k):
         on_line("#5 [web 3/7] RUN npm ci")

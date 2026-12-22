@@ -109,11 +109,18 @@ def run_action(
     return result
 
 
+_PRIVILEGED_PORT = re.compile(r"cannot expose privileged port (\d+)")
 _SYSCTL_DENIED = re.compile(r"open sysctl ([\w.]+) file: .*permission denied")
 
 
 def explain(error: str) -> str:
     """A plain explanation for container start errors whose cause is not in the message."""
+    found = _PRIVILEGED_PORT.search(error)
+    if found:
+        return (
+            f"port {found.group(1)} is below 1024, which rootless Docker cannot use; "
+            f"choose a port of 1024 or more for it (Settings or Edit application). ({error})"
+        )
     found = _SYSCTL_DENIED.search(error)
     if found:
         name = found.group(1)
