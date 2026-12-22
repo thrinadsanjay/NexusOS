@@ -34,7 +34,7 @@ PAGES = [
     ("overview", "Overview"),
     ("packages", "Software Center"),
     ("settings", "System Settings"),
-    ("terminal", "Terminal & SSH"),
+    ("terminal", "SSH Connections"),
     ("containers", "Containers"),
     ("applications", "Nexus Applications"),
     ("gateway", "Gateway"),

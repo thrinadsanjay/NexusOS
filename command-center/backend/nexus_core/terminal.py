@@ -14,7 +14,15 @@ from nexus_core import validation
 from nexus_core.errors import DependencyMissingError, ValidationError
 from nexus_core.store import Store, default_store
 
-SHELLS = {"bash": "/bin/bash", "zsh": "/usr/bin/zsh"}
+SHELLS = {"bash": "/bin/bash", "zsh": "/usr/bin/zsh", "fish": "/usr/bin/fish"}
+RECENT_KEY = "terminal.recent"
+
+
+def shells() -> list[str]:
+    """Shells installed on this computer (the login shell first)."""
+    login = Path(os.environ.get("SHELL", "/bin/bash")).name
+    found = [name for name, path in SHELLS.items() if Path(path).exists()]
+    return sorted(found, key=lambda n: (n != login, n)) or ["bash"]
 
 
 class TerminalTab(BaseModel):
@@ -70,8 +78,37 @@ def launch(argv: list[str]) -> int:
     return proc.pid
 
 
-def open_terminal(tab: TerminalTab) -> int:
-    return launch(konsole_argv(tab))
+def open_terminal(tab: TerminalTab, store: Store | None = None) -> int:
+    pid = launch(konsole_argv(tab))
+    remember_folder(tab.workdir, store)
+    return pid
+
+
+def _display(path: Path) -> str:
+    home = Path.home()
+    try:
+        rel = path.relative_to(home)
+    except ValueError:
+        return str(path)
+    return "~" if str(rel) == "." else f"~/{rel}"
+
+
+def remember_folder(workdir: str, store: Store | None = None) -> None:
+    import time
+
+    store = store or default_store()
+    path = _display(Path(os.path.expanduser(workdir or "~")).resolve())
+    items = [r for r in (store.get_setting(RECENT_KEY, []) or []) if r.get("path") != path]
+    store.set_setting(RECENT_KEY, [{"path": path, "ts": time.time()}, *items][:8])
+
+
+def recent_folders(store: Store | None = None) -> list[dict]:
+    store = store or default_store()
+    out = []
+    for r in store.get_setting(RECENT_KEY, []) or []:
+        if Path(os.path.expanduser(r.get("path", ""))).is_dir():
+            out.append(r)
+    return out[:5]
 
 
 def layouts(store: Store | None = None) -> list[SessionLayout]:

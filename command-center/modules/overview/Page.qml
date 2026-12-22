@@ -22,6 +22,11 @@ Item {
     property bool scrollsItself: true                     // Main.qml: this page has its own ScrollView
     readonly property int gap: Theme.s3
 
+    Shortcut { sequence: "Ctrl+Alt+T"; enabled: page.visible; onActivated: terminalPopup.open() }
+    function handleIntent() { if (intent === "terminal" || intent === "terminal.open") Qt.callLater(() => terminalPopup.open()) }
+    Component.onCompleted: handleIntent()
+    onIntentChanged: handleIntent()
+
     // ------------------------------------------------------------------ formatting
     function num(v, digits) { return v === null || v === undefined ? "–" : Number(v).toFixed(digits || 0) }
     function gb(n) {
@@ -538,6 +543,18 @@ Item {
                         x: 26; anchors.verticalCenter: parent.verticalCenter
                         text: page.d.health === "ok" ? "All systems normal" : (page.d.attention || []).length + ((page.d.attention || []).length === 1 ? " issue needs attention" : " issues need attention")
                         color: parent.tone; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold
+                    }
+                }
+                NxButton {
+                    id: terminalButton
+                    objectName: "homeTerminal"
+                    text: "Terminal"; iconName: "terminal"; variant: "primary"
+                    onClicked: terminalPopup.opened ? terminalPopup.close() : terminalPopup.open()
+                    TerminalPopup {
+                        id: terminalPopup
+                        controller: page.controller
+                        y: terminalButton.height + 6
+                        x: terminalButton.width - width
                     }
                 }
                 NxButton { text: "Refresh"; onClicked: controller.refreshAll() }

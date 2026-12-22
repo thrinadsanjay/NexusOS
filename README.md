@@ -45,7 +45,7 @@ real Plasma session/hardware · **Planned** · **Unsupported**.
 | Software Center (APT/dpkg via agent, plans, progress, locks, cancel, repos, history) | **Tested** |
 | Administrative access (user's sudo rights via `nexus-admin`, allow-list, audit; socket agent with polkit) | **Tested** (sudo-rs and sudo 1.9; polkit prompts need the VM) |
 | Gateway (native NGINX, routes, internal CA, HTTPS, redirect, SSRF guard, rollback) | **Tested** with real NGINX |
-| Terminal & SSH (profiles, OpenSSH config, Secret Service credentials, askpass, host keys, SFTP) | Implemented; Konsole/KWallet **Experimental** |
+| SSH Connections (profiles, paste/import, keys, OpenSSH config, Secret Service credentials, askpass, host keys, SFTP) and a Home terminal launcher | Implemented; Konsole/KWallet **Experimental** |
 | Containers (Docker Engine API, images, volumes, networks, Compose) | Implemented |
 | Nexus applications (registry from real repos, lifecycle, backup, gateway proposal) | Implemented; real deployments **Experimental** |
 | Storage (inventory, SMART via agent, mount, guarded format via UDisks2) | Implemented; format **Experimental** (mocked by design) |
@@ -136,7 +136,7 @@ nexus dev …  nexus cloud status  nexus infra …
 ## Documentation
 
 [Architecture](docs/architecture.md) · [Command Center](docs/command-center.md) ·
-[Package management](docs/package-management.md) · [Terminal & SSH](docs/ssh-workspace.md) ·
+[Package management](docs/package-management.md) · [SSH Connections](docs/ssh-workspace.md) ·
 [Gateway](docs/gateway.md) · [Application platform](docs/application-platform.md) ·
 [Security](docs/security.md) · [Performance](docs/performance.md) ·
 [Branding](docs/branding-guide.md) · [Installation & VM testing](docs/installation.md) ·

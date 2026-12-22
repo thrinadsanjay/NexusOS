@@ -1,17 +1,21 @@
-"""Terminal & SSH workspace: Konsole tabs, SSH profiles, credentials, host keys and SFTP."""
+"""SSH Connections: saved servers, sign-in, host keys, tunnels and SFTP (sessions open in Konsole)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
+import time
+import uuid
 from pathlib import Path
 
 from nexus_center.base import ModuleController
-from nexus_core import terminal
-from nexus_core.ssh import hostkeys, profiles, sessions
+from nexus_core.errors import NexusError, ValidationError
+from nexus_core.ssh import hostkeys, profiles, sessions, tools
 from nexus_core.ssh.credentials import CredentialManager
 from nexus_core.ssh.sftp import SFTPSession
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QUrl, Slot
+from PySide6.QtGui import QGuiApplication
 
 
 class Controller(ModuleController):
@@ -20,95 +24,223 @@ class Controller(ModuleController):
         self._sftp: SFTPSession | None = None
         self._transfer_cancel = threading.Event()
         self.set(
+            loaded=False,
             profiles=[],
-            recent=[],
             groups=list(profiles.GROUPS),
+            states={},
+            keys=[],
             credentials=[],
+            credentialsError="",
             history=[],
-            hostkeys=[],
+            hostcheck=None,
+            importList=[],
             remote=[],
             remotePath=".",
+            sftpFor="",
             transfers=[],
-            layouts=[],
-            credentialsError="",
         )
 
     @Slot()
     def refresh(self) -> None:
         def load() -> dict:
+            last = profiles.last_connected()
+            items = []
+            for p in profiles.list_profiles():
+                d = p.model_dump()
+                d["last"] = last.get(p.id)
+                d["hostkey"] = tools.known_fingerprint(p.host, p.port)
+                items.append(d)
+            groups = list(dict.fromkeys([*profiles.GROUPS, *(p["group"] for p in items)]))
             out = {
-                "profiles": profiles.list_profiles(),
-                "recent": profiles.recent(),
-                "history": profiles.history(30),
-                "layouts": terminal.layouts(),
+                "loaded": True,
+                "profiles": items,
+                "groups": [g for g in groups if g != "Favorites"],
+                "history": profiles.history(200),
+                "keys": tools.list_keys(),
             }
             try:
-                out["credentials"] = CredentialManager().list()
+                out["credentials"] = [c.model_dump() for c in CredentialManager().list()]
                 out["credentialsError"] = ""
             except Exception as exc:
                 out["credentialsError"] = str(exc)
             return out
 
-        self.run(load, lambda d: self.set(**d))
+        self.run(load, lambda d: (self.set(**d), self.checkReachable()))
 
-    # ------------------------------------------------------------ local terminal
-    @Slot(str, str, str)
-    def openTerminal(self, shell: str, workdir: str, title: str) -> None:
-        tab = terminal.TerminalTab(shell=shell or "default", workdir=workdir or "~", title=title or "Terminal")
-        self.run(lambda: terminal.open_terminal(tab), lambda _: None, record=("terminal.open", workdir or "~"))
+    @Slot()
+    def checkReachable(self) -> None:
+        self.run(lambda: {"states": tools.reachability()}, lambda d: self.set(**d), on_error=lambda m, h: None)
 
-    # ------------------------------------------------------------ profiles
+    # ------------------------------------------------------------ small helpers for QML
+    @Slot(result=str)
+    def homeDir(self) -> str:
+        return str(Path.home())
+
+    @Slot(str, result=str)
+    def localPath(self, url: str) -> str:
+        local = QUrl(url).toLocalFile() if url.startswith("file:") else url
+        home = str(Path.home())
+        return "~" + local[len(home) :] if local.startswith(home + "/") else local
+
     @Slot(str)
-    def saveProfile(self, profile_json: str) -> None:
+    def copyText(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.toast.emit("success", "Copied")
+
+    # ------------------------------------------------------------ add / edit
+    @Slot(str, result="QVariant")
+    def parseCommand(self, text: str) -> dict:
+        try:
+            return tools.parse_command(text)
+        except (ValueError, NexusError) as exc:
+            return {"error": str(exc)}
+
+    @Slot(str, str, str)
+    def saveConnection(self, profile_json: str, password: str, passphrase: str) -> None:
+        """Save a connection; a new password or key passphrase goes to the wallet first."""
         data = json.loads(profile_json)
-        if not data.get("id"):
-            data.pop("id", None)
+        data["id"] = data.get("id") or uuid.uuid4().hex[:12]
+        remember = bool(data.pop("rememberPassphrase", False))
+        if data.get("agent_forwarding") and not data.get("agent_forwarding_consent"):
+            data["agent_forwarding_consent"] = time.time()
+        if not data.get("agent_forwarding"):
+            data["agent_forwarding_consent"] = None
+
+        def work() -> str:
+            creds = CredentialManager
+            ref = data.get("credential_ref")
+            auth = data.get("auth")
+            if auth == "password":
+                ref = ref if ref and ref.startswith("ssh-") else None
+                if password:
+                    ref = ref or f"ssh-{data['id']}"
+                    creds().save(ref, "ssh-password", password, data.get("user", ""))
+                elif not ref:
+                    raise ValidationError("enter the password")
+            elif auth == "key" and remember:
+                ref = ref if ref and ref.startswith("sshkey-") else None
+                if passphrase:
+                    ref = ref or f"sshkey-{data['id']}"
+                    creds().save(ref, "ssh-key-passphrase", passphrase, data.get("user", ""))
+                elif not ref:
+                    raise ValidationError("enter the key passphrase to remember it")
+            else:
+                ref = None
+            old = data.get("credential_ref")
+            data["credential_ref"] = ref
+            pid = profiles.save(profiles.SSHProfile(**data)).id
+            if old and old != ref and old.startswith(("ssh-", "sshkey-")) and old.endswith(data["id"]):
+                with contextlib.suppress(Exception):  # an entry this connection no longer uses
+                    creds().delete(old)
+            return pid
+
         self.run(
-            lambda: profiles.save(profiles.SSHProfile(**data)),
-            lambda p: (self.toast.emit("success", f"saved {p.name}"), self.refresh()),
+            work,
+            lambda pid: self._saved(pid, data.get("name", "")),
             record=("ssh.profile.save", data.get("name", "?")),
         )
 
+    def _saved(self, pid: str, name: str) -> None:
+        self.set(savedId=pid, saveSeq=self._data.get("saveSeq", 0) + 1)
+        self.toast.emit("success", f"{name} saved")
+        self.refresh()
+
+    @Slot(str, bool)
+    def setFavorite(self, profile_id: str, on: bool) -> None:
+        def work() -> None:
+            p = profiles.get(profile_id)
+            profiles.save(p.model_copy(update={"favorite": on}))
+
+        self.run(work, lambda _: self.refresh())
+
     @Slot(str)
     def deleteProfile(self, profile_id: str) -> None:
-        self.run(
-            lambda: profiles.delete(profile_id), lambda _: self.refresh(), record=("ssh.profile.delete", profile_id)
-        )
+        def work() -> None:
+            p = profiles.get(profile_id)
+            profiles.delete(profile_id)
+            if p.credential_ref and p.credential_ref.endswith(p.id):
+                with contextlib.suppress(Exception):  # the wallet may be closed; the profile is gone anyway
+                    CredentialManager().delete(p.credential_ref)
 
+        self.run(work, lambda _: self.refresh(), record=("ssh.profile.delete", profile_id))
+
+    # ------------------------------------------------------------ connect (host key check first)
     @Slot(str)
     def connect(self, profile_id: str) -> None:
-        self.run(lambda: sessions.connect(profile_id), lambda _: self.refresh(), record=("ssh.connect", profile_id))
+        def work() -> dict:
+            check = tools.host_check(profile_id)
+            check["profileId"] = profile_id
+            if check["state"] in ("known", "via"):
+                sessions.connect(profile_id)
+                return {"hostcheck": None, "connected": profile_id}
+            if check["state"] == "unreachable":
+                raise NexusError(check["detail"], hint="check the address, the port and that the server is on")
+            return {"hostcheck": {**check, "mode": "connect"}}
+
+        self.run(work, self._after_connect, record=("ssh.connect", profile_id))
+
+    def _after_connect(self, d: dict) -> None:
+        self.set(hostcheck=d.get("hostcheck"))
+        if d.get("connected"):
+            self.refresh()
 
     @Slot(str)
-    def scanHostKey(self, profile_id: str) -> None:
-        def scan() -> dict:
-            p = profiles.get(profile_id)
-            return {
-                "hostkeys": hostkeys.scan(p.host, p.port),
-                "hostKnown": hostkeys.is_known(p.host, p.port),
-                "hostkeysFor": profile_id,
-            }
+    def checkHostKey(self, profile_id: str) -> None:
+        def work() -> dict:
+            check = tools.host_check(profile_id)
+            return {"hostcheck": {**check, "profileId": profile_id, "mode": "check"}}
 
-        self.run(scan, lambda d: self.set(**d))
+        self.run(work, lambda d: self.set(**d))
+
+    @Slot(bool)
+    def trustHostKeys(self, then_connect: bool) -> None:
+        check = self._data.get("hostcheck") or {}
+        if check.get("state") != "new":
+            return
+        keys = [hostkeys.HostKey(**k) for k in check.get("keys", [])]
+        pid = check.get("profileId", "")
+
+        def work() -> dict:
+            hostkeys.trust(keys)
+            if then_connect:
+                sessions.connect(pid)
+            return {"hostcheck": None, "connected": pid if then_connect else ""}
+
+        self.run(work, self._after_connect, record=("ssh.hostkey.trust", pid))
 
     @Slot()
-    def trustHostKeys(self) -> None:
-        keys = [hostkeys.HostKey(**k) for k in self._data.get("hostkeys", [])]
+    def closeHostCheck(self) -> None:
+        self.set(hostcheck=None)
+
+    # ------------------------------------------------------------ keys
+    @Slot(str, str, str)
+    def generateKey(self, name: str, comment: str, passphrase: str) -> None:
         self.run(
-            lambda: hostkeys.trust(keys),
-            lambda _: (self.set(hostKnown=True), self.toast.emit("success", "host key trusted")),
-            record=("ssh.hostkey.trust", self._data.get("hostkeysFor", "")),
+            lambda: tools.generate_key(name, comment, passphrase),
+            lambda path: (self.set(newKey=path, keys=tools.list_keys()), self.toast.emit("success", f"{path} created")),
+            record=("ssh.key.create", name),
         )
 
-    # ------------------------------------------------------------ credentials (Secret Service)
-    @Slot(str, str, str, str, int)
-    def saveCredential(self, ref: str, kind: str, secret: str, username: str, rotate_days: int) -> None:
+    @Slot(str, str)
+    def copyKey(self, profile_id: str, key_path: str) -> None:
         self.run(
-            lambda: CredentialManager().save(ref, kind, secret, username, rotate_days or None),
-            lambda _: (self.toast.emit("success", f"credential '{ref}' saved to the wallet"), self.refresh()),
-            record=("credential.save", ref),
+            lambda: tools.copy_id(profile_id, key_path or None), lambda _: None, record=("ssh.key.copy", profile_id)
         )
 
+    # ------------------------------------------------------------ import ~/.ssh/config
+    @Slot()
+    def loadImport(self) -> None:
+        self.run(lambda: {"importList": tools.import_candidates()}, lambda d: self.set(**d))
+
+    @Slot(list)
+    def importConfig(self, names: list) -> None:
+        self.run(
+            lambda: tools.import_config([str(n) for n in names]),
+            lambda done: (self.toast.emit("success", f"Imported {len(done)} connection(s)"), self.refresh()),
+            record=("ssh.import", str(len(names))),
+        )
+
+    # ------------------------------------------------------------ saved passwords (Secret Service)
     @Slot(str)
     def deleteCredential(self, ref: str) -> None:
         self.run(lambda: CredentialManager().delete(ref), lambda _: self.refresh(), record=("credential.delete", ref))
@@ -119,8 +251,12 @@ class Controller(ModuleController):
         def open_() -> dict:
             if self._sftp:
                 self._sftp.close()
-            self._sftp = SFTPSession(profiles.get(profile_id))
-            return {"remote": self._sftp.listdir("."), "remotePath": "."}
+            self._sftp = None
+            sftp = SFTPSession(profiles.get(profile_id))
+            sftp.connect()
+            self._sftp = sftp
+            home = sftp.sftp.normalize(".")
+            return {"remote": sftp.listdir(home), "remotePath": home, "sftpFor": profile_id}
 
         self.run(open_, lambda d: self.set(**d))
 
@@ -189,4 +325,4 @@ class Controller(ModuleController):
         if self._sftp:  # free the SSH connection when the page is hidden
             self._sftp.close()
             self._sftp = None
-            self.set(remote=[])
+            self.set(remote=[], sftpFor="")

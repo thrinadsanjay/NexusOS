@@ -1,12 +1,12 @@
 {
   "id": "terminal",
-  "title": "Terminal & SSH",
+  "title": "SSH Connections",
   "order": 40,
   "icon": "utilities-terminal",
-  "glyph": "terminal",
+  "glyph": "services",
   "category": "workspace",
-  "description": "Local terminals, SSH profiles, credentials, host keys and SFTP",
-  "blurb": "Terminals, SSH hosts, keys and SFTP",
+  "description": "Saved SSH servers: sign-in, host keys, tunnels and files (SFTP)",
+  "blurb": "Servers you sign in to over SSH",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

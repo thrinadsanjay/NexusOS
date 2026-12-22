@@ -61,7 +61,7 @@ In the VM window: log in to **Plasma (Wayland)** as `nexus` (set a password firs
 
 - [ ] Software Center: search, install `hello` → sudo password box → progress → history; remove; cancel during download
 - [ ] System Settings: open Display/Users KCMs; change time zone (polkit); start/stop `nginx.service`
-- [ ] Terminal & SSH: new local terminal (Konsole tab, split panes); add a profile; save a password in KDE Wallet; verify host key; connect; SFTP upload/download
+- [ ] Home → Terminal (Konsole tab, recent folder, split panes); SSH Connections: paste an ssh command, import ~/.ssh/config, create a key and copy it to a server, save a password in KDE Wallet, first-connect host key check, connect, SFTP upload/download
 - [ ] Containers: list/start/stop/logs/inspect; pull an image; deploy a compose file (user in `docker` group *in the VM only*)
 - [ ] Nexus Applications: install Open WebUI; health; logs; backup; propose route
 - [ ] Gateway: install `nexusos-gateway`; issue internal CA cert; approve + apply route; open `https://<host>` with the CA trusted; break a cert and confirm rollback

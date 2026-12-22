@@ -33,6 +33,24 @@ def is_known(host: str, port: int = 22, known_hosts: Path | None = None) -> bool
     return result.ok and bool(result.stdout.strip())
 
 
+def known_keys(host: str, port: int = 22, known_hosts: Path | None = None) -> set[tuple[str, str]]:
+    """(type, base64 blob) of the keys ~/.ssh/known_hosts holds for this host (hashed entries too)."""
+    host = validation.host_or_ip(host)
+    result = runner.run(
+        ["ssh-keygen", "-F", _target(host, validation.port(port)), "-f", str(known_hosts or known_hosts_file())],
+        timeout=10,
+    )
+    out = set()
+    for line in result.stdout.splitlines() if result.ok else []:
+        parts = line.split()
+        if line.startswith("#") or len(parts) < 3:
+            continue
+        if parts[0].startswith("@"):
+            continue  # @cert-authority / @revoked
+        out.add((parts[1], parts[2]))
+    return out
+
+
 def scan(host: str, port: int = 22) -> list[HostKey]:
     """Fetch the server's host keys and their SHA256 fingerprints (to show before trusting)."""
     host = validation.host_or_ip(host)

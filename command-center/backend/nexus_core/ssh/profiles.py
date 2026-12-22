@@ -83,6 +83,7 @@ class SSHProfile(BaseModel):
     konsole_profile: str = "Nexus"
     reconnect_on_restore: bool = False
     notes: str = ""
+    production: bool = False
 
     @field_validator("name")
     @classmethod
@@ -153,6 +154,8 @@ class SSHProfile(BaseModel):
     def _auth(self) -> SSHProfile:
         if self.auth == "key" and not self.key_path:
             raise ValueError("key authentication requires a key file")
+        if self.production:
+            self.reconnect_on_restore = False
         if self.auth == "password" and not self.credential_ref:
             raise ValueError("password authentication requires a saved credential reference")
         if self.agent_forwarding and not self.agent_forwarding_consent:
@@ -242,6 +245,12 @@ def history(limit: int = 50, store: Store | None = None) -> list[dict]:
         (limit,),
     )
     return [dict(r) for r in rows]
+
+
+def last_connected(store: Store | None = None) -> dict[str, float]:
+    store = store or default_store()
+    rows = store.query("SELECT profile_id, MAX(ts) AS last FROM ssh_history WHERE event='connect' GROUP BY profile_id")
+    return {r["profile_id"]: r["last"] for r in rows}
 
 
 def recent(limit: int = 10, store: Store | None = None) -> list[SSHProfile]:

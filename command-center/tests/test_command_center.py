@@ -35,7 +35,7 @@ TITLES = [
     "Overview",
     "Software Center",
     "System Settings",
-    "Terminal & SSH",
+    "SSH Connections",
     "Containers",
     "Nexus Applications",
     "Gateway",

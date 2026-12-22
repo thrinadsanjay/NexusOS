@@ -69,7 +69,7 @@ Presentation {
     NexusSlide {
         kicker: "Build · Automate · Deploy"
         heading: "Development, infrastructure and local AI, when you want them"
-        points: ["Terminal & SSH workspace with saved profiles and KDE Wallet credentials", "Docker, virtual machines and a native NGINX gateway with certificates", "Local AI with Ollama: nothing is downloaded unless you ask"]
+        points: ["SSH Connections with saved servers, keys and KDE Wallet passwords", "Docker, virtual machines and a native NGINX gateway with certificates", "Local AI with Ollama: nothing is downloaded unless you ask"]
     }
     NexusSlide {
         kicker: "Almost there"

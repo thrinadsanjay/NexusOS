@@ -36,7 +36,7 @@ def render(profiles: list[SSHProfile], user_config: Path | None = None) -> str:
             "ServerAliveInterval": "30",
             **p.options,
         }
-        if p.auth == "password":
+        if p.credential_ref:
             # Askpass is forced for passwords, so it must never answer host-key questions.
             options["StrictHostKeyChecking"] = "yes"
         for key, value in options.items():

@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from pathlib import Path
 
 from nexus_center.base import ModuleController
-from nexus_core import activity, dashboard, hardware, metrics, storage
+from nexus_core import activity, dashboard, hardware, metrics, storage, terminal
 from PySide6.QtCore import Slot
 
 SLOW_S = 60
@@ -110,6 +111,28 @@ class Controller(ModuleController):
         self._slow_at = self._very_slow_at = 0.0
         hardware.inventory(refresh=True)
         self.refresh()
+
+    # ------------------------------------------------------------------ terminal (Home → Terminal)
+    @Slot()
+    def loadTerminal(self) -> None:
+        self.set(terminal={"shells": terminal.shells(), "recent": terminal.recent_folders()})
+
+    @Slot(str, str)
+    def openTerminal(self, shell: str, workdir: str) -> None:
+        tab = terminal.TerminalTab(shell=shell or "default", workdir=workdir or "~", title="Terminal")
+        self.run(
+            lambda: terminal.open_terminal(tab),
+            lambda _: self.loadTerminal(),
+            record=("terminal.open", workdir or "~"),
+        )
+
+    @Slot(str, result=str)
+    def folderPath(self, url: str) -> str:
+        from PySide6.QtCore import QUrl
+
+        local = QUrl(url).toLocalFile() if url.startswith("file:") else url
+        home = str(Path.home())
+        return "~" + local[len(home) :] if local == home or local.startswith(home + "/") else local
 
     @Slot(str)
     def setChartTab(self, tab: str) -> None:

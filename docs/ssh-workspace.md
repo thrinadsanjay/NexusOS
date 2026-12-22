@@ -1,20 +1,66 @@
-# Terminal & SSH workspace
+# SSH Connections and local terminals
 
 Local terminals and remote sessions run in **Konsole**, using **OpenSSH**; NexusOS adds
 profile management, secure credentials, host-key verification and SFTP on top. No terminal
 emulator or SSH protocol is implemented by NexusOS.
 
-## Local terminals
+## Local terminals (Home → Terminal)
 
-`New terminal` opens a Konsole tab (`konsole --new-tab --workdir … -p tabtitle=… --profile Nexus`)
-with the default shell, Bash or Zsh. Tabs, split panes (Ctrl+( / Ctrl+)), search
-(Ctrl+Shift+F), copy/paste, fonts, colour schemes, keyboard shortcuts and output export
-(File › Save Output As) are Konsole features. Shell history is the user's own.
-Named layouts (sets of tabs/profiles) are stored and can be reopened; production profiles
-never reconnect automatically (`reconnect_on_restore` defaults to false).
+**Terminal** at the top of Home (or Ctrl+Alt+T, or "terminal" in search) opens a small popup:
+a folder (typed, browsed, or one of the five most recent), the shell (only installed ones:
+Bash, Zsh, fish) and **Open**, which starts a Konsole tab (`konsole --new-tab --workdir …
+-p tabtitle=… --profile Nexus`). Recent folders are kept in the local store; folders that no
+longer exist are not offered. Tabs, split panes (Ctrl+( / Ctrl+)), search (Ctrl+Shift+F),
+copy/paste, fonts, colour schemes and output export are Konsole features.
 
-**Status:** launching implemented; verified only by unit tests — needs a Plasma session (VM).
-Embedding the terminal inside the Command Center window is **planned**.
+**Status:** launching implemented; verified by unit tests and screenshots — needs a Plasma session (VM).
+
+## SSH Connections page
+
+Saved servers only. The list is grouped (Production first), filtered by chips (All,
+Favorites, each group) and search; the dot shows whether the server's SSH port answers now
+(TCP connect, 1.5 s; for a server behind a jump host, the state of the jump host). Selecting
+one shows **Overview** (address, user, sign-in, jump host, last connection, tunnels, trusted
+host key, notes), **Files** (SFTP) and **History**; **Connect** opens a Konsole tab.
+
+Ways to add a connection:
+
+* **Add** — a dialog with tabs *Connection* (paste `ssh -p 2222 admin@host`, `user@host:port`
+  or `ssh://` to fill host, port, user, key and jump host; name, group, tags, notes,
+  favorite, *Production server*), *Sign-in*, *Jump & tunnels* and *Advanced* (keep-alive,
+  connect timeout, compression, Konsole profile, reconnect on session restore).
+* **Import ~/.ssh/config** — concrete `Host` entries (no wildcards, `Match` blocks skipped)
+  with `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`; entries that already exist or
+  have problems (bad host, missing key file) are shown but not selectable. The file is not changed.
+
+**Production servers** have a red tag, ask before connecting and never reconnect
+automatically (`reconnect_on_restore` is forced off).
+
+### Sign-in
+
+* **SSH key** — the keys in `~/.ssh` that have a `.pub` (type, size, comment, whether a
+  passphrase protects them, how many connections use them; RSA < 3072 and DSA are marked
+  *Weak*), or any file. **Create a new key** writes an Ed25519 key in OpenSSH format
+  (`~/.ssh/<name>`, 0600, passphrase-encrypted with bcrypt KDF when given) in-process — the
+  passphrase is never on a command line. **Copy public key to server** runs `ssh-copy-id`
+  in a Konsole tab, where the server's password is typed. **Remember the key passphrase**
+  stores it in KDE Wallet (`sshkey-<id>`); askpass answers the passphrase prompt.
+* **Password** — stored in KDE Wallet (`ssh-<id>`); replaced when typed again, removed when
+  the connection switches to another method or is deleted.
+* **SSH agent** — the keys in `ssh-agent`; nothing is stored.
+
+### First connection
+
+Before the first **Connect**, `ssh-keyscan` fetches the server's keys and compares them with
+`~/.ssh/known_hosts`:
+
+| Result | What happens |
+|--------|--------------|
+| known (a scanned key is trusted) | connects |
+| new | dialog with the SHA256 fingerprint and *Trust and connect* |
+| changed (keys trusted for this host, none match) | red stop, no Trust button; remove the old key with `ssh-keygen -R` |
+| behind a jump host | OpenSSH asks in the terminal (never for saved passwords: those force `StrictHostKeyChecking yes`) |
+| unreachable | error with the reason |
 
 ## Connection profiles
 
@@ -43,14 +89,15 @@ Konsole tab. Connection events feed history and "Recent".
 * Profiles store only a reference. Metadata (kind, username, rotation reminder) is in SQLite.
 * Password and key-passphrase prompts are answered by `/usr/lib/nexusos/nexus-askpass`
   (`SSH_ASKPASS_REQUIRE=force`). It answers only password/passphrase prompts and **refuses
-  host-key and other questions**; password profiles also force `StrictHostKeyChecking yes`,
+  host-key and other questions**; every profile with a saved secret also forces `StrictHostKeyChecking yes`,
   so a stored password can never silently accept an unknown host.
 * Private keys are referenced by path and never copied.
 
 ## Host keys
 
-`Verify host key` / `nexus ssh trust` runs `ssh-keyscan`, shows SHA256 fingerprints and, after
-the user confirms they match, appends them to `~/.ssh/known_hosts` (0600).
+The first Connect, **Check again** on the Overview and `nexus ssh trust` run `ssh-keyscan`,
+show SHA256 fingerprints and, after the user confirms they match, append them to
+`~/.ssh/known_hosts` (0600).
 
 ## SFTP
 
@@ -66,11 +113,13 @@ supported yet (use `sftp -J` in a terminal). The connection is closed when the p
 | Profiles CRUD, groups, favorites, tags, search, history, recent | Implemented, tested |
 | Generated OpenSSH config: ports, users, ProxyJump, forwards, options | Implemented, tested |
 | Agent forwarding with consent | Implemented, tested |
-| Secret Service credentials, rotation reminders, no plaintext | Implemented, tested (memory backend + fail-closed) |
+| Secret Service credentials (per connection, cleaned up on change/delete), no plaintext | Implemented, tested (memory backend + fail-closed) |
 | askpass behaviour | Implemented, tested |
 | Known-host verification | Implemented, tested (ssh-keygen) |
 | SFTP operations | Implemented, tested with a fake client; **experimental** against real servers |
 | Konsole tabs / split panes | Experimental (needs Plasma VM) |
+| Paste an ssh command, import ~/.ssh/config, key list, create key, reachability, host key states | Implemented, tested |
+| Copy public key (ssh-copy-id in Konsole) | Implemented, tested (argv); experimental against real servers |
 | Embedded terminal widget | Planned |
 | KDE Wallet as Secret Service on Plasma 6.6 | To verify in the VM |
 

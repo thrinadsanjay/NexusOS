@@ -72,6 +72,16 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Home: a **Terminal** button (Ctrl+Alt+T) opens a popup with the folder, the five most recent
+  folders and the installed shells; it replaces the "New local terminal" dialog.
+- **SSH Connections** (was Terminal & SSH): grouped server list with reachability dots and
+  favorites; Overview (connection, tunnels, trusted host key, notes), Files (SFTP with path
+  bar, drag-and-drop upload, transfer progress) and History. Add a connection by pasting an
+  ssh command or importing `~/.ssh/config`; a tabbed dialog (Connection, Sign-in, Jump &
+  tunnels, Advanced) picks a key from `~/.ssh` (weak keys marked), creates an Ed25519 key,
+  copies it to the server (`ssh-copy-id` in Konsole), or saves a password or key passphrase
+  in KDE Wallet per connection. The first Connect checks the host key (new: fingerprint and
+  *Trust and connect*; changed: stop). Production servers ask before connecting.
 - Nexus Applications: **Add** an application from a Docker Compose file (upload, paste or a Git
   repository URL). The file is analysed into a form with tabs (Basics, Services, Ports, Settings,
   Storage, Safety, Review): ports move to 127.0.0.1 with port variables, folders become volumes,

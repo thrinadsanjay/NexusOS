@@ -45,7 +45,7 @@ QML pages (modules/<id>/Page.qml)  ──slots/props──►  module controller
 | 1 | Overview (operations dashboard) | `dashboard`, `hardware`, `metrics`, `storage`, `packages` | **Tested** on Plasma Wayland with real systemd/APT data: 8 tiles with sparklines, hardware spec cards (CPU, memory modules, GPUs, drives) on (i) hover/click, attention list, 24 h chart (sysstat or session), services, infrastructure, activity, sar history, backups, certificates |
 | 2 | Software Center | `packages` + agent `apt.*` | **Tested** (search 88k packages, plans, real install/remove via agent, progress, lock, cancel before dpkg) |
 | 3 | System Settings | `settings`, `services` + KDE KCMs | **Tested** on Plasma 6.6: catalogue checked against `kcmshell6 --list`, KCMs open, missing ones name their package; service control refused without polkit authentication |
-| 4 | Terminal & SSH | `terminal`, `ssh.*` | **Tested**: local and SSH sessions open as Konsole tabs with the Nexus profile on Plasma; KDE Wallet storage and SFTP against a real server **Experimental** |
+| 4 | SSH Connections (local terminal: Home → Terminal) | `terminal`, `ssh.*` | **Tested**: local and SSH sessions open as Konsole tabs with the Nexus profile on Plasma; KDE Wallet storage, SFTP and `ssh-copy-id` against a real server **Experimental** |
 | 5 | Containers | `docker`, `compose` | Implemented (Engine API mocked in tests; CLI against a live daemon) |
 | 6 | Nexus Applications | `apps.registry`, `apps.lifecycle` | Implemented; lifecycle tested with mocked Compose; real app installs **Experimental** |
 | 7 | Gateway | `gateway.*` + agent `gateway.*` | **Tested** with real NGINX (HTTPS, redirect, SSRF, rollback) |

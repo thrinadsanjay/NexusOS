@@ -65,7 +65,7 @@ NAV_CATEGORIES = [
         "title": "Workspace",
         "short": "Work",
         "glyph": "terminal",
-        "subtitle": "Files, terminals and remote hosts",
+        "subtitle": "Files and remote servers",
     },
     {
         "id": "infrastructure",
@@ -762,7 +762,7 @@ class AppController(QObject):
                 "packages.upgrade": "packages",
                 "gateway.apply": "gateway",
                 "gateway.test": "gateway",
-                "terminal.open": "terminal",
+                "terminal.open": "overview",
                 "health.run": "overview",
             }.get(kind)
             if target:
