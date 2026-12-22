@@ -120,8 +120,12 @@ ApplicationWindow {
         if (!meta) return
         pageLoader.startedAt = Date.now()
         currentController = App.controller(meta.id)
+        pageError = currentController ? "" : App.moduleError(meta.id)
+        if (!currentController) { pageLoader.source = ""; return }  // shown instead of a blank page
         pageLoader.setSource(meta.pageUrl, { controller: currentController, confirm: confirmDialog, intent: pendingIntent })
     }
+    // why the current page could not be shown (its Python controller or its QML failed to load)
+    property string pageError: ""
 
     Shortcut { sequences: ["Ctrl+K", "Ctrl+Shift+P"]; onActivated: commandPalette.openPalette() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
@@ -666,11 +670,19 @@ ApplicationWindow {
                     width: pageFlick.width
                     height: pageFlick.contentHeight
                     asynchronous: false
+                    onStatusChanged: if (status === Loader.Error) window.pageError = "This page could not be displayed: its QML failed to load. Run nexus-center from a terminal to see the error."
                     onLoaded: {
                         pageFlick.contentY = 0
                         App.recordPageLoad(window.currentPage, Date.now() - startedAt)
                         if (window.currentController) window.currentController.activate()
                     }
+                }
+                NxErrorState {
+                    objectName: "pageError"
+                    x: Theme.s5; y: Theme.s5
+                    width: pageFlick.width - 2 * Theme.s5
+                    message: window.pageError
+                    onRetry: window.loadPage()
                 }
                 }
             }

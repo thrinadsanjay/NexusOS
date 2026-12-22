@@ -287,3 +287,42 @@ def test_files_quick_access_and_new_folder(tmp_path):
             files.make_folder(str(tmp_path), bad)
     with pytest.raises(ValidationError):
         files.make_folder(str(tmp_path), "New folder")  # never overwrites
+
+
+def test_qml_cache_follows_the_qml_contents(tmp_path, monkeypatch):
+    from nexus_center import app as center
+
+    qml = tmp_path / "qml"
+    mods = tmp_path / "modules" / "demo"
+    qml.mkdir()
+    mods.mkdir(parents=True)
+    (qml / "Main.qml").write_text("Item {}")
+    (mods / "Page.qml").write_text("Item {}")
+    monkeypatch.setattr(center, "qml_dir", lambda: qml)
+    monkeypatch.setattr(center, "modules_dir", lambda: tmp_path / "modules")
+    env = {"XDG_CACHE_HOME": str(tmp_path / "cache")}
+    first = center.configure_qml_cache(env)
+    assert env["QML_DISK_CACHE_PATH"] == str(first) and first.is_dir()
+    (mods / "Page.qml").write_text("Item { width: 1 }")  # same mtime or not: new contents
+    env2 = {"XDG_CACHE_HOME": str(tmp_path / "cache")}
+    second = center.configure_qml_cache(env2)
+    assert second != first and second.is_dir() and not first.exists(), "the stale cache is removed"
+    assert center.configure_qml_cache({"QML_DISK_CACHE_PATH": "/x"}) is None  # the user's choice wins
+
+
+def test_a_page_that_fails_to_load_says_why(monkeypatch):
+    from nexus_center import app as center
+
+    def broken(meta):
+        raise ImportError("cannot import name 'readme' from 'nexus_core.apps'")
+
+    monkeypatch.setattr(center, "load_controller_class", broken)
+    ctl = center.AppController.__new__(center.AppController)
+    from PySide6.QtCore import QObject
+
+    QObject.__init__(ctl)
+    ctl._controllers, ctl._module_errors, ctl.timings = {}, {}, {}
+    ctl._modules = [{"id": "applications", "title": "Nexus Applications", "dir": "."}]
+    assert ctl.controller("applications") is None
+    message = ctl.moduleError("applications")
+    assert "could not be loaded" in message and "python3-nexus-core" in message and "same build" in message

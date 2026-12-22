@@ -103,6 +103,36 @@ def qml_dir() -> Path:
     )
 
 
+def configure_qml_cache(env: MutableMapping[str, str] | None = None) -> Path | None:
+    """Point Qt's compiled-QML cache at a directory named after the QML files' contents.
+
+    Qt reuses a cached compilation while the source file's modification time is unchanged.
+    Packages built from the same changelog entry give every file the same mtime, so an
+    updated page could keep running its old compiled QML next to the new Python code (a
+    blank page). A content hash changes with every edit; older cache directories are removed.
+    """
+    env = os.environ if env is None else env
+    if env.get("QML_DISK_CACHE_PATH") or env.get("QML_DISABLE_DISK_CACHE"):
+        return None
+    import hashlib
+
+    digest = hashlib.sha256()
+    for root in (qml_dir(), modules_dir()):
+        for f in sorted(root.rglob("*.qml")) + sorted(root.rglob("qmldir")):
+            digest.update(str(f.relative_to(root)).encode() + b"\0" + f.read_bytes())
+    base = Path(env.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nexusos" / "qmlcache"
+    target = base / digest.hexdigest()[:16]
+    try:
+        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for old in base.iterdir():
+            if old != target and old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
+    except OSError:
+        return None  # no writable cache: Qt falls back to its default location
+    env["QML_DISK_CACHE_PATH"] = str(target)
+    return target
+
+
 def modules_dir() -> Path:
     return (
         Path(os.environ["NEXUSOS_CC_MODULES"])
@@ -211,6 +241,7 @@ class AppController(QObject):
         self._modules = modules
         self._sidebar = sidebar_modules(modules)
         self._controllers: dict[str, ModuleController] = {}
+        self._module_errors: dict[str, str] = {}  # page id -> why its controller did not load
         self._results: list[dict] = []
         self._unread = 0
         self._notices: list = []
@@ -662,12 +693,25 @@ class AppController(QObject):
                 ctrl = cls(self.tasks, self)
             except Exception as exc:
                 log.exception("module %s failed to load", module_id)
-                self.toastRequested.emit("error", f"{meta.get('title', module_id)} failed to load: {exc}")
+                message = f"{meta.get('title', module_id)} could not be loaded: {exc.__class__.__name__}: {exc}"
+                if isinstance(exc, ImportError) and "nexus_core" in str(exc):
+                    message += (
+                        ". The Command Center and the python3-nexus-core package are different versions;"
+                        " update both (sudo apt full-upgrade, or reinstall both from the same build)."
+                    )
+                self._module_errors[module_id] = message
+                self.toastRequested.emit("error", message)
                 return None
+            self._module_errors.pop(module_id, None)
             ctrl.toast.connect(self.toastRequested)
             self._controllers[module_id] = ctrl
             self.timings[f"controller:{module_id}"] = round((time.monotonic() - started) * 1000, 1)
         return self._controllers[module_id]
+
+    @Slot(str, result=str)
+    def moduleError(self, module_id: str) -> str:
+        """Why the page *module_id* could not be loaded (shown in place of the page)."""
+        return self._module_errors.get(module_id, "")
 
     @Slot(str, float)
     def recordPageLoad(self, module_id: str, ms: float) -> None:
@@ -840,6 +884,10 @@ def main(argv: list[str] | None = None) -> int:
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     configure_platform_theme(os.environ)
+    try:
+        configure_qml_cache()
+    except Exception:  # never stop the window over a cache directory
+        log.exception("QML cache directory")
     if args.app:
         return run_web_app(args.app)
     app = QGuiApplication(sys.argv[:1])

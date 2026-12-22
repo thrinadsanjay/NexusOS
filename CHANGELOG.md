@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Fixed
+- A page whose Python code fails to load (e.g. the Command Center and python3-nexus-core from
+  different builds) showed a blank page: it now shows the reason, with Retry.
+- Compiled QML is cached per content (`~/.cache/nexusos/qmlcache/<hash>`), so a package built
+  with the same file timestamps can no longer keep running an old page's QML.
 - NexusOps install failed with "cannot expose privileged port 389": LDAP is now published on
   127.0.0.1:1389 (editable in the install dialog's Ports tab). Install now refuses any published
   port below `net.ipv4.ip_unprivileged_port_start` before a container starts, and the Docker
