@@ -8,6 +8,12 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Fixed
+- NexusOps install failed with "open sysctl kernel.domainname file: reopen fd 8: permission
+  denied": the NexusOS overlay removes `domainname` from OpenLDAP (rootless Docker cannot set it).
+  The same error from any application now says which setting to remove; Add/Edit application
+  flags `domainname` (blocking, one-click Remove) and `sysctls` (warning).
+- After a failed install the application's own leftover containers no longer make its ports
+  show as "in use"; the next install replaces them.
 - Login screen: the SDDM drop-in asked for a Wayland greeter without naming a compositor, so
   SDDM tried `weston` (not installed) and fell back to a rootless X11 greeter that kept the GPU
   after login; Plasma (Wayland) then could not take the display and the machine looked frozen

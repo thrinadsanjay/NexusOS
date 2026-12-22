@@ -6,6 +6,7 @@ import json
 import shutil
 import stat
 import threading
+from pathlib import Path
 
 import httpx
 import pytest
@@ -364,3 +365,36 @@ def test_git_source_lists_compose_and_variable_files(tmp_path, monkeypatch):
         ("docker/.env.example", "env"),
     ]
     assert len(out["commit"]) == 40
+
+
+def test_kernel_settings_rootless_docker_refuses_are_flagged_and_removed():
+    d = custom.analyze(
+        "services:\n  ldap:\n    image: osixia/openldap:1.5.0\n    hostname: ldap.home.lan\n"
+        "    domainname: home.lan\n    sysctls:\n      net.core.somaxconn: 1024\n",
+        {},
+        "ldap",
+    )
+    issues = _issues(d)
+    assert issues["domainname:ldap"] == "block" and issues["sysctls:ldap"] == "warn"
+    d = custom.apply_action(custom.apply_action(d, "domainname:ldap", "drop"), "sysctls:ldap", "drop")
+    assert "domainname:ldap" not in _issues(d) and "sysctls:ldap" not in _issues(d)
+    override = custom.render_override(d)
+    assert "domainname: !reset" in override and "sysctls: !reset" in override
+
+
+def test_sysctl_permission_error_is_explained():
+    from nexus_core import compose
+
+    raw = (
+        "Error response from daemon: failed to create task for container: ... error during container init: "
+        "open sysctl kernel.domainname file: reopen fd 8: permission denied"
+    )
+    text = compose.explain(raw)
+    assert "kernel.domainname" in text and "remove `domainname`" in text and "AppArmor" in text
+    assert compose.explain("port is already allocated") == ""
+
+
+def test_nexusops_overlay_drops_the_ldap_domainname():
+    path = Path(__file__).resolve().parents[2] / "applications" / "nexusops" / "compose.nexusos.yaml"
+    overlay = yaml.load(path.read_text(), Loader=custom._Loader)  # noqa: S506
+    assert "domainname" in overlay["services"]["openldap"]

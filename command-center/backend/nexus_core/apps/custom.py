@@ -734,6 +734,27 @@ def check(draft: dict, taken: set[str] | None = None) -> dict:
                         shown,
                         [("accept", "Accept"), ("drop", "Remove")],
                     )
+            # rootless Docker cannot write these kernel settings: the container would not start
+            if svc.get("domainname") and "domainname" not in drops:
+                issue(
+                    f"domainname:{name}",
+                    "block",
+                    "safety",
+                    f"{name} sets a domain name ({svc['domainname']})",
+                    "Rootless Docker cannot change it and the container would not start. "
+                    "Put the domain in the hostname instead (e.g. ldap.example.lan).",
+                    [("drop", "Remove it")],
+                )
+            if svc.get("sysctls") and "sysctls" not in drops:
+                shown = ", ".join(svc["sysctls"]) if isinstance(svc["sysctls"], (list, dict)) else str(svc["sysctls"])
+                issue(
+                    f"sysctls:{name}",
+                    "warn",
+                    "safety",
+                    f"{name} changes kernel settings",
+                    f"{shown} — rootless Docker may refuse these and the container would not start.",
+                    [("drop", "Remove"), ("accept", "Keep")],
+                )
         for r in draft["storage"]:
             if r["service"] not in enabled or r["action"] == "remove":
                 continue
@@ -859,7 +880,11 @@ def apply_action(draft: dict, issue_id: str, action: str) -> dict:
         if issue_id not in d["acks"]:
             d["acks"].append(issue_id)
         return d
-    if kind in ("privileged", "network_mode", "pid", "ipc", "cap_add", "devices", "security_opt") and action == "drop":
+    if (
+        kind
+        in ("privileged", "network_mode", "pid", "ipc", "cap_add", "devices", "security_opt", "domainname", "sysctls")
+        and action == "drop"
+    ):
         for s in d["services"]:
             if s["name"] == rest and kind not in s["drop"]:
                 s["drop"].append(kind)

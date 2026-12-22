@@ -372,6 +372,12 @@ class DockerClient:
         return self._json("POST", "/networks/prune")
 
     # ------------------------------------------------------------- compose discovery
+    def project_ports(self, project: str) -> set[int]:
+        """Host ports published by the containers of compose *project* (running or not)."""
+        flt = _json.dumps({"label": [f"com.docker.compose.project={validation.docker_id(project)}"]})
+        items = self._json("GET", "/containers/json", params={"all": "true", "filters": flt})
+        return {p["PublicPort"] for item in items for p in item.get("Ports") or [] if p.get("PublicPort")}
+
     def compose_projects(self) -> list[dict]:
         projects: dict[str, dict] = {}
         for item in self._json("GET", "/containers/json", params={"all": "true"}):

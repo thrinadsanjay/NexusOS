@@ -224,6 +224,17 @@ def _check_added(app: AppDefinition, files: list[Path], env_path: Path) -> None:
         raise NexusError(f"{app.name} cannot be deployed", hint="; ".join(problems) + " (edit the application)")
 
 
+def _project_ports(app: AppDefinition) -> set[int]:
+    if not app.deployment or not app.deployment.project:
+        return set()
+    from nexus_core.docker import DockerClient
+
+    try:
+        return DockerClient(timeout=3).project_ports(app.deployment.project)
+    except Exception:  # no Docker yet: nothing of ours can hold a port
+        return set()
+
+
 def _port_listening(port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.5)
@@ -271,6 +282,7 @@ def check_dependencies(app: AppDefinition, components: list[str] | None = None) 
         if not _port_listening(port):
             problems.append(f"required host service on port {port} is not listening")
     seen: dict[int, str] = {}
+    leftover = _project_ports(app) if app.ports else set()
     for port in app.ports:
         if port.host_port in seen:
             problems.append(f"{port.name} and {seen[port.host_port]} cannot both use port {port.host_port}")
@@ -279,6 +291,7 @@ def check_dependencies(app: AppDefinition, components: list[str] | None = None) 
             _port_listening(port.host_port)
             and app.id not in installed_ids()
             and port.host_port not in taken_by_replaced
+            and port.host_port not in leftover
         ):
             change = ": choose another port below" if port.env else ""
             problems.append(f"port {port.host_port} ({port.name}) is already in use{change}")
@@ -925,6 +938,7 @@ def port_status(app: AppDefinition, config: dict[str, str] | None = None, root: 
     config = {k: str(v) for k, v in (config or {}).items()}
     installed = app.id in installed_ids()
     own = {p.host_port for p in app.ports} if installed else set()
+    own |= _project_ports(app)  # left behind by a failed install: replaced by the next one
     replaced = {r.app for r in app.replaces}
     taken: set[int] = set()
     for other_id in installed_ids():

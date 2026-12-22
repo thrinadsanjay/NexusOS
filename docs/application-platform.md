@@ -26,7 +26,11 @@ Notes taken from the source, not invented:
 * **NexusOps** — the release never mounts the Docker socket (NexusOps' "manage compose
   services" feature is therefore unavailable); the NexusOS override publishes everything on
   loopback, and its secrets are generated. Its DHCP service uses host
-  networking with `NET_ADMIN` and stays disabled until enabled in NexusOps.
+  networking with `NET_ADMIN` and stays disabled until enabled in NexusOps. The overlay drops
+  the release's `domainname` on OpenLDAP: rootless Docker cannot write the `kernel.domainname`
+  sysctl ("open sysctl kernel.domainname file: reopen fd 8: permission denied"); the hostname
+  `ldap.<LDAP_DOMAIN>` keeps `hostname --fqdn` working. The release already runs these
+  containers with `apparmor:unconfined`, so AppArmor is not involved.
 * **Cloud Desktop** — Install prepares the host after showing each step: installs `xrdp`,
   `xorgxrdp`, `plasma-session-x11` and `kwin-x11` (admin, password box), makes xrdp listen on
   **127.0.0.1:3389 only** (admin operation `xrdp.loopback`; the original file is kept as

@@ -101,8 +101,26 @@ def run_action(
         result = runner.stream(argv, lambda line: on_line(redact_text(line)), timeout=timeout, env=workdir_env)
     if not result.ok:
         last = [line for line in result.stderr[-4000:].splitlines() if line.strip()]
-        raise NexusError(f"docker compose {action} failed", hint=redact_text(last[-1] if last else ""))
+        hint = redact_text(last[-1] if last else "")
+        raise NexusError(f"docker compose {action} failed", hint=explain(hint) or hint)
     return result
+
+
+_SYSCTL_DENIED = re.compile(r"open sysctl ([\w.]+) file: .*permission denied")
+
+
+def explain(error: str) -> str:
+    """A plain explanation for container start errors whose cause is not in the message."""
+    found = _SYSCTL_DENIED.search(error)
+    if found:
+        name = found.group(1)
+        setting = "domainname" if name == "kernel.domainname" else f"sysctls: {name}"
+        return (
+            f"a container sets the kernel setting {name}, which rootless Docker cannot change; "
+            f"remove `{setting}` from that service (Edit application). "
+            f"AppArmor and SELinux are not the cause. ({error})"
+        )
+    return ""
 
 
 def remove_services(project: str, files: list[Path], env_file: Path | None, services: list[str], on_line=None) -> None:

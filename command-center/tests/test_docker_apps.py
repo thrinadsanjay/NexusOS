@@ -741,6 +741,11 @@ def test_a_busy_port_is_changed_before_install(mini_registry, monkeypatch):
     assert lifecycle.port_status(app)["WEB_PORT"] == {"port": 18080, "state": "busy", "suggest": 18081}
     assert lifecycle.port_status(app, {"WEB_PORT": "18081"})["WEB_PORT"]["state"] == "free"
     assert lifecycle.port_status(app, {"WEB_PORT": "80"})["WEB_PORT"]["state"] == "invalid"
+    # a failed install left its own container on the port: not a conflict, the next install replaces it
+    monkeypatch.setattr(lifecycle, "_project_ports", lambda a: {18080})
+    assert lifecycle.port_status(app)["WEB_PORT"]["state"] == "free"
+    assert lifecycle.install_plan(app)[0] == []
+    monkeypatch.setattr(lifecycle, "_project_ports", lambda a: set())
     rows = {r["key"]: r for r in lifecycle.install_settings(app, mini_registry)}
     assert rows["WEB_PORT"]["port"] == "web" and rows["WEB_PORT"]["value"] == "18080"
     assert rows["SECRET_KEY"]["generated"] and rows["MODE"]["value"] is None  # defaults until edited
@@ -785,3 +790,19 @@ def test_registry_port_variables_are_published_by_compose():
         for port in app.ports:
             if port.env:
                 assert f"127.0.0.1:${{{port.env}:-{port.host_port}}}:" in text, (app.id, port.env)
+
+
+def test_project_ports_reads_the_compose_project_containers():
+    from nexus_core.docker import DockerClient
+
+    seen = {}
+
+    def handler(request):
+        if not request.url.path.endswith("/containers/json"):
+            return httpx.Response(200, json={"ApiVersion": "1.43"})
+        seen["filters"] = request.url.params["filters"]
+        return httpx.Response(200, json=[{"Ports": [{"PrivatePort": 8000, "PublicPort": 8008}, {"PrivatePort": 5432}]}])
+
+    client = DockerClient(transport=httpx.MockTransport(handler))
+    assert client.project_ports("nexus-nexusops") == {8008}
+    assert "com.docker.compose.project=nexus-nexusops" in seen["filters"]
