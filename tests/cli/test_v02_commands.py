@@ -161,3 +161,25 @@ def test_apps_config_shows_and_changes_settings(cli, monkeypatch):
     assert result.exit_code == 0, result.output
     assert calls == [({"DESKTOP_NAME": "Lab"}, ["TOKEN_KEY"])]
     assert cli("apps", "config", "cloud-desktop", "--set", "NOVALUE", "--yes").exit_code != 0
+
+
+def test_apps_confinement_shows_and_changes(cli, monkeypatch):
+    from nexus_core.apps import lifecycle
+
+    monkeypatch.setattr(
+        lifecycle, "confinement_state", lambda app_id: {"relaxed": False, "text": "AppArmor stops confining"}
+    )
+    shown = cli("apps", "confinement", "nexusops")
+    assert shown.exit_code == 0 and shown.output.startswith("on")
+    calls = []
+
+    class State:
+        status = "running"
+
+    monkeypatch.setattr(
+        lifecycle, "set_confinement", lambda app_id, relax, on_event=None: calls.append(relax) or State()
+    )
+    assert cli("apps", "confinement", "nexusops", "off", "--yes").exit_code == 0
+    assert cli("apps", "confinement", "nexusops", "on").exit_code == 0
+    assert calls == [True, False]
+    assert cli("apps", "confinement", "nexusops", "maybe").exit_code != 0

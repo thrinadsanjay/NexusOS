@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 from nexus_core import activity, agent_client
 from nexus_core.apps import health, lifecycle, registry
-from nexus_core.errors import AbortedError, DependencyMissingError
+from nexus_core.errors import AbortedError, DependencyMissingError, ValidationError
 
 from nexus_cli.core.decorators import handle_errors
 from nexus_cli.core.output import confirm, console, print_json, run_agent, table
@@ -110,6 +110,9 @@ def install(
     components: str | None = typer.Option(
         None, "--components", help="optional parts, comma separated (e.g. webui); '' for none. Default: the registry's"
     ),
+    no_confinement: bool = typer.Option(
+        False, "--no-confinement", help="turn AppArmor/SELinux confinement off for this application (not recommended)"
+    ),
 ) -> None:
     """Install an application (fetches the pinned version, generates secrets, loopback-only ports)."""
     a = registry.get(app_id)
@@ -136,10 +139,19 @@ def install(
         models += [c.name for c in a.models.choices if c.default and c.name not in models]
     for name in models:
         console.print(f"then download model: {name}")
+    if no_confinement:
+        console.print("[warn]AppArmor/SELinux confinement: off for this application[/warn]")
     if not yes and not confirm(f"Install {a.name}?"):
         raise AbortedError("cancelled")
     overrides = dict(v.split("=", 1) for v in set_value)
-    st = lifecycle.install(app_id, overrides, on_event=_print_event, models=models, components=chosen)
+    st = lifecycle.install(
+        app_id,
+        overrides,
+        on_event=_print_event,
+        models=models,
+        components=chosen,
+        relax_confinement=no_confinement,
+    )
     activity.record("apps.install", app_id, "ok")
     console.print(f"[ok]installed[/ok] status={st.status} urls={', '.join(st.urls)}")
     route = lifecycle.set_exposure(app_id, access, hostname)
@@ -269,6 +281,27 @@ def config_cmd(
     st = lifecycle.configure(app_id, values, reset)
     activity.record("apps.configure", f"{app_id}: {', '.join(keys)}", "ok")
     console.print(f"[ok]{app_id}: settings saved[/ok] ({st.status})")
+
+
+@app.command("confinement")
+@handle_errors
+def confinement_cmd(
+    app_id: str,
+    state: str = typer.Argument("", help="on or off; empty shows the current state"),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+) -> None:
+    """Show, or turn off/on, AppArmor/SELinux confinement for an installed application."""
+    info = lifecycle.confinement_state(app_id)
+    if not state:
+        console.print(("off" if info["relaxed"] else "on") + f"  ({info['text']})")
+        return
+    if state not in ("on", "off"):
+        raise ValidationError("state must be on or off")
+    if state == "off" and not yes and not confirm(f"Turn AppArmor/SELinux off for {app_id} and recreate it?"):
+        raise AbortedError("cancelled")
+    st = lifecycle.set_confinement(app_id, state == "off", on_event=_print_event)
+    activity.record("apps.confinement", f"{app_id} {state}", "ok")
+    console.print(f"[ok]confinement {state}[/ok] ({st.status})")
 
 
 @app.command("update")

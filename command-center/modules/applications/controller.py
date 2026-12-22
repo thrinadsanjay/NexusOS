@@ -22,6 +22,7 @@ TITLES = {
     "models": "Updating models",
     "access": "Changing access",
     "components": "Changing components",
+    "confinement": "Changing confinement",
 }
 LOG_LINES = 2000
 
@@ -234,6 +235,7 @@ class Controller(ModuleController):
                 "models": models,
                 "settings": settings,
                 "ports": lifecycle.port_status(app),
+                "confinement": lifecycle.confinement_state(app_id),
             }
 
         self.run(load, lambda d: self.set(**d))
@@ -255,7 +257,7 @@ class Controller(ModuleController):
             "installed",
         )
 
-    @Slot(str, list, str, str, list, bool, "QVariantMap")
+    @Slot(str, list, str, str, list, bool, "QVariantMap", bool)
     def installWithAccess(
         self,
         app_id: str,
@@ -265,10 +267,11 @@ class Controller(ModuleController):
         components: list,
         https: bool = True,
         values: dict | None = None,
+        relax_confinement: bool = False,
     ) -> None:
         """Install with the edited ports and variables (*values*), then record the chosen access
         and propose its Gateway route (pending approval). The access is validated before
-        anything is installed."""
+        anything is installed. *relax_confinement*: the user turned AppArmor/SELinux off."""
         names = [str(m) for m in models]
         config = {str(k): str(v) for k, v in (values or {}).items()}
         app = registry.with_ports(registry.get(app_id), config)
@@ -281,7 +284,9 @@ class Controller(ModuleController):
             return
 
         def work(emit):
-            state = lifecycle.install(app_id, config, on_event=emit, models=names, components=chosen)
+            state = lifecycle.install(
+                app_id, config, on_event=emit, models=names, components=chosen, relax_confinement=relax_confinement
+            )
             route = lifecycle.set_exposure(app_id, mode, hostname, https=https)
             if route:
                 emit({"type": "step", "message": f"proposing the Gateway route {route['hostname']}"})
@@ -289,6 +294,17 @@ class Controller(ModuleController):
             return state
 
         self._tracked(app_id, "install", "Installing", work, None)
+
+    @Slot(str, bool)
+    def setConfinement(self, app_id: str, relax: bool) -> None:
+        """Turn AppArmor/SELinux confinement off or back on for an installed application."""
+        self._tracked(
+            app_id,
+            "confinement",
+            "Changing confinement",
+            lambda emit: lifecycle.set_confinement(app_id, relax, on_event=emit),
+            None,
+        )
 
     @Slot(str, list)
     def checkComponents(self, app_id: str, components: list) -> None:

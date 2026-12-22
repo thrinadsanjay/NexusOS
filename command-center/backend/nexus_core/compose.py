@@ -53,8 +53,11 @@ def resolved(project: str, files: list[Path], env_file: Path | None = None) -> d
     return json.loads(result.stdout)
 
 
-def services(project: str, files: list[Path], env_file: Path | None = None) -> list[str]:
-    result = runner.run([*_base(project, files, env_file), "config", "--services"], timeout=60)
+def services(project: str, files: list[Path], env_file: Path | None = None, all_profiles: bool = False) -> list[str]:
+    argv = [*_base(project, files, env_file)]
+    if all_profiles:  # services of components that are off too
+        argv += ["--profile", "*"]
+    result = runner.run([*argv, "config", "--services"], timeout=60)
     return result.stdout.split() if result.ok else []
 
 

@@ -70,6 +70,7 @@ Notes taken from the source, not invented:
 | Logs | `docker compose logs` (secrets redacted) |
 | Backup / restore | config archive + named volumes via a `busybox:1.37` helper container; archive 0600; restore requires confirmation |
 | Uninstall | `down` (data kept) or `down --volumes` + delete (`--delete-data`) |
+| Confinement | on by default. *Turn off AppArmor/SELinux for this application* (install dialog → Review, the installed app's page, `nexus apps install --no-confinement`, `nexus apps confinement <id> on\|off`) writes `compose.confinement.yaml` (0600) giving every service, optional components included, `apparmor=unconfined` and/or `label=disable` — only for the modules Docker reports in `docker info` SecurityOptions — and recreates the containers. Nothing else is relaxed (seccomp, capabilities, privileged, Docker socket). Rootless Docker applies no AppArmor profile, so on a default NexusOS the switch is disabled with that reason. A new install without the choice removes the file |
 
 No application code on disk: neither this repository nor the ISO contains application code,
 and NexusOS never downloads or builds it. `source_repo` + `source_ref` pin a commit of the

@@ -78,6 +78,11 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Applications: *Turn off AppArmor/SELinux for this application*, off by default, in the
+  install dialog's Review tab and on an installed application's page (confirmation, containers
+  recreated), plus `nexus apps install --no-confinement` and `nexus apps confinement <id> on|off`.
+  It adds `apparmor=unconfined` / `label=disable` only for what Docker here actually applies;
+  with rootless Docker (no AppArmor profiles) the switch is disabled and says why.
 - Home: a **Terminal** button (Ctrl+Alt+T) opens a popup with the folder, the five most recent
   folders and the installed shells; it replaces the "New local terminal" dialog.
 - **SSH Connections** (was Terminal & SSH): grouped server list with reachability dots and

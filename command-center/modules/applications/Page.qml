@@ -141,6 +141,11 @@ Item {
     readonly property var configRows: (d.settings || []).filter(r => !r.port && !r.secret)
     readonly property var secretRows: (d.settings || []).filter(r => !r.port && r.secret)
     property bool showSecrets: false
+    // Install dialog: AppArmor/SELinux confinement off for this app (explicit choice, off by default)
+    property bool relaxConfinement: false
+    readonly property var conf: d.confinement || ({})
+    // usable when Docker here applies AppArmor or SELinux (or is not running yet), or to undo it
+    readonly property bool confUsable: !!conf.relaxed || !conf.known || (conf.modules || []).length > 0
     function portLevel(r) {
         if (edits[r.key] !== undefined && !portOk(edits[r.key])) return "invalid"
         const s = (d.ports || {})[r.key]
@@ -202,11 +207,51 @@ Item {
             .concat((d.replaces || []).map(n => "Replaces " + n + " (" + (webOff ? "its data is kept" : "its data is moved here") + ")"))
             .concat(Object.keys(edits).filter(k => !(d.settings || []).some(r => r.key === k && r.port)).map(k => "Your value for " + k))
             .concat(toAdd.map(n => "Download model: " + n))
+            .concat(relaxConfinement && confUsable ? ["AppArmor/SELinux confinement: off for this application"] : [])
     }
     function doInstall() {
-        controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps, edits)
+        controller.installWithAccess(app.id, toAdd, webOff ? "local" : accessMode, accessHost, chosen, accessMode === "external" || accessHttps, edits, relaxConfinement && confUsable)
     }
 
+
+    // AppArmor/SELinux confinement for one application: on unless the user turns it off
+    component ConfinementCard: Rectangle {
+        id: cc
+        property var host
+        property bool relaxed: false
+        property bool usable: true
+        property string detail: ""
+        signal toggledTo(bool relax)
+        Layout.fillWidth: true
+        implicitHeight: ccRow.implicitHeight + Theme.s3 * 2
+        radius: Theme.radius
+        color: Theme.c.background
+        border.color: cc.relaxed ? Theme.c.warning : Theme.c.border
+        RowLayout {
+            id: ccRow
+            anchors.fill: parent; anchors.margins: Theme.s3
+            spacing: Theme.s3
+            NxIcon { name: cc.relaxed ? "alert" : "shield"; size: 16; color: cc.relaxed ? Theme.c.warning : Theme.c.textSecondary; Layout.alignment: Qt.AlignTop }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text { text: "Turn off AppArmor/SELinux for this application"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                Text {
+                    text: cc.relaxed
+                        ? "Off: a compromised container is held back only by Docker's other limits. Use it only for images that fail under confinement."
+                        : cc.detail
+                    color: cc.relaxed ? Theme.c.warning : Theme.c.textSecondary
+                    font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                }
+            }
+            Switch {
+                objectName: "confinementSwitch"
+                checked: cc.relaxed
+                enabled: cc.usable
+                onToggled: { const want = checked; checked = Qt.binding(() => cc.relaxed); cc.toggledTo(want) }
+            }
+        }
+    }
 
     // a host port: its number, whether it is free, and the next free one when it is not
     component PortCard: Rectangle {
@@ -1133,6 +1178,20 @@ Item {
                             }
                         }
                     }
+                    ConfinementCard {
+                        objectName: "appConfinement"
+                        visible: page.installed && !!page.app && !!page.app.deployment
+                        host: page
+                        relaxed: !!page.conf.relaxed
+                        usable: page.confUsable && !page.opRunning
+                        detail: page.conf.text || ""
+                        onToggledTo: relax => {
+                            confirm.ask(relax ? "Turn off AppArmor/SELinux for " + page.app.name : "Turn AppArmor/SELinux back on for " + page.app.name,
+                                relax ? "Its containers are recreated without AppArmor/SELinux confinement. Data volumes are kept."
+                                      : "Its containers are recreated with confinement. Data volumes are kept.",
+                                [], relax ? "Turn off" : "Turn on", relax, () => controller.setConfinement(page.app.id, relax))
+                        }
+                    }
                     // Live logs (docker compose logs --follow; secrets redacted)
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -1211,7 +1270,7 @@ Item {
         ]
         readonly property var tabs: allTabs.filter(t => t.show)
         readonly property string current: (tabs[itabs.currentIndex] || {}).id || ""
-        function start() { itabs.currentIndex = 0; recheck.restart(); open() }
+        function start() { itabs.currentIndex = 0; page.relaxConfinement = false; recheck.restart(); open() }
         function go(id) { const i = tabs.findIndex(t => t.id === id); if (i >= 0) itabs.currentIndex = i }
         // the dialog closes by itself if the app gets installed meanwhile
         Connections { target: page; function onInstalledChanged() { if (page.installed) installDialog.close() } }
@@ -1275,6 +1334,14 @@ Item {
                                     }
                                 }
                             }
+                        }
+                        ConfinementCard {
+                            objectName: "installConfinement"
+                            host: page
+                            relaxed: page.relaxConfinement && page.confUsable
+                            usable: page.confUsable
+                            detail: page.conf.text || ""
+                            onToggledTo: relax => page.relaxConfinement = relax
                         }
                         Text {
                             text: "Secrets are written to a private settings file (mode 600). Nothing is published beyond 127.0.0.1 without a Gateway route you approve."

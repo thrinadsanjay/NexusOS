@@ -207,6 +207,9 @@ class DockerClient:
     def version(self) -> dict:
         return self._json("GET", "/version")
 
+    def info(self) -> dict:
+        return self._json("GET", "/info") or {}
+
     def disk_usage(self) -> dict:
         data = self._json("GET", "/system/df")
         return {

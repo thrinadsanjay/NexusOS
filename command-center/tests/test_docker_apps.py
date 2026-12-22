@@ -806,3 +806,74 @@ def test_project_ports_reads_the_compose_project_containers():
     client = DockerClient(transport=httpx.MockTransport(handler))
     assert client.project_ports("nexus-nexusops") == {8008}
     assert "com.docker.compose.project=nexus-nexusops" in seen["filters"]
+
+
+def test_confinement_is_on_by_default_and_turned_off_only_on_request(mini_registry, monkeypatch):
+    from nexus_core.apps import confinement
+
+    actions = []
+    _fake_compose(monkeypatch, actions)
+    seen = {}
+
+    def services(project, files, env=None, all_profiles=False):
+        seen["all_profiles"] = all_profiles
+        assert not any(f.name == confinement.FILE for f in files)
+        return ["web", "worker"]
+
+    monkeypatch.setattr(compose, "services", services)
+    monkeypatch.setattr(
+        confinement, "docker_security", lambda: {"modules": ["apparmor"], "rootless": False, "host": [], "known": True}
+    )
+    lifecycle.install("hello", root=mini_registry)
+    d = lifecycle.app_dir("hello")
+    assert not (d / confinement.FILE).exists()
+    assert lifecycle.confinement_state("hello")["relaxed"] is False
+
+    lifecycle.set_confinement("hello", True, root=mini_registry)
+    body = yaml.safe_load((d / confinement.FILE).read_text())
+    assert body == {"services": {n: {"security_opt": ["apparmor=unconfined"]} for n in ("web", "worker")}}
+    assert seen["all_profiles"] and actions[-1] == "up"
+    assert (d / confinement.FILE) in lifecycle.compose_files(registry.get("hello", mini_registry))
+    assert stat.S_IMODE((d / confinement.FILE).stat().st_mode) == 0o600
+    assert lifecycle.last_op("hello")["verb"] == "confinement"
+
+    lifecycle.set_confinement("hello", False, root=mini_registry)
+    assert not (d / confinement.FILE).exists() and actions[-1] == "up"
+
+    # chosen in the install dialog; an uninstall+install without the choice turns it back on
+    lifecycle.install("hello", root=mini_registry, relax_confinement=True)
+    assert (d / confinement.FILE).exists()
+    lifecycle.install("hello", root=mini_registry)
+    assert not (d / confinement.FILE).exists()
+
+
+def test_confinement_describes_what_docker_applies(monkeypatch):
+    from nexus_core.apps import confinement
+
+    assert "AppArmor and SELinux stop" in confinement.describe({"modules": ["apparmor", "selinux"], "known": True})
+    rootless = {"modules": [], "rootless": True, "host": ["apparmor"], "known": True}
+    assert "Rootless Docker applies no AppArmor" in confinement.describe(rootless)
+    assert "not running" in confinement.describe({"modules": [], "known": False})
+
+
+def test_docker_security_reads_the_engine_security_options(monkeypatch):
+    from nexus_core import docker
+    from nexus_core.apps import confinement
+
+    class Fake:
+        def __init__(self, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def info(self):
+            return {"SecurityOptions": ["name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"]}
+
+    monkeypatch.setattr(docker, "DockerClient", Fake)
+    monkeypatch.setattr(confinement, "_host_lsms", lambda: {"apparmor"})
+    info = confinement.docker_security()
+    assert info == {"modules": [], "rootless": True, "host": ["apparmor"], "known": True}

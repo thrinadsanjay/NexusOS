@@ -18,7 +18,7 @@ import httpx
 from pydantic import BaseModel
 
 from nexus_core import compose, ollama, paths, runner
-from nexus_core.apps import host_setup
+from nexus_core.apps import confinement, host_setup
 from nexus_core.apps.registry import (
     MODEL_NAME_RE,
     PORT_MAX,
@@ -143,10 +143,22 @@ def compose_files(app: AppDefinition) -> list[Path]:
     files += [
         d / Path(f).name for f in (app.deployment.files if app.deployment else []) if f.endswith((".yaml", ".yml"))
     ]
+    if confinement.enabled(d):
+        files.append(confinement.path(d))  # the user turned AppArmor/SELinux off for this app
     override = d / OVERRIDE_FILE
     if override.is_file():
         files.append(override)  # the user's changes from the Compose editor; updates keep it
     return files
+
+
+def _write_confinement(app: AppDefinition, env_path: Path, relax: bool) -> None:
+    d = app_dir(app.id)
+    confinement.write(d, [], False)  # list the services without the old file
+    if relax:
+        names = compose.services(app.deployment.project, compose_files(app), env_path, all_profiles=True)
+        if not names:
+            raise NexusError(f"cannot list the services of {app.name}", hint="docker compose config --services")
+        confinement.write(d, names, True)
 
 
 DIGEST_RE = re.compile(r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$")
@@ -657,8 +669,10 @@ def install(
     on_event=None,
     models: list[str] | None = None,
     components: list[str] | None = None,
+    relax_confinement: bool = False,
 ) -> AppState:
-    """Install *app_id* with the optional *components* (default: the registry's defaults),
+    """Install *app_id* (with AppArmor/SELinux confinement off when *relax_confinement*,
+    which the user chose explicitly) with the optional *components* (default: the registry's defaults),
     first preparing the host as host_setup.plan describes (the caller showed that plan to the
     user and got a confirmation), replacing superseded applications, then download the chosen
     *models* for applications with a model API (Ollama)."""
@@ -700,6 +714,9 @@ def install(
     if app.components:
         env[PROFILES_KEY] = _profiles(app, components)
     compose.write_env_file(env_path, env)
+    if relax_confinement:
+        step("turning AppArmor/SELinux confinement off for this application (your choice)")
+    _write_confinement(app, env_path, relax_confinement)
     files = compose_files(app)
     ok, message = compose.validate(app.deployment.project, files, env_path)
     if not ok:
@@ -1052,6 +1069,32 @@ def configure(
     # "up" recreates the containers whose configuration changed; restart would keep the old values
     compose.run_action(app.deployment.project, files, "up", env_path)
     _ensure_loopback_only(effective(app), files, env_path)
+    return status(app.id, root)
+
+
+def confinement_state(app_id: str) -> dict:
+    """For the toggle: whether it is off for *app_id* and what Docker here would turn off."""
+    info = confinement.docker_security()
+    return {"relaxed": confinement.enabled(app_dir(app_id)), "text": confinement.describe(info), **info}
+
+
+def set_confinement(app_id: str, relax: bool, root: Path | None = None, on_event=None) -> AppState:
+    """Turn AppArmor/SELinux confinement off (*relax*) or back on for an installed application
+    and recreate its containers (data volumes are kept)."""
+    emit = on_event or (lambda event: None)
+    app = _require_installed(app_id, root)
+    env_path = app_dir(app.id) / ".env"
+    emit({"type": "step", "message": ("turning confinement off" if relax else "turning confinement back on")})
+    _write_confinement(app, env_path, relax)
+    files = compose_files(app)
+    ok, message = compose.validate(app.deployment.project, files, env_path)
+    if not ok:
+        _write_confinement(app, env_path, not relax)
+        raise NexusError(f"{app.name} deployment definition is invalid", hint=message)
+    compose.run_action(
+        app.deployment.project, files, "up", env_path, on_line=lambda line: emit({"type": "log", "line": line})
+    )
+    record_op(app.id, "confinement", "ok", "AppArmor/SELinux off" if relax else "AppArmor/SELinux on")
     return status(app.id, root)
 
 
