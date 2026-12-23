@@ -64,3 +64,4 @@ packages:
 nexusos_packages:
   - nexusos-theme
   - nexusos-desktop
+  - nexus-media

@@ -32,6 +32,7 @@ PACKAGES = (
     "nexusos-management-agent",
     "nexusos-command-center",
     "nexus-cli",
+    "nexus-media",
     "nexusos-defaults",
     "nexusos-gateway",
     "nexusos-desktop",
@@ -133,6 +134,13 @@ EXPECTED_PATHS = {
     "nexus-cli": [
         "./usr/bin/nexus",
         "./usr/share/man/man1/nexus.1.gz",
+    ],
+    "nexus-media": [
+        "./usr/bin/nexus-media",
+        "./usr/share/applications/org.nexusos.Media.desktop",
+        "./usr/share/icons/hicolor/scalable/apps/nexus-media.svg",
+        "./usr/share/nexus-media/qml/Main.qml",
+        "./usr/share/nexus-media/qml/NexusMedia/qmldir",
     ],
     "nexusos-defaults": [
         "./usr/share/nexusos/skel/.zshrc",

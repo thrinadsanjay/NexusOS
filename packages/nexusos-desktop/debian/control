@@ -28,6 +28,7 @@ Depends: ${misc:Depends},
          dolphin,
          kate
 Recommends: nexusos-archive-keyring,
+            nexus-media,
             fastfetch,
             fonts-inter,
             fonts-jetbrains-mono,

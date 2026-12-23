@@ -13,6 +13,7 @@ for _src in (
     "command-center/privileged-agent",
     "command-center/frontend",
     "packages/nexus-cli",
+    "desktop-apps/nexus-media",
 ):
     if str(REPO_ROOT / _src) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / _src))

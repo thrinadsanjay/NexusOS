@@ -23,7 +23,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install ruff==0.16.9
       - run: ruff check .
-      - run: ruff format --check packages/nexus-cli command-center scripts tests
+      - run: ruff format --check packages/nexus-cli command-center desktop-apps scripts tests
 
   tests:
     name: Unit tests (Python ${{ matrix.python }})

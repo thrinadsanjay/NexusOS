@@ -23,7 +23,7 @@ jobs:
       # files, XML, requests without timeout, ...). S603/S607 (argv-list subprocess calls) follow
       # the repository policy in pyproject.toml: a CLI --select does not inherit its ignore list.
       - name: Bandit-equivalent rules (ruff S)
-        run: ruff check --select S --ignore S603,S607 command-center packages scripts
+        run: ruff check --select S --ignore S603,S607 command-center desktop-apps packages scripts
       # Code that runs as root: every process start needs an explicit, justified review marker.
       - name: Process execution in privileged code (strict S603/S607)
         run: ruff check --select S603,S607 command-center/privileged-agent command-center/backend/nexus_core/runner.py

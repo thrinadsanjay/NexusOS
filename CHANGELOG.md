@@ -86,6 +86,14 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Media (`nexus-media`), the NexusOS video and music player: Qt 6/QML in the NexusOS
+  design, libmpv/FFmpeg playback with hardware decoding. Library of watched folders (Continue
+  watching, Recently added, Videos, Music by album or song, search); on-video controls with
+  seek-bar previews, chapters, subtitle and audio track menus (delay, size, style, external
+  files), speed, A-B loop, screenshots, queue, picture-in-picture and full screen; a Now Playing
+  view for music with cover art, equalizer and ReplayGain; resume, MPRIS media keys, a single
+  window for files opened from Dolphin, and an opt-in "Make default". Installed with the desktop
+  (`manifests/desktop.yaml`). See `docs/nexus-media.md`.
 - Nexus Applications: an application's page shows its README and a Details panel (source
   repository, pinned release commit, category, why it is experimental, memory, ports, what it
   provides and needs, notes) instead of empty space. The README is the installed release's copy,

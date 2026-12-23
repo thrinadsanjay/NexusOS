@@ -21,6 +21,7 @@ on:
       - "desktop/**"
       - "configs/**"
       - "command-center/**"
+      - "desktop-apps/**"
       - "applications/**"
       - "gateway/**"
       - "installer/**"

@@ -1,7 +1,7 @@
 # Repository-level tool configuration (the installable Python project lives in packages/nexus-cli).
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "command-center/tests"]
+testpaths = ["tests", "command-center/tests", "desktop-apps/nexus-media/tests"]
 addopts = "-ra"
 markers = [
     "slow: builds packages or images",
@@ -24,6 +24,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S104", "S105", "S106", "S108", "S314"]
 "command-center/tests/**" = ["S101", "S104", "S105", "S106", "S108", "S314", "E501"]
+"desktop-apps/*/tests/**" = ["S101", "S108", "E501"]
 "conftest.py" = ["S101"]
 "scripts/**" = ["S310"]
 "branding/tools/**" = ["E501"]  # SVG path data and gradient definitions
@@ -42,4 +43,4 @@ ignore = [
 extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["nexus_cli", "tests"]
+known-first-party = ["nexus_cli", "nexus_media", "tests"]
