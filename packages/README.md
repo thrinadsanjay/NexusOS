@@ -7,6 +7,7 @@
 | `nexusos-defaults` | zsh template, aliases, prompt | Never touches existing home directories or `/etc/skel` (the image build seeds skel). |
 | `nexusos-desktop` | Metapackage, `/usr/share/nexusos/xdg` defaults, Plasma env script, SDDM drop-in, launchers | Makes Nexus the default for sessions; user config wins. |
 | `nexus-cli` | `nexus` command (Python, dh-python) | Depends only on archive packages. |
+| `nexus-browser` | Nexus Browser web browser (Qt WebEngine, QML) | Per-user data in `~/.local/share/nexus-browser`; passwords only in KDE Wallet; registers `x-www-browser` but changes the user's default browser only on "Make default". |
 | `nexus-media` | Nexus Media video and music player (Qt 6/QML, libmpv) | Per-user library in `~/.local/share/nexus-media`; never changes file associations unless the user picks "Make default". |
 
 Each directory contains a `debian/` tree and, where needed, `assets.txt` listing

@@ -135,7 +135,7 @@ nexus dev …  nexus cloud status  nexus infra …
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Command Center](docs/command-center.md) · [Nexus Media](docs/nexus-media.md) ·
+[Architecture](docs/architecture.md) · [Command Center](docs/command-center.md) · [Nexus Media](docs/nexus-media.md) · [Nexus Browser](docs/nexus-browser.md) ·
 [Package management](docs/package-management.md) · [SSH Connections](docs/ssh-workspace.md) ·
 [Gateway](docs/gateway.md) · [Application platform](docs/application-platform.md) ·
 [Security](docs/security.md) · [Performance](docs/performance.md) ·

@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = nexus_browser
+export PYBUILD_DISABLE = test
+P := debian/nexus-browser
+SHARE := $(P)/usr/share/nexus-browser
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_install:
+	dh_auto_install
+	install -d $(SHARE)
+	cp -r qml $(SHARE)/qml
+	find $(SHARE) -name '__pycache__' -prune -exec rm -r {} +
+	find $(SHARE) -type f -exec chmod 0644 {} +
+	install -D -m 0644 org.nexusos.Browser.desktop $(P)/usr/share/applications/org.nexusos.Browser.desktop
+	install -D -m 0644 nexus-browser.svg $(P)/usr/share/icons/hicolor/scalable/apps/nexus-browser.svg

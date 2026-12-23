@@ -118,7 +118,7 @@ with `NEXUS_CENTER_PLATFORMTHEME=kde`, or `desktop` to keep the session's settin
   `~/.local/share/applications`, hidden from the menu until you choose **Add to application
   menu**).
 * **Nexus Applications in a window:** *Open in window* on an installed application with a web
-  interface starts `nexus-center --app <id>`, a Qt WebEngine window (the engine Falkon uses;
+  interface starts `nexus-center --app <id>`, a Qt WebEngine window (the engine Nexus Browser uses;
   package `python3-pyside6.qtwebenginequick`, recommended) on the application's loopback
   address. It stays on that address: other links open in the default browser; camera,
   microphone and location requests are refused. Site data is kept per application under

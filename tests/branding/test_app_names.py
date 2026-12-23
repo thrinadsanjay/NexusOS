@@ -72,7 +72,7 @@ def test_invalid_ids_are_skipped(tmp_path):
 def test_names_table_uses_the_chosen_names():
     table = dict(line.split("|", 1) for line in NAMES.read_text().splitlines() if line and not line.startswith("#"))
     assert table["org.kde.konsole"] == "Nexus Shell"
-    assert table["org.kde.falkon"] == "Nexus Navigator"
+    assert "org.kde.falkon" not in table  # Nexus Browser replaced Falkon
     # "Nexus Forge" is the Private Cloud portal's name, so the editor is Nexus Code.
     assert table["org.kde.kate"] == "Nexus Code"
     assert table["org.kde.dolphin"] == "Nexus Vault"

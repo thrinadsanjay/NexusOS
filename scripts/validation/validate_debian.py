@@ -33,6 +33,7 @@ PACKAGES = (
     "nexusos-command-center",
     "nexus-cli",
     "nexus-media",
+    "nexus-browser",
     "nexusos-defaults",
     "nexusos-gateway",
     "nexusos-desktop",
@@ -141,6 +142,13 @@ EXPECTED_PATHS = {
         "./usr/share/icons/hicolor/scalable/apps/nexus-media.svg",
         "./usr/share/nexus-media/qml/Main.qml",
         "./usr/share/nexus-media/qml/NexusMedia/qmldir",
+    ],
+    "nexus-browser": [
+        "./usr/bin/nexus-browser",
+        "./usr/share/applications/org.nexusos.Browser.desktop",
+        "./usr/share/icons/hicolor/scalable/apps/nexus-browser.svg",
+        "./usr/share/nexus-browser/qml/Main.qml",
+        "./usr/share/nexus-browser/qml/NexusBrowser/qmldir",
     ],
     "nexusos-defaults": [
         "./usr/share/nexusos/skel/.zshrc",

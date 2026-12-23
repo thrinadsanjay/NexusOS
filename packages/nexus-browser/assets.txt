@@ -1,0 +1,5 @@
+desktop-apps/nexus-browser/pyproject.toml              pyproject.toml
+desktop-apps/nexus-browser/nexus_browser               nexus_browser
+desktop-apps/nexus-browser/qml                         qml
+desktop-apps/nexus-browser/org.nexusos.Browser.desktop org.nexusos.Browser.desktop
+branding/icons/nexus-browser.svg                       nexus-browser.svg

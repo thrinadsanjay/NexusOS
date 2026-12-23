@@ -29,6 +29,7 @@ Depends: ${misc:Depends},
          kate
 Recommends: nexusos-archive-keyring,
             nexus-media,
+            nexus-browser,
             fastfetch,
             fonts-inter,
             fonts-jetbrains-mono,

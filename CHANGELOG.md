@@ -86,6 +86,16 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Browser (`nexus-browser`), the NexusOS web browser, replaces Falkon in the desktop image:
+  Qt WebEngine with a QML interface in the NexusOS design. DuckDuckGo search by default (Google,
+  Bing, Brave, Startpage, Ecosia, Wikipedia selectable); horizontal or vertical tabs with
+  pinning, groups and session restore; EasyList/EasyPrivacy tracker and ad blocking, HTTPS
+  upgrade, Do Not Track/GPC and third-party cookie blocking; a site panel with compact
+  permission tiles and cookie clearing; private windows; downloads that hold programs and
+  disguised files until kept; passwords in KDE Wallet only, filled on request; bookmarks,
+  history, a new tab page with the Nexus Applications from Command Center; Appearance settings
+  (theme, accent, dark pages, compact toolbar, zoom); PDF viewer; import from Firefox,
+  Chromium-based browsers and Falkon; "Make default". See `docs/nexus-browser.md`.
 - Nexus Media (`nexus-media`), the NexusOS video and music player: Qt 6/QML in the NexusOS
   design, libmpv/FFmpeg playback with hardware decoding. Library of watched folders (Continue
   watching, Recently added, Videos, Music by album or song, search); on-video controls with

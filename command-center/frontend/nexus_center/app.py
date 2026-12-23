@@ -1077,7 +1077,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_web_app(app_id: str) -> int:
-    """A Nexus Application's web interface in its own window (Qt WebEngine, the engine Falkon uses).
+    """A Nexus Application's web interface in its own window (Qt WebEngine, the engine Nexus Browser uses).
 
     Without the WebEngine QML module the address opens in the default browser instead.
     """

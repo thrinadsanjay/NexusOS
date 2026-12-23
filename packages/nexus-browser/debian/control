@@ -1,0 +1,48 @@
+Source: nexus-browser
+Section: web
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-browser
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtdbus,
+         python3-pyside6.qtnetwork,
+         python3-pyside6.qtwebenginecore,
+         python3-pyside6.qtwebenginequick,
+         qml6-module-qtwebengine,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-dialogs,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript
+Recommends: python3-secretstorage, kwalletmanager, xdg-user-dirs, xdg-utils
+Provides: www-browser, gnome-www-browser
+Description: Nexus Browser (web browser for NexusOS)
+ A private, fast web browser built on Qt WebEngine (Chromium).
+ .
+ Blocks trackers and ads with EasyList and EasyPrivacy, upgrades links to
+ HTTPS, and searches with DuckDuckGo by default (Google, Bing, Brave,
+ Startpage, Ecosia and Wikipedia are one click away). Tabs can be pinned,
+ grouped and shown on top or at the side. Includes bookmarks, history,
+ downloads that hold risky files until you keep them, passwords kept in
+ KDE Wallet, private windows, per-site permissions, a PDF viewer, and
+ import from Firefox, Chrome and Falkon. The new tab page shows the apps
+ you run in NexusOS Command Center.
