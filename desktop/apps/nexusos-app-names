@@ -3,9 +3,10 @@
 #
 #   /usr/lib/nexusos/nexusos-app-names
 #
-# For every "desktop id|name" line of app-names.conf whose .desktop file is installed, writes a
-# copy with the same id to /var/lib/nexusos/xdg-data/applications: Name= replaced, translated
-# Name[xx]= lines dropped, the upstream name added to Keywords, everything else (Exec, actions,
+# For every "desktop id|name[|icon]" line of app-names.conf whose .desktop file is installed,
+# writes a copy with the same id to /var/lib/nexusos/xdg-data/applications: Name= replaced,
+# translated Name[xx]= lines dropped, Icon= set to the NexusOS icon when one is given, the
+# upstream name added to Keywords, everything else (Exec, actions,
 # MIME types) unchanged. The NexusOS session puts that directory first in XDG_DATA_DIRS, so
 # menus, the launcher and KRunner show the NexusOS name. Run by the nexusos-desktop postinst and
 # its dpkg trigger on /usr/share/applications (so a Konsole update is picked up). Idempotent.
@@ -18,24 +19,27 @@ mkdir -p "$OUT"
 tmp=$(mktemp -d "$OUT/.new.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-while IFS='|' read -r id name; do
+while IFS='|' read -r id name icon; do
     case "$id" in '' | '#'*) continue ;; esac
     case "$id" in *[!A-Za-z0-9._-]*) echo "nexusos-app-names: skipping invalid id: $id" >&2; continue ;; esac
     [ -n "$name" ] || continue
+    case "$icon" in *[!A-Za-z0-9._-]*) echo "nexusos-app-names: ignoring invalid icon for $id: $icon" >&2; icon= ;; esac
     src="$SRC/$id.desktop"
     [ -f "$src" ] || continue
     # two passes over the file: the upstream Name= may come after Keywords=
-    awk -v new="$name" '
+    awk -v new="$name" -v icon="$icon" '
         FNR == 1 { pass++ }
         pass == 1 { if (/^\[/) e = ($0 == "[Desktop Entry]"); else if (e && /^Name=/ && orig == "") orig = substr($0, 6); next }
         function close_entry() {
             if (entry && !kw) print "Keywords=" orig ";"
+            if (entry && icon != "" && !ic) print "Icon=" icon
             if (entry) print "X-NexusOS-Upstream-Name=" orig
             entry = 0
         }
         /^\[/ { close_entry(); entry = ($0 == "[Desktop Entry]"); print; next }
         entry && /^Name=/ { print "Name=" new; next }
         entry && /^Name\[/ { next }
+        entry && icon != "" && /^Icon=/ { ic = 1; print "Icon=" icon; next }
         entry && /^Keywords(\[[^]]*\])?=/ {
             if ($0 !~ /^Keywords\[/) kw = 1
             line = $0

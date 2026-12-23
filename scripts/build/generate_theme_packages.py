@@ -534,14 +534,14 @@ def lnf_preview_svg(v: Variant) -> str:
         f'<rect x="{110}" y="{99.5 + i * 13}" width="{60 + (i * 17) % 50}" height="3" rx="1.5" fill="{v["on-accent"] if i == 1 else mut}"/>'
         for i in range(6)
     )
-    files = _window(96, 66, 176, 136, v, "Nexus Vault", False, rows)
+    files = _window(96, 66, 176, 136, v, "Files", False, rows)
     term = (
         f'<rect x="222" y="122" width="190" height="90" fill="{bg2}"/>'
         f'<text x="228" y="134" font-family="JetBrains Mono, monospace" font-size="6" fill="{acc}">sanjay@nexus:~$ <tspan fill="{txt}">nexus status</tspan></text>'
         f'<text x="228" y="144" font-family="JetBrains Mono, monospace" font-size="6" fill="{v["positive"]}">● healthy  <tspan fill="{mut}">4 services, 0 alerts</tspan></text>'
         f'<rect x="228" y="150" width="4" height="7" fill="{txt}"/>'
     )
-    shell = _window(214, 106, 206, 114, v, "Nexus Shell", True, term)
+    shell = _window(214, 106, 206, 114, v, "Terminal", True, term)
     rail = "".join(
         f'<rect x="14" y="{86 + i * 16}" width="10" height="10" rx="2.5" fill="none" stroke="{acc if i == 0 else mut}" stroke-width="1.1"/>'
         for i in range(7)

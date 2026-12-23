@@ -20,9 +20,9 @@ expect "Konsole profile" "$(kreadconfig6 --file konsolerc --group 'Desktop Entry
 
 # ---- NexusOS application names (renamed copies first in XDG_DATA_DIRS) --------------------
 names=/var/lib/nexusos/xdg-data/applications
-expect "Konsole shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.konsole.desktop" 2>/dev/null | head -1)" "Nexus Shell"
-expect "Dolphin shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.dolphin.desktop" 2>/dev/null | head -1)" "Nexus Vault"
-grep -q "^Keywords=.*Konsole;" "$names/org.kde.konsole.desktop" 2>/dev/null && pass "Nexus Shell still found by searching Konsole" || fail "Konsole keyword missing"
+expect "Konsole shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.konsole.desktop" 2>/dev/null | head -1)" "Terminal"
+expect "Dolphin shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.dolphin.desktop" 2>/dev/null | head -1)" "Files"
+grep -q "^Keywords=.*Konsole;" "$names/org.kde.konsole.desktop" 2>/dev/null && pass "Terminal still found by searching Konsole" || fail "Konsole keyword missing"
 pid=$(pgrep -u "$(id -u)" -x plasmashell | head -1)
 plasma_data=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^XDG_DATA_DIRS=//p')
 case "$plasma_data" in /var/lib/nexusos/xdg-data:*) pass "plasmashell reads the renamed applications first";; *) fail "plasmashell XDG_DATA_DIRS=$plasma_data";; esac

@@ -38,6 +38,11 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Bundled KDE applications have plain names and NexusOS icons in menus, the launcher and
+  KRunner: Files (Dolphin), Terminal (Konsole), Disk Usage (Filelight), System Information
+  (KInfoCenter), System Monitor and Partitions (Partition Manager). `app-names.conf` takes an
+  optional icon column; the upstream name stays searchable. The rail launcher uses the same
+  names and opens Nexus Browser.
 - Nexus Applications: Install opens a dialog with tabs (Access, Components, Ports, Settings,
   Models, Review) instead of listing every setting on the page. Ports show free / in use with a
   one-click next free port; settings have readable names; passwords and keys are folded away.

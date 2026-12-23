@@ -20,9 +20,9 @@ KCM.SimpleKCM {
     property var cfg_runningSkip: []
     property var cfg_runningSkipDefault: []
     readonly property var names: ({
-        logo: i18n("NexusOS (Command Center)"), home: i18n("Show Desktop"), files: i18n("Nexus Vault (files)"), terminal: i18n("Nexus Shell (terminal)"),
+        logo: i18n("NexusOS (Command Center)"), home: i18n("Show Desktop"), files: i18n("Files"), terminal: i18n("Terminal"),
         containers: i18n("Containers"), vms: i18n("Virtual Machines"), cloud: i18n("Cloud Platform"), ai: i18n("AI Assistant"),
-        browser: i18n("Nexus Navigator (web browser)"), editor: i18n("Nexus Code (text editor)"), monitor: i18n("Nexus Pulse (system monitor)"), settings: i18n("Nexus Control (settings)"),
+        browser: i18n("Nexus Browser (web browser)"), editor: i18n("Nexus Code (text editor)"), monitor: i18n("System Monitor"), settings: i18n("Nexus Control (settings)"),
         more: i18n("All shortcuts (expand)")
     })
     readonly property var all: Object.keys(names)

@@ -116,22 +116,30 @@ The bundled applications carry NexusOS names in menus, the launcher, KRunner and
 switcher. The list is `desktop/apps/app-names.conf` (installed as
 `/usr/share/nexusos/app-names.conf`):
 
-| Application | Shown as |
-| --- | --- |
-| Konsole | Nexus Shell |
-| Dolphin | Nexus Vault |
-| Kate | Nexus Code |
-| Ark | Nexus Pack |
-| Gwenview | Nexus Lens |
-| Okular | Nexus Docs |
-| Spectacle | Nexus Snap |
-| System Monitor | Nexus Pulse |
-| System Settings | Nexus Control |
+| Application | Shown as | Icon |
+| --- | --- | --- |
+| Dolphin | Files | `nexus-files` |
+| Konsole | Terminal | `nexus-terminal` |
+| Filelight | Disk Usage | `nexus-disk-usage` |
+| KInfoCenter | System Information | `nexus-system-info` |
+| System Monitor | System Monitor | `nexus-system-monitor` |
+| Partition Manager | Partitions | `nexus-partitions` |
+| Kate | Nexus Code | upstream |
+| Ark | Nexus Pack | upstream |
+| Gwenview | Nexus Lens | upstream |
+| Okular | Nexus Docs | upstream |
+| Spectacle | Nexus Snap | upstream |
+| System Settings | Nexus Control | upstream |
+
+The web browser is Nexus Browser, a NexusOS application (see `docs/nexus-browser.md`).
 
 * The upstream packages are not changed. `/usr/lib/nexusos/nexusos-app-names` writes renamed
   copies of their `.desktop` files (same desktop id) to `/var/lib/nexusos/xdg-data/applications`:
-  `Name=` replaced, translated names dropped, the upstream name added to `Keywords` (searching
-  "Konsole" still finds Nexus Shell), everything else unchanged.
+  `Name=` replaced, translated names dropped, `Icon=` set when the table names a NexusOS icon
+  (installed by nexusos-desktop in `hicolor/scalable/apps`), the upstream name added to
+  `Keywords` (searching "Konsole" still finds Terminal), everything else unchanged.
+* The applications themselves are not patched, so their own About dialogs and any title that
+  the program sets itself keep the upstream name.
 * The session's `nexusos-xdg.sh` puts `/var/lib/nexusos/xdg-data` first in `XDG_DATA_DIRS`, so the
   copy wins over `/usr/share/applications`. Log out and back in after the first install.
 * The nexusos-desktop postinst runs the generator, and a dpkg trigger on `/usr/share/applications`

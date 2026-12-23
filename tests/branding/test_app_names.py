@@ -40,7 +40,8 @@ def test_renamed_copy_keeps_everything_but_the_name(tmp_path):
     out = _run(tmp_path)
     text = (out / "org.kde.konsole.desktop").read_text()
     entry, action = text.split("[Desktop Action NewWindow]")
-    assert "Name=Nexus Shell" in entry and "Name[de]" not in entry  # translations would show "Konsole"
+    assert "Name=Terminal" in entry and "Name[de]" not in entry  # translations would show "Konsole"
+    assert "Icon=nexus-terminal" in entry
     assert "Keywords=terminal;console;Konsole;" in entry  # still found by its upstream name
     assert "Keywords[de]=Terminal;Konsole;" in entry
     assert "Exec=konsole" in entry and "Actions=NewWindow;" in entry
@@ -57,7 +58,7 @@ def test_only_installed_apps_and_stale_copies_removed(tmp_path):
     out = _run(tmp_path)
     assert sorted(p.name for p in out.glob("*.desktop")) == ["org.kde.dolphin.desktop"]
     text = (out / "org.kde.dolphin.desktop").read_text()
-    assert "Name=Nexus Vault" in text and "Keywords=Dolphin;" in text
+    assert "Name=Files" in text and "Keywords=Dolphin;" in text
 
 
 def test_invalid_ids_are_skipped(tmp_path):
@@ -71,12 +72,41 @@ def test_invalid_ids_are_skipped(tmp_path):
 
 def test_names_table_uses_the_chosen_names():
     table = dict(line.split("|", 1) for line in NAMES.read_text().splitlines() if line and not line.startswith("#"))
-    assert table["org.kde.konsole"] == "Nexus Shell"
+    names = {k: v.split("|")[0] for k, v in table.items()}
+    assert names["org.kde.konsole"] == "Terminal"
     assert "org.kde.falkon" not in table  # Nexus Browser replaced Falkon
     # "Nexus Forge" is the Private Cloud portal's name, so the editor is Nexus Code.
-    assert table["org.kde.kate"] == "Nexus Code"
-    assert table["org.kde.dolphin"] == "Nexus Vault"
-    assert all(name.startswith("Nexus ") for name in table.values())
+    assert names["org.kde.kate"] == "Nexus Code"
+    assert names["org.kde.dolphin"] == "Files"
+    assert names["org.kde.filelight"] == "Disk Usage"
+    assert names["org.kde.kinfocenter"] == "System Information"
+    assert names["org.kde.plasma-systemmonitor"] == "System Monitor"
+    assert names["org.kde.partitionmanager"] == "Partitions"
+
+
+def test_nexusos_icons_exist_and_are_installed():
+    icons = [v.split("|")[1] for v in (line.split("|", 1)[1] for line in NAMES.read_text().splitlines()
+             if line and not line.startswith("#")) if "|" in v]  # fmt: skip
+    assert len(icons) == 6
+    assets = (REPO / "packages/nexusos-desktop/assets.txt").read_text()
+    for icon in icons:
+        assert (REPO / f"branding/icons/{icon}.svg").is_file(), icon
+        assert f"branding/icons/{icon}.svg" in assets
+
+
+def test_icon_is_replaced_and_bad_icons_ignored(tmp_path):
+    names = tmp_path / "names.conf"
+    names.write_text("org.kde.dolphin|Files|nexus-files\norg.kde.kate|Code|../../evil\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/org.kde.dolphin.desktop").write_text(
+        "[Desktop Entry]\nName=Dolphin\nIcon=system-file-manager\nExec=dolphin\n"
+        "\n[Desktop Action new]\nName=New\nIcon=window-new\n"
+    )
+    (tmp_path / "src/org.kde.kate.desktop").write_text("[Desktop Entry]\nName=Kate\nIcon=kate\nExec=kate\n")
+    out = _run(tmp_path, names)
+    dolphin = (out / "org.kde.dolphin.desktop").read_text()
+    assert "Icon=nexus-files" in dolphin and "Icon=window-new" in dolphin  # actions keep theirs
+    assert "Icon=kate" in (out / "org.kde.kate.desktop").read_text()
 
 
 def test_keywords_before_name(tmp_path):
