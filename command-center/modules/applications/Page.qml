@@ -1281,7 +1281,7 @@ Item {
                             objectName: "readmeCard"
                             property bool expanded: false
                             readonly property real collapsedHeight: 560
-                            readonly property bool long: readmeText.implicitHeight > collapsedHeight
+                            readonly property bool isLong: readmeText.implicitHeight > collapsedHeight
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignTop
                             Layout.row: aboutGrid.columns === 2 ? 0 : 1
@@ -1328,7 +1328,7 @@ Item {
                                 Item {
                                     visible: !!page.readme.text
                                     Layout.fillWidth: true
-                                    implicitHeight: readmeCard.long && !readmeCard.expanded ? readmeCard.collapsedHeight : readmeText.implicitHeight
+                                    implicitHeight: readmeCard.isLong && !readmeCard.expanded ? readmeCard.collapsedHeight : readmeText.implicitHeight
                                     clip: true
                                     TextEdit {
                                         id: readmeText
@@ -1345,7 +1345,7 @@ Item {
                                         HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                                     }
                                     Rectangle {  // fades the cut-off end
-                                        visible: readmeCard.long && !readmeCard.expanded
+                                        visible: readmeCard.isLong && !readmeCard.expanded
                                         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                                         height: 72
                                         gradient: Gradient {
@@ -1355,7 +1355,7 @@ Item {
                                     }
                                 }
                                 NxButton {
-                                    visible: readmeCard.long
+                                    visible: readmeCard.isLong
                                     objectName: "readmeMore"
                                     text: readmeCard.expanded ? "Show less" : "Show all"
                                     iconName: readmeCard.expanded ? "up" : "chevdown"
