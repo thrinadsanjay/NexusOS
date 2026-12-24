@@ -68,6 +68,35 @@ The sidebar shows the signed-in user and their role. Administrative actions (mar
 user's sudo password, a floating password box appears (`NxPasswordPrompt`); passwordless
 sudo runs immediately; no sudo means "access denied". Details: `docs/security.md`.
 
+## Users & Sign-in
+
+People's accounts (UID 1000–59999) and how they sign in. System accounts are never shown or
+changed.
+
+| What | Who | How |
+|---|---|---|
+| Your name, picture, password | you | AccountsService; `passwd` (checks the current password and the rules) |
+| Your fingerprints, security keys | you | `fprintd-enroll`/`-delete`; `pamu2fcfg` → `~/.config/Yubico/u2f_keys` (0600) |
+| Sign out your own session | you | `loginctl terminate-session` |
+| Add, edit, delete accounts; set passwords; lock; expiry; groups; administrator | administrator | agent `users.*` (polkit `org.nexusos.agent.users.manage`) |
+| Sign out other sessions, automatic sign-in | administrator | agent `sessions.terminate`, `login.autologin` (`/etc/sddm.conf.d/70-nexusos-autologin.conf`) |
+| Password rules, lockout, fingerprint / security key on sign-in screens | administrator | agent `auth.policy`, `auth.methods` (`pam-auth-update` profiles `fprintd`, `nexusos-u2f`, `nexusos-faillock`) |
+
+Rules the agent enforces:
+- You can't delete, lock or expire your own account, or remove your own administrator rights.
+- The last administrator can't be removed or demoted.
+- A signed-in account can't be deleted.
+- Only `lpadmin`, `plugdev`, `netdev`, `bluetooth`, `scanner`, `dialout`, `cdrom`, `audio`,
+  `video`, `render`, `sambashare` and `users` can be given. Administrator means `sudo`.
+  `docker` is never added.
+- A password goes to `chpasswd` on stdin. It never appears on a command line, and the audit
+  log redacts it.
+
+After a PAM change, `pam-auth-update` must actually have rewritten `common-auth`. If
+`common-auth` was edited by hand, the change is refused with a hint to run
+`sudo pam-auth-update`. To undo by hand: `sudo pam-auth-update --disable nexusos-u2f
+nexusos-faillock nexusos-faillock-notify fprintd`.
+
 ## Design system
 
 `command-center/frontend/qml/Nexus/Design/` — `Theme` (dark default + light, tokens

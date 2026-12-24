@@ -25,7 +25,7 @@ Depends: ${misc:Depends},
          libpam-runtime,
          polkitd,
          adduser
-Recommends: python3-opencv, bluez
+Recommends: python3-opencv, bluez, libpam-pwquality, fprintd, libpam-fprintd, libpam-u2f, pamu2fcfg
 Suggests: kscreenlocker, sddm
 Description: NexusOS sign-in methods (face unlock, Phone Key, proximity)
  Adds ways to sign in and unlock on top of the password, for each user

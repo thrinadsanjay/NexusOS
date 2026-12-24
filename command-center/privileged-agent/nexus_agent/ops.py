@@ -839,3 +839,7 @@ def _login_theme(p: LoginThemeParams, ctx: Context) -> dict[str, Any]:
     if current != p.theme:
         raise NexusError(f"SDDM still selects {current!r}", hint=f"set in {source}")
     return {"theme": p.theme, "source": str(source)}
+
+
+# Account administration (Users & Sign-in) registers its operations here.
+from nexus_agent import users_ops  # noqa: E402, F401

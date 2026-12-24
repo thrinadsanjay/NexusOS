@@ -32,6 +32,8 @@ override_dh_auto_install:
 	install -d $(P)/usr/lib/systemd/user/graphical-session.target.wants
 	ln -s ../nexus-auth-agent.service $(P)/usr/lib/systemd/user/graphical-session.target.wants/nexus-auth-agent.service
 	install -D -m 0644 polkit/org.nexusos.auth.policy $(P)/usr/share/polkit-1/actions/org.nexusos.auth.policy
+	for f in nexusos-u2f nexusos-faillock nexusos-faillock-notify; do \
+		install -D -m 0644 pam-configs/$$f $(P)/usr/share/pam-configs/$$f; done
 	install -D -m 0644 README.md $(P)/usr/share/doc/nexus-auth/README.md
 
 # Only the core daemon starts by default (it listens on a local socket only). Phone Key

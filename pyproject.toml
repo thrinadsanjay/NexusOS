@@ -36,6 +36,7 @@ ignore = [
 # the general config ignores S603, so the markers would otherwise count as unused.
 "command-center/privileged-agent/nexus_agent/auth.py" = ["RUF100"]
 "command-center/privileged-agent/nexus_agent/ops.py" = ["RUF100"]
+"command-center/privileged-agent/nexus_agent/users_ops.py" = ["RUF100"]
 "command-center/backend/nexus_core/runner.py" = ["RUF100"]
 # Parses the repository's own SVG masters, not untrusted input.
 "scripts/validation/validate_branding.py" = ["S314"]

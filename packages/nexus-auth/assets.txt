@@ -4,4 +4,5 @@ authentication/pam                             pam
 authentication/bin                             bin
 authentication/systemd                         systemd
 authentication/polkit                          polkit
+authentication/pam-configs                     pam-configs
 docs/nexus-auth.md                             README.md

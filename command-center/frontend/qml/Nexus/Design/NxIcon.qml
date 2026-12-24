@@ -15,6 +15,8 @@ Item {
         phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
         bluetooth: '<path d="m7 7 10 10-5 4.5V2.5L17 7 7 17"/>',
         send: '<path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="m21 3-11 10"/>',
+        fingerprint: '<path d="M7.5 5.5A8 8 0 0 1 20 12v1M4 9a8 8 0 0 0-.5 3v2M8 20c1-2 1.5-4.3 1.5-7a2.5 2.5 0 0 1 5 0v1.5M12 13c0 3.5-.7 6-2 8.5M17.5 14.5c0 2-.3 4-1 6"/>',
+        usb: '<rect x="8" y="2.5" width="8" height="7" rx="1"/><path d="M10 5h.01M14 5h.01"/><path d="M6.5 9.5h11v7a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/>',
         key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M16 7l3 3M19 4l2 2"/>',
         tunnel: '<path d="M4 12h14M14 7l5 5-5 5"/><circle cx="4" cy="12" r="1.5"/>',
         cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',

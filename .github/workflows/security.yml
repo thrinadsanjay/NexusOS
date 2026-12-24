@@ -42,3 +42,11 @@ jobs:
           python -m pip install cryptography
           python -m pytest -q authentication/tests
           sudo "$(command -v python)" -m pytest -q -p no:cacheprovider authentication/tests/test_pam_module.py
+
+  accounts:
+    name: User accounts and sign-in rules (real tools, as root, in an Ubuntu 26.04 container)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: useradd/chpasswd/usermod/userdel, faillock, pam-auth-update, pamtester sign-ins
+        run: scripts/validation/accounts-container.sh ubuntu:26.04

@@ -1,0 +1,8 @@
+Name: Security key (FIDO2/U2F) - NexusOS
+Default: no
+Priority: 900
+Auth-Type: Primary
+Auth:
+	[success=end default=ignore]	pam_u2f.so cue nouserok
+Auth-Initial:
+	[success=end default=ignore]	pam_u2f.so cue nouserok

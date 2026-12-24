@@ -21,6 +21,19 @@ All notable changes to NexusOS are documented here. The format follows
   password always works. PAM files are backed up, validated and restorable (`nexus-auth-pam`),
   and services, logs, devices, revocation and sign-in history are shown on the page. See
   `docs/nexus-auth.md`.
+- Account management in Users & Sign-in:
+  - Add, edit and delete accounts: name, picture, administrator rights, a fixed list of
+    groups (never `docker`), lock, expiry and failed sign-ins.
+  - Set or change passwords. Your own goes through `passwd`; others' go to `chpasswd` on stdin.
+  - Sign sessions out; automatic sign-in.
+  - Password rules (pwquality) and lockout after failed sign-ins (faillock).
+  - Fingerprint (fprintd) and FIDO2 security keys (pam_u2f, with `nouserok` so accounts
+    without a key keep their password).
+
+  Changes go through the agent's new `org.nexusos.agent.users.manage` action. Guard rails:
+  no self-delete, self-lock or self-demote, and the last administrator stays. CI checks it
+  with the real tools as root in an Ubuntu 26.04 container
+  (`scripts/validation/accounts-container.sh`).
 
 ### Fixed
 - A page whose Python code fails to load (e.g. the Command Center and python3-nexus-core from

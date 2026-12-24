@@ -1,9 +1,12 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs
+import QtQuick.Effects
 import Nexus.Design
 
-// Users & Sign-in → (user) → Security & Authentication.
+// Users & Sign-in: accounts (create, edit, delete, password, sessions, rules) and, per account,
+// Security & Authentication.
 // Every switch and button calls nexus-authd (which asks polkit) or the admin helper; nothing is simulated.
 Item {
     id: page
@@ -11,9 +14,11 @@ Item {
     property var controller
     property var confirm
     property string intent: ""
-    readonly property var smokeStates: ["add-phone", "face"]   // screenshots: open the wizards without side effects
+    readonly property var smokeStates: ["add-phone", "face", "add-user", "edit-user"]   // screenshots: open the wizards without side effects
     function applySmokeState(name) {
-        phoneWizard.close(); faceWizard.close()
+        phoneWizard.close(); faceWizard.close(); addUserDialog.close(); editDialog.close()
+        if (name === "add-user") addUserDialog.show()
+        if (name === "edit-user") editDialog.show(false)
         if (name === "add-phone") { phoneWizard.step = 0; phoneWizard.open() }
         if (name === "face") { faceWizard.step = 0; faceWizard.open() }
     }
@@ -27,6 +32,9 @@ Item {
     readonly property var user: (d.users || []).find(u => u.uid === d.uid) || ({ name: st.user || "", full_name: "", administrator: false })
     readonly property bool self: d.uid === d.me
     readonly property bool busy: controller ? controller.busy : false
+    readonly property var signin: d.signin || ({})
+    readonly property var fp: d.fingerprints || ({})
+    readonly property bool installed: d.installed === true
     readonly property var camera: (d.cameras || []).find(c => c.id === pol.camera) || null
 
     function ago(ts) {
@@ -111,19 +119,13 @@ Item {
                 currentIndex: (d.users || []).findIndex(u => u.uid === d.uid)
                 onActivated: i => controller.selectUser(d.users[i].uid)
             }
+            NxButton { objectName: "addUser"; text: "Add user"; iconName: "plus"; enabled: App.canAdmin && !page.busy; onClicked: addUserDialog.show() }
             NxButton { text: "Refresh"; iconName: "refresh"; enabled: !page.busy; onClicked: controller.refresh() }
         }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
-        NxEmptyState {
-            visible: d.installed === false
-            Layout.fillWidth: true; Layout.fillHeight: true
-            title: "Sign-in methods are not installed"
-            message: "Install the nexus-auth package for face unlock, Phone Key and Bluetooth proximity. The password keeps working either way."
-        }
 
         ScrollView {
             id: scroll
-            visible: d.installed !== false
             Layout.fillWidth: true; Layout.fillHeight: true
             contentWidth: availableWidth
             RowLayout {
@@ -138,22 +140,44 @@ Item {
                     Panel {
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: Theme.s2
-                            Rectangle {
+                            Item {
                                 Layout.alignment: Qt.AlignHCenter
-                                width: 84; height: 84; radius: 42; color: Theme.c.backgroundSecondary
-                                Text { anchors.centerIn: parent; text: (page.user.full_name || page.user.name || "?").charAt(0).toUpperCase(); color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: 36; font.weight: Font.Bold }
+                                width: 84; height: 84
+                                Rectangle {
+                                    id: avatarBg
+                                    anchors.fill: parent; radius: 42; color: Theme.c.backgroundSecondary
+                                    Text { visible: avatarImg.status !== Image.Ready; anchors.centerIn: parent; text: (page.user.full_name || page.user.name || "?").charAt(0).toUpperCase(); color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: 36; font.weight: Font.Bold }
+                                }
+                                Image { id: avatarImg; anchors.fill: parent; visible: false; source: page.user.icon ? "file://" + page.user.icon : ""; fillMode: Image.PreserveAspectCrop; cache: false; sourceSize: Qt.size(168, 168) }
+                                Rectangle { id: avatarMask; anchors.fill: parent; radius: 42; visible: false; layer.enabled: true }
+                                MultiEffect { anchors.fill: parent; visible: avatarImg.status === Image.Ready; source: avatarImg; maskEnabled: true; maskSource: avatarMask }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    enabled: (page.self || App.canAdmin) && !page.busy
+                                    onClicked: avatarFile.open()
+                                }
                             }
                             Text { Layout.alignment: Qt.AlignHCenter; text: page.user.full_name || page.user.name || ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
                             Label2 { Layout.alignment: Qt.AlignHCenter; text: (page.user.name || st.user || "") + " · UID " + d.uid }
                             Row {
                                 Layout.alignment: Qt.AlignHCenter; spacing: Theme.s2
                                 Pill { label: page.user.administrator ? "Administrator" : "Standard user"; c: Theme.c.accent }
-                                Pill { visible: page.self; label: "● Signed in"; c: Theme.c.positive }
+                                Pill { visible: (d.sessions || []).some(x => x.uid === d.uid); label: "● Signed in"; c: Theme.c.positive }
+                                Pill { visible: !!page.user.locked; label: "Locked"; c: Theme.c.negative }
+                            }
+                            Label2 { Layout.alignment: Qt.AlignHCenter; text: "Last sign-in " + page.ago(page.user.last_login) + (d.autologin === page.user.name ? " · signs in automatically" : "") }
+                            Flow {
+                                Layout.alignment: Qt.AlignHCenter; spacing: Theme.s2
+                                NxButton { text: "Picture…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: avatarFile.open() }
+                                NxButton { objectName: "changePassword"; text: "Password…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: passwordDialog.show() }
+                                NxButton { objectName: "editUser"; text: "Edit…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: editDialog.show() }
                             }
                             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.c.border; Layout.topMargin: Theme.s2 }
                             Repeater {
                                 model: [
                                     { icon: "key", name: "Password", value: "Always on", on: true },
+                                    { icon: "fingerprint", name: "Fingerprint", value: page.self ? ((page.fp.fingers || []).length ? (page.fp.fingers.length + (page.fp.fingers.length === 1 ? " finger" : " fingers")) : "Not set up") : (page.signin.fingerprint ? "On" : "Off"), on: !!page.signin.fingerprint && (!page.self || (page.fp.fingers || []).length > 0) },
+                                    { icon: "usb", name: "Security key", value: page.self ? ((d.keys || []).length ? d.keys.length + ((d.keys.length === 1) ? " key" : " keys") : "None") : (page.signin.security_key ? "On" : "Off"), on: !!page.signin.security_key && (!page.self || (d.keys || []).length > 0) },
                                     { icon: "face", name: "Face unlock", value: enr.face_samples ? (pol.face ? enr.face_samples + " samples" : "Off · " + enr.face_samples + " samples") : "Not set up", on: !!eff.face },
                                     { icon: "phone", name: "Phone Key", value: enr.phones ? (pol.phone_key ? enr.phones + (enr.phones === 1 ? " phone" : " phones") : "Off") : "No phone", on: !!eff.phone_key },
                                     { icon: "bluetooth", name: "Proximity", value: eff.proximity_wake ? "Wake only" : "Off", on: !!eff.proximity_wake },
@@ -170,6 +194,31 @@ Item {
                         }
                     }
                     Panel {
+                        objectName: "sessionsPanel"
+                        Title { text: "Signed in now" }
+                        Label2 { visible: (d.sessions || []).length === 0; text: "No sessions." }
+                        Repeater {
+                            model: d.sessions || []
+                            RowLayout {
+                                id: ses
+                                required property var modelData
+                                Layout.fillWidth: true; spacing: Theme.s2
+                                Rectangle { width: 8; height: 8; radius: 4; color: ses.modelData.active ? Theme.c.positive : Theme.c.textSecondary }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 0
+                                    Text { text: ses.modelData.user + (ses.modelData.uid === d.me ? " (you)" : ""); color: Theme.c.text; font.family: Theme.fontFamily }
+                                    Label2 { text: [ses.modelData.remote ? "remote " + ses.modelData.where : ses.modelData.where, ses.modelData.type, ses.modelData.active ? "active" : ses.modelData.state].filter(x => x).join(" · ") }
+                                }
+                                NxButton {
+                                    text: "Sign out"; variant: "danger"
+                                    enabled: (ses.modelData.uid === d.me || App.canAdmin) && !page.busy
+                                    onClicked: confirm.ask("Sign out " + ses.modelData.user, "Open apps in that session close without saving.", [], "Sign out", true, () => controller.signOut(ses.modelData.id, ses.modelData.uid))
+                                }
+                            }
+                        }
+                    }
+                    Panel {
+                        visible: page.installed
                         RowLayout {
                             Layout.fillWidth: true
                             Title { text: "Services"; Layout.fillWidth: true }
@@ -202,6 +251,7 @@ Item {
                         }
                     }
                     Panel {
+                        visible: page.installed
                         Title { text: "Recovery" }
                         Label2 {
                             Layout.fillWidth: true
@@ -238,6 +288,7 @@ Item {
                         Method {
                             iconName: "face"; iconColor: Theme.c.warning; switchName: "faceSwitch"
                             title: "Face unlock"
+                            visible: page.installed
                             detail: enr.face_samples ? [(page.camera ? page.camera.name : pol.camera || "camera"), page.camera ? (page.camera.ir ? "IR" : "RGB") : "", enr.face_samples + " samples", "match " + Number(pol.face_threshold || 0.42).toFixed(2)].filter(x => x).join(" · ") : "Not set up yet"
                             on: !!pol.face
                             canTurnOn: (enr.face_samples || 0) > 0
@@ -262,6 +313,7 @@ Item {
                         Method {
                             iconName: "phone"; iconColor: "#5AA9E6"; switchName: "phoneSwitch"
                             title: "Phone Key"
+                            visible: page.installed
                             detail: "Approve on your phone with fingerprint or PIN"
                             on: !!pol.phone_key
                             onToggled: v => controller.setMethod("phone_key", v)
@@ -274,6 +326,7 @@ Item {
                         Method {
                             iconName: "bluetooth"; iconColor: "#A38BF5"; switchName: "proximitySwitch"
                             title: "Bluetooth proximity"
+                            visible: page.installed
                             detail: "Wakes the screen when your phone is near. Never unlocks."
                             on: !!pol.proximity
                             canTurnOn: (enr.proximity_phones || 0) > 0
@@ -292,14 +345,110 @@ Item {
                         Method {
                             iconName: "send"; iconColor: Theme.c.accent; switchName: "remoteSwitch"
                             title: "Remote unlock"
+                            visible: page.installed
                             detail: "Tap Unlock in Nexus Phone Key. Each request is a fresh signed challenge."
                             on: !!pol.remote_unlock
                             canTurnOn: (enr.phones || 0) > 0
                             onToggled: v => controller.setMethod("remote_unlock", v)
                         }
+                        Method {
+                            iconName: "fingerprint"; iconColor: Theme.c.positive; switchName: "fingerprintSwitch"
+                            title: "Fingerprint"
+                            detail: !page.signin.fingerprint_available ? "Needs fprintd and libpam-fprintd" : page.self ? (page.fp.reader ? ((page.fp.fingers || []).length ? page.fp.fingers.length + " enrolled" : "Reader found · no fingers yet") : "No fingerprint reader found") : "Sign-in, lock screen and administrator prompts"
+                            on: !!page.signin.fingerprint
+                            canTurnOn: !!page.signin.fingerprint_available && App.canAdmin
+                            onToggled: v => controller.setSignInMethod("fingerprint", v)
+                            Flow {
+                                visible: page.self && !!page.fp.reader
+                                Layout.fillWidth: true; spacing: Theme.s2
+                                NxButton { objectName: "addFinger"; text: "Add finger"; iconName: "plus"; variant: (page.fp.fingers || []).length ? "secondary" : "primary"; enabled: !page.busy; onClicked: fingerDialog.show() }
+                                Repeater {
+                                    model: page.fp.fingers || []
+                                    NxButton {
+                                        required property var modelData
+                                        text: modelData.replace(/-/g, " ").replace(" finger", "") + "  ✕"
+                                        enabled: !page.busy
+                                        onClicked: confirm.ask("Remove fingerprint", "Removes " + modelData.replace(/-/g, " ") + ".", [], "Remove", true, () => controller.removeFinger(modelData))
+                                    }
+                                }
+                            }
+                            Label2 { visible: !page.self; text: "Each person enrols their own fingers when signed in." }
+                        }
+                        Method {
+                            iconName: "usb"; iconColor: "#E6A35A"; switchName: "securityKeySwitch"
+                            title: "Security key"
+                            detail: !page.signin.security_key_available ? "Needs libpam-u2f and pamu2fcfg" : "FIDO2 key with PIN or touch. Accounts without a key keep using the password."
+                            on: !!page.signin.security_key
+                            canTurnOn: !!page.signin.security_key_available && App.canAdmin
+                            onToggled: v => controller.setSignInMethod("security_key", v)
+                            Flow {
+                                visible: page.self && !!page.signin.security_key_available
+                                Layout.fillWidth: true; spacing: Theme.s2
+                                NxButton {
+                                    objectName: "addKey"; text: "Add key"; iconName: "plus"; variant: (d.keys || []).length ? "secondary" : "primary"; enabled: !page.busy
+                                    onClicked: confirm.ask("Add a security key", "Plug in the key and press OK, then touch it (and enter its PIN) when it blinks. You have 30 seconds.", [], "OK", false, () => controller.addSecurityKey())
+                                }
+                                Repeater {
+                                    model: d.keys || []
+                                    NxButton {
+                                        required property var modelData
+                                        text: "Key " + modelData.id + "  ✕"; enabled: !page.busy
+                                        onClicked: confirm.ask("Remove security key", "Key " + modelData.id + " can no longer sign in to " + (page.user.name || "") + ".", [], "Remove", true, () => controller.removeSecurityKey(modelData.index))
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Panel {
+                        visible: !page.installed
+                        RowLayout {
+                            spacing: Theme.s3
+                            NxIcon { name: "info"; size: 18 }
+                            Label2 { Layout.fillWidth: true; text: "Face unlock, Phone Key, Bluetooth proximity and remote unlock come with the nexus-auth package (sudo apt install nexus-auth)." }
+                        }
+                    }
+
+                    Panel {
+                        objectName: "rulesPanel"
+                        Title { text: "Password rules and sign-in" }
+                        GridLayout {
+                            Layout.fillWidth: true; columns: width > 640 ? 4 : 2; columnSpacing: Theme.s4; rowSpacing: Theme.s2
+                            enabled: App.canAdmin && !page.busy
+                            Label2 { text: "Minimum length" }
+                            SpinBox { id: minLen; from: 6; to: 64; value: page.signin.min_length || 8; editable: true }
+                            Label2 { text: "Character types" }
+                            SpinBox { id: minClasses; from: 0; to: 4; value: page.signin.min_classes === undefined ? 1 : page.signin.min_classes }
+                            Label2 { text: "Lock after failures" }
+                            SpinBox { id: lockAttempts; from: 0; to: 20; value: page.signin.lockout_attempts || 0; textFromValue: v => v === 0 ? "Never" : String(v) }
+                            Label2 { text: "Lock for (minutes)" }
+                            SpinBox { id: lockMinutes; from: 1; to: 1440; value: page.signin.lockout_minutes || 10; enabled: lockAttempts.value > 0; editable: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: Theme.s3
+                            Label2 { Layout.fillWidth: true; text: "Types: lowercase, uppercase, digits, symbols. Lockout applies to sign-in, sudo and the lock screen." + (page.signin.rules_available === false ? " Needs libpam-pwquality." : "") }
+                            NxButton {
+                                objectName: "saveRules"; text: "Save"; variant: "primary"; enabled: App.canAdmin && !page.busy
+                                onClicked: controller.savePolicy(minLen.value, minClasses.value, lockAttempts.value, lockMinutes.value)
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.c.border }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: Theme.s3
+                            Text { text: "Automatic sign-in"; color: Theme.c.text; font.family: Theme.fontFamily; Layout.fillWidth: true }
+                            ComboBox {
+                                objectName: "autologin"
+                                enabled: App.canAdmin && !page.busy
+                                model: ["Off"].concat((d.users || []).map(u => u.full_name || u.name))
+                                currentIndex: d.autologin ? 1 + (d.users || []).findIndex(u => u.name === d.autologin) : 0
+                                onActivated: i => controller.setAutologin(i === 0 ? "" : d.users[i - 1].name)
+                            }
+                        }
+                        Label2 { visible: !!d.autologin; text: "Anyone who turns on this computer gets " + d.autologin + "'s desktop. The lock screen still asks for the password."; color: Theme.c.warning; Layout.fillWidth: true }
+                    }
+
+                    Panel {
+                        visible: page.installed
                         Title { text: "Authorized devices" }
                         Label2 { visible: page.devices.length === 0; text: "No phones paired." }
                         Repeater {
@@ -335,6 +484,7 @@ Item {
                     }
 
                     Panel {
+                        visible: page.installed
                         RowLayout {
                             Layout.fillWidth: true
                             Title { text: "Sign-in history"; Layout.fillWidth: true }
@@ -362,7 +512,7 @@ Item {
         }
     }
 
-    Timer { interval: 5000; repeat: true; running: page.visible && d.installed === true && !phoneWizard.visible && !faceWizard.visible; onTriggered: if (!page.busy) controller.refresh() }
+    Timer { interval: 5000; repeat: true; running: page.visible && !phoneWizard.visible && !faceWizard.visible && !addUserDialog.visible && !editDialog.visible && !passwordDialog.visible && !fingerDialog.visible; onTriggered: if (!page.busy) controller.refresh() }
 
     // ================================================================ wizards
     component Wizard: Dialog {
@@ -780,6 +930,207 @@ Item {
                 }
             }
             RowLayout { Item { Layout.fillWidth: true } NxButton { text: "Close"; onClicked: restoreDialog.close() } }
+        }
+    }
+
+    // ================================================================ accounts
+    component Form: Dialog {
+        id: fd
+        default property alias body: col.data
+        property string heading
+        parent: Overlay.overlay; modal: true; anchors.centerIn: parent; width: 480; padding: Theme.s5
+        background: Rectangle { color: Theme.c.surface; radius: Theme.radius; border.color: Theme.c.border }
+        ColumnLayout { id: col; anchors.fill: parent; spacing: Theme.s3; Title { text: fd.heading; font.pixelSize: Theme.fontTitle } }
+    }
+    component Field: ColumnLayout {
+        property string label
+        default property alias input: holder.data
+        Layout.fillWidth: true; spacing: 4
+        Label2 { text: parent.label }
+        Item { id: holder; Layout.fillWidth: true; implicitHeight: childrenRect.height }
+    }
+    readonly property var usernameRe: /^[a-z_][a-z0-9_-]{0,31}$/
+
+    FileDialog {
+        id: avatarFile
+        title: "Choose a picture"
+        nameFilters: ["Pictures (*.png *.jpg *.jpeg *.webp *.bmp)"]
+        onAccepted: controller.setAvatar(selectedFile.toString())
+    }
+
+    Form {
+        id: addUserDialog
+        objectName: "addUserDialog"
+        heading: "Add user"
+        function show() { newFull.text = ""; newName.text = ""; newPass.text = ""; newPass2.text = ""; newAdmin.checked = false; newMust.checked = false; nameTouched = false; open() }
+        property bool nameTouched: false
+        readonly property bool nameOk: page.usernameRe.test(newName.text) && !(d.users || []).some(u => u.name === newName.text)
+        Field { label: "Full name"; NxTextField { id: newFull; width: parent.width; placeholderText: "Alex Doe"; onTextEdited: if (!addUserDialog.nameTouched) newName.text = text.trim().split(/\s+/)[0].toLowerCase().normalize("NFD").replace(/[^a-z0-9_-]/g, "") } }
+        Field { label: "User name"; NxTextField { id: newName; width: parent.width; invalid: text !== "" && !addUserDialog.nameOk; onTextEdited: addUserDialog.nameTouched = true } }
+        Label2 { visible: newName.text !== "" && !addUserDialog.nameOk; color: Theme.c.negative; text: (d.users || []).some(u => u.name === newName.text) ? "That name is taken." : "Lowercase letters, digits, - and _; start with a letter." }
+        Field { label: "Password"; NxTextField { id: newPass; width: parent.width; echoMode: TextInput.Password } }
+        Field { label: "Repeat password"; NxTextField { id: newPass2; width: parent.width; echoMode: TextInput.Password; invalid: text !== "" && text !== newPass.text } }
+        Label2 { visible: newPass.text.length > 0 && newPass.text.length < (page.signin.min_length || 8); text: "At least " + (page.signin.min_length || 8) + " characters."; color: Theme.c.warning }
+        CheckBox { id: newAdmin; text: "Administrator (can install software and change the system)" }
+        CheckBox { id: newMust; text: "Ask for a new password at the first sign-in" }
+        RowLayout {
+            Item { Layout.fillWidth: true }
+            NxButton { text: "Cancel"; onClicked: addUserDialog.close() }
+            NxButton {
+                objectName: "createUser"; text: "Add"; variant: "primary"
+                enabled: addUserDialog.nameOk && newPass.text.length >= (page.signin.min_length || 8) && newPass.text === newPass2.text && !page.busy
+                onClicked: { controller.createUser(newName.text, newFull.text.trim(), newAdmin.checked, newPass.text, newMust.checked); newPass.text = ""; newPass2.text = ""; addUserDialog.close() }
+            }
+        }
+    }
+
+    Form {
+        id: editDialog
+        objectName: "editDialog"
+        heading: "Edit " + (page.user.name || "")
+        readonly property var info: (d.info && d.info.name === page.user.name) ? d.info : ({})
+        function show(details) {
+            editFull.text = page.user.full_name || ""
+            editAdmin.checked = !!page.user.administrator
+            editGroups.chosen = (page.user.groups || []).filter(g => (d.groups_offered || []).includes(g))
+            editLocked.checked = !!page.user.locked
+            editExpires.text = ""
+            if (App.canAdmin && details !== false) controller.loadInfo()
+            open()
+        }
+        Connections {
+            target: editDialog
+            function onInfoChanged() { if (editDialog.info.name) { editLocked.checked = !!editDialog.info.locked; editExpires.text = page.isoDate(editDialog.info.expires) } }
+        }
+        Field { label: "Full name"; NxTextField { id: editFull; width: parent.width } }
+        ColumnLayout {
+            enabled: App.canAdmin
+            Layout.fillWidth: true; spacing: Theme.s2
+            CheckBox { id: editAdmin; text: "Administrator"; enabled: !page.self }
+            Label2 { text: "Groups" }
+            Flow {
+                id: editGroups
+                property var chosen: []
+                Layout.fillWidth: true; spacing: Theme.s2
+                Repeater {
+                    model: d.groups_offered || []
+                    CheckBox {
+                        required property string modelData
+                        text: modelData; checked: editGroups.chosen.includes(modelData)
+                        onToggled: editGroups.chosen = checked ? editGroups.chosen.concat([modelData]) : editGroups.chosen.filter(g => g !== modelData)
+                    }
+                }
+            }
+            RowLayout {
+                spacing: Theme.s3
+                CheckBox { id: editLocked; text: "Locked (can't sign in)"; enabled: !page.self }
+                Item { Layout.fillWidth: true }
+                Label2 { text: "Expires" }
+                NxTextField { id: editExpires; Layout.preferredWidth: 130; placeholderText: "never"; enabled: !page.self; invalid: text !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(text) }
+            }
+            RowLayout {
+                visible: (editDialog.info.failures || 0) > 0
+                spacing: Theme.s3
+                Label2 { text: editDialog.info.failures + " failed sign-ins"; color: Theme.c.warning; Layout.fillWidth: true }
+                NxButton { text: "Clear"; enabled: !page.busy; onClicked: controller.resetFailures() }
+            }
+        }
+        Label2 { visible: !App.canAdmin; text: "Only your name can be changed without an administrator."; Layout.fillWidth: true }
+        RowLayout {
+            NxButton {
+                objectName: "deleteUser"; text: "Delete account…"; variant: "danger"
+                visible: App.canAdmin && !page.self; enabled: !page.busy
+                onClicked: { editDialog.close(); deleteDialog.open() }
+            }
+            Item { Layout.fillWidth: true }
+            NxButton { text: "Cancel"; onClicked: editDialog.close() }
+            NxButton {
+                objectName: "saveUser"; text: "Save"; variant: "primary"
+                enabled: !page.busy && !editExpires.invalid
+                onClicked: { controller.updateUser(editFull.text.trim(), editAdmin.checked, editGroups.chosen, editLocked.checked, editExpires.text); editDialog.close() }
+            }
+        }
+    }
+    function isoDate(text) {
+        if (!text) return ""
+        const t = new Date(text + " 12:00")
+        return isNaN(t) ? text : Qt.formatDate(t, "yyyy-MM-dd")
+    }
+
+    Form {
+        id: deleteDialog
+        heading: "Delete " + (page.user.name || "") + "?"
+        Label2 { Layout.fillWidth: true; text: "The account can no longer sign in, and its sign-in methods stop working." + ((d.sessions || []).some(x => x.uid === d.uid) ? " Sign its sessions out first." : "") }
+        CheckBox { id: delHome; text: "Also delete " + (page.user.home || "the home folder") + " and everything in it" }
+        RowLayout {
+            Item { Layout.fillWidth: true }
+            NxButton { text: "Cancel"; onClicked: deleteDialog.close() }
+            NxButton { text: delHome.checked ? "Delete account and files" : "Delete account"; variant: "danger"; enabled: !page.busy; onClicked: { controller.deleteUser(delHome.checked); delHome.checked = false; deleteDialog.close() } }
+        }
+    }
+
+    Form {
+        id: passwordDialog
+        objectName: "passwordDialog"
+        heading: page.self ? "Change your password" : "Set a password for " + (page.user.name || "")
+        function show() { pwCurrent.text = ""; pwNew.text = ""; pwNew2.text = ""; pwMust.checked = !page.self; open() }
+        Field { visible: page.self; label: "Current password"; NxTextField { id: pwCurrent; width: parent.width; echoMode: TextInput.Password } }
+        Field { label: "New password"; NxTextField { id: pwNew; width: parent.width; echoMode: TextInput.Password } }
+        Field { label: "Repeat new password"; NxTextField { id: pwNew2; width: parent.width; echoMode: TextInput.Password; invalid: text !== "" && text !== pwNew.text } }
+        CheckBox { id: pwMust; visible: !page.self; text: "Ask for a new password at the next sign-in" }
+        Label2 { Layout.fillWidth: true; text: page.self ? "Your keyring and saved passwords keep working; other devices need the new password." : "Their keyring (saved Wi-Fi and website passwords) won't open with the new password until they change it back or reset it." }
+        RowLayout {
+            Item { Layout.fillWidth: true }
+            NxButton { text: "Cancel"; onClicked: passwordDialog.close() }
+            NxButton {
+                text: "Change"; variant: "primary"
+                enabled: pwNew.text.length > 0 && pwNew.text === pwNew2.text && (!page.self || pwCurrent.text.length > 0) && !page.busy
+                onClicked: {
+                    if (page.self) controller.changeOwnPassword(pwCurrent.text, pwNew.text)
+                    else controller.setPassword(pwNew.text, pwMust.checked)
+                    pwCurrent.text = ""; pwNew.text = ""; pwNew2.text = ""
+                    passwordDialog.close()
+                }
+            }
+        }
+    }
+
+    Form {
+        id: fingerDialog
+        heading: "Add a fingerprint"
+        readonly property var en: d.enroll || ({})
+        property bool started: false
+        function show() { started = false; open() }
+        onVisibleChanged: if (!visible) started = false
+        Connections {
+            target: fingerDialog
+            function onEnChanged() { if (fingerDialog.started && !fingerDialog.en.finger && fingerDialog.visible) fingerDialog.close() }
+        }
+        Field {
+            label: "Finger"
+            ComboBox {
+                id: fingerPick; width: parent.width; enabled: !fingerDialog.started
+                model: (d.fingers || []).filter(f => !(page.fp.fingers || []).includes(f))
+                displayText: (currentText || "").replace(/-/g, " ")
+            }
+        }
+        Label2 {
+            Layout.fillWidth: true
+            text: !fingerDialog.started ? "Press Start, then touch the reader again and again, lifting your finger each time." :
+                  fingerDialog.en.stage === "failed" ? "Not saved: " + (fingerDialog.en.message || "try again") :
+                  fingerDialog.en.stage === "enroll-stage-passed" ? "Good. Lift and touch again." :
+                  fingerDialog.en.stage === "enroll-retry-scan" || fingerDialog.en.stage === "enroll-swipe-too-short" || fingerDialog.en.stage === "enroll-finger-not-centered" ? "Try again: put the finger flat on the reader." :
+                  "Touch the reader…"
+            color: fingerDialog.en.stage === "failed" ? Theme.c.negative : Theme.c.text
+        }
+        RowLayout {
+            Item { Layout.fillWidth: true }
+            NxButton { text: "Close"; onClicked: fingerDialog.close() }
+            NxButton {
+                text: fingerDialog.en.stage === "failed" ? "Try again" : "Start"; variant: "primary"
+                enabled: fingerPick.currentText !== "" && (!fingerDialog.started || fingerDialog.en.stage === "failed") && !(page.busy && !fingerDialog.started)
+                onClicked: { fingerDialog.started = true; controller.enrollFinger(fingerPick.currentText) }
+            }
         }
     }
 }

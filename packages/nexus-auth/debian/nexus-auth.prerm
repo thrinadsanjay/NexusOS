@@ -9,6 +9,11 @@ if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
     fi
 fi
 
+# Security-key and lockout profiles (off unless turned on in Users & Sign-in).
+if [ "$1" = "remove" ]; then
+    pam-auth-update --package --remove nexusos-u2f nexusos-faillock nexusos-faillock-notify || true
+fi
+
 #DEBHELPER#
 
 exit 0

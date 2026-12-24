@@ -13,7 +13,7 @@ import time
 from typing import Any
 
 from nexus_center.base import ModuleController
-from nexus_core import agent_client, auth_client, logs, settings
+from nexus_core import accounts, agent_client, auth_client, logs, settings
 from nexus_core.errors import NexusError
 from PySide6.QtCore import Slot
 
@@ -25,7 +25,8 @@ UNIT_FOR = {
 
 
 def _users() -> list[dict[str, Any]]:
-    return [u.model_dump() for u in settings.users()]
+    """People's accounts with what AccountsService shows (locked, picture, last sign-in)."""
+    return [{**u.model_dump(), **accounts.details(u.uid)} for u in settings.users()]
 
 
 class Controller(ModuleController):
@@ -50,6 +51,14 @@ class Controller(ModuleController):
             check=[],
             backups=[],
             logs="",
+            sessions=[],
+            autologin="",
+            signin={},
+            fingerprints={},
+            keys=[],
+            info={},
+            groups_offered=list(accounts.OPTIONAL_GROUPS),
+            fingers=list(accounts.FINGERS),
         )
 
     # ------------------------------------------------------------ loading
@@ -57,12 +66,21 @@ class Controller(ModuleController):
         return {} if self._uid == os.getuid() else {"uid": self._uid}
 
     def _load(self) -> dict[str, Any]:
+        users = _users()
         out: dict[str, Any] = {
             "installed": auth_client.installed(),
-            "users": _users(),
+            "users": users,
             "uid": self._uid,
             "pam": auth_client.pam_state(),
+            "sessions": accounts.sessions(),
+            "autologin": accounts.autologin_user(),
+            "signin": accounts.read_policy(),
         }
+        if self._uid == os.getuid():
+            me = next((u for u in users if u["uid"] == self._uid), None)
+            if me:
+                out["fingerprints"] = accounts.fingerprints(me["name"])
+                out["keys"] = accounts.u2f_keys(me["name"], me["home"])
         if not out["installed"]:
             return out
         out["status"] = auth_client.call("status", self._args())
@@ -371,3 +389,176 @@ class Controller(ModuleController):
             if on
             else "Password only on the sign-in and lock screens",
         )
+
+    # ============================================================ accounts (Phase 6)
+    def _name(self) -> str:
+        return next((u["name"] for u in self.data.get("users", []) if u["uid"] == self._uid), "")
+
+    def _admin(self, op: str, params: dict[str, Any], label: str, then=None) -> None:
+        self._change(lambda: agent_client.call(op, params, label=label), label, then)
+
+    @Slot(str, str, bool, str, bool)
+    def createUser(self, name: str, full_name: str, administrator: bool, password: str, must_change: bool) -> None:
+        params = {"name": name.strip(), "full_name": full_name, "administrator": administrator,
+                  "password": password, "must_change": must_change}  # fmt: skip
+        self._admin("users.create", params, f"Created {name.strip()}", lambda r: self.selectUser(int(r["uid"])))
+
+    @Slot(str, bool, "QVariantList", bool, str)
+    def updateUser(self, full_name: str, administrator: bool, groups: list, locked: bool, expires: str) -> None:
+        user = next((u for u in self.data.get("users", []) if u["uid"] == self._uid), None)
+        if not user:
+            return
+        params: dict[str, Any] = {"name": user["name"]}
+        if full_name != user.get("full_name", ""):
+            params["full_name"] = full_name
+        if administrator != user.get("administrator"):
+            params["administrator"] = administrator
+        offered = set(accounts.OPTIONAL_GROUPS)
+        if {g for g in groups if g in offered} != {g for g in user.get("groups", []) if g in offered}:
+            params["groups"] = [str(g) for g in groups if g in offered]
+        info = self.data.get("info") or {}
+        if info.get("name") == user["name"]:
+            if locked != bool(info.get("locked")):
+                params["locked"] = locked
+            if expires != _iso(info.get("expires", "")):
+                params["expires"] = expires
+        if len(params) == 1:
+            return
+        if self._uid == os.getuid() and set(params) == {"name", "full_name"}:
+            self._change(lambda: accounts.set_own(self._uid, "SetRealName", full_name), "Name changed")
+            return
+        self._admin("users.update", params, f"Changed {user['name']}", lambda _r: self.loadInfo())
+
+    @Slot()
+    def loadInfo(self) -> None:
+        """Lock, expiry and failed sign-ins (needs an administrator; asked when Edit opens)."""
+        name = self._name()
+        if name:
+            self.run(lambda: agent_client.call("users.info", {"name": name}, label="Show account details"),
+                     lambda r: self.set(info=r))  # fmt: skip
+
+    @Slot(str, str)
+    def changeOwnPassword(self, current: str, new: str) -> None:
+        self.run(lambda: accounts.change_own_password(current, new),
+                 lambda _r: self.toast.emit("success", "Password changed"), label="Change password")  # fmt: skip
+
+    @Slot(str, bool)
+    def setPassword(self, password: str, must_change: bool) -> None:
+        name = self._name()
+        self._admin("users.password", {"name": name, "password": password, "must_change": must_change},
+                    f"Password set for {name}")  # fmt: skip
+
+    @Slot(bool)
+    def deleteUser(self, remove_home: bool) -> None:
+        name = self._name()
+
+        def done(_r: Any) -> None:
+            self._uid = os.getuid()
+            self.refresh()
+
+        self._admin("users.delete", {"name": name, "remove_home": remove_home}, f"Deleted {name}", done)
+
+    @Slot()
+    def resetFailures(self) -> None:
+        name = self._name()
+        self._admin("users.reset_failures", {"name": name}, "Failed sign-ins cleared", lambda _r: self.loadInfo())
+
+    @Slot(str)
+    def setAvatar(self, url: str) -> None:
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt, QUrl
+        from PySide6.QtGui import QImage
+
+        path = QUrl(url).toLocalFile() or url
+        image = QImage(path)
+        if image.isNull():
+            self.toast.emit("error", "That file isn't a picture")
+            return
+        side = min(image.width(), image.height())
+        image = image.copy((image.width() - side) // 2, (image.height() - side) // 2, side, side)
+        image = image.scaled(256, 256, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        data = QByteArray()
+        buf = QBuffer(data)
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        image.save(buf, "PNG")
+        png = bytes(data.data())
+        if self._uid == os.getuid():
+            from pathlib import Path
+
+            cache = Path.home() / ".cache" / "nexus-center" / "avatar.png"  # AccountsService copies it
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(png)
+            self._change(lambda: accounts.set_own(self._uid, "SetIconFile", str(cache)), "Picture changed")
+        else:
+            import base64
+
+            self._admin("users.avatar", {"name": self._name(), "image": base64.b64encode(png).decode()},
+                        "Picture changed")  # fmt: skip
+
+    @Slot(str, int)
+    def signOut(self, session: str, uid: int) -> None:
+        if uid == os.getuid():
+            self._change(lambda: accounts.terminate_own_session(session), "Signed out")
+        else:
+            self._admin("sessions.terminate", {"session": session}, "Signed out")
+
+    @Slot(str)
+    def setAutologin(self, name: str) -> None:
+        self._admin("login.autologin", {"name": name},
+                    f"Automatic sign-in: {name}" if name else "Automatic sign-in off")  # fmt: skip
+
+    @Slot(int, int, int, int)
+    def savePolicy(self, min_length: int, min_classes: int, attempts: int, minutes: int) -> None:
+        params = {"min_length": min_length, "min_classes": min_classes, "lockout_attempts": attempts,
+                  "lockout_minutes": minutes}  # fmt: skip
+        self._admin("auth.policy", params, "Password rules saved")
+
+    @Slot(str, bool)
+    def setSignInMethod(self, method: str, on: bool) -> None:
+        if method in ("fingerprint", "security_key"):
+            names = {"fingerprint": "Fingerprint", "security_key": "Security key"}
+            self._admin("auth.methods", {"method": method, "enabled": on}, f"{names[method]} {'on' if on else 'off'}")
+
+    @Slot(str)
+    def enrollFinger(self, finger: str) -> None:
+        self.set(enroll={"finger": finger, "stage": "start"})
+
+        def work(emit, cancel) -> Any:
+            accounts.enroll_finger(finger, emit)
+            return None, self._load()
+
+        def done(pair) -> None:
+            self.set(enroll={}, **pair[1])
+            self.toast.emit("success", "Fingerprint saved")
+
+        def failed(message: str, hint: str) -> None:
+            self.set(enroll={"finger": finger, "stage": "failed", "message": hint or message})
+
+        self.run(work, done, on_error=failed, progress=lambda e: self.set(enroll={"finger": finger, **e}),
+                 label="Enroll fingerprint")  # fmt: skip
+
+    @Slot(str)
+    def removeFinger(self, finger: str) -> None:
+        name = self._name()
+        self._change(lambda: accounts.delete_finger(name, finger), "Fingerprint removed")
+
+    @Slot()
+    def addSecurityKey(self) -> None:
+        user = next((u for u in self.data.get("users", []) if u["uid"] == os.getuid()), None)
+        if user:
+            self._change(lambda: accounts.register_u2f(user["name"], user["home"]), "Security key added")
+
+    @Slot(int)
+    def removeSecurityKey(self, index: int) -> None:
+        user = next((u for u in self.data.get("users", []) if u["uid"] == os.getuid()), None)
+        if user:
+            self._change(lambda: accounts.remove_u2f(user["name"], user["home"], index), "Security key removed")
+
+
+def _iso(chage_date: str) -> str:
+    """chage prints 'Jan 31, 2027' (LC_ALL=C); the dialog uses 2027-01-31."""
+    if not chage_date:
+        return ""
+    try:
+        return time.strftime("%Y-%m-%d", time.strptime(chage_date, "%b %d, %Y"))
+    except ValueError:
+        return chage_date
