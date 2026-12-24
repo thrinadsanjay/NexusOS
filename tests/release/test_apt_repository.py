@@ -128,8 +128,26 @@ def test_nexusos_repository_never_replaces_ubuntu_packages():
     # every NexusOS binary package is in the pinned list, and the publisher allows the same names
     names = own["Package"].split()
     builder = (ROOT / "scripts" / "release" / "build-apt-repo.sh").read_text()
-    for pkg in ("nexusos-desktop", "nexus-cli", "python3-nexus-core", "plymouth-theme-nexusos"):
-        assert pkg in names or any(n.endswith("*") and pkg.startswith(n[:-1]) for n in names)
+    allowed = [
+        n for line in builder.splitlines() if line.strip().endswith(") ;;") and "nexus" in line
+        for n in line.strip()[: -len(") ;;")].split("|")
+    ]  # fmt: skip
+
+    def matches(pkg: str, patterns: list[str]) -> bool:
+        return pkg in patterns or any(n.endswith("*") and pkg.startswith(n[:-1]) for n in patterns)
+
+    # every binary package built from packages/*/debian/control (except Ubuntu's rebuilt calamares)
+    built = [
+        line.split(":", 1)[1].strip()
+        for control in (ROOT / "packages").glob("*/debian/control")
+        if control.parts[-3] != "calamares"
+        for line in control.read_text().splitlines()
+        if line.startswith("Package:")
+    ]
+    assert len(built) >= 19
+    for pkg in built:
+        assert matches(pkg, names), f"{pkg} is missing from nexusos.pref"
+        assert matches(pkg, allowed), f"{pkg} is missing from build-apt-repo.sh"
     assert "is not a NexusOS package" in builder
     assert "etc/apt/preferences.d/nexusos.pref" in (KEYRING / "debian" / "rules").read_text()
 

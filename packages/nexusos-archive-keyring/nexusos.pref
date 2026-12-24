@@ -5,6 +5,6 @@ Package: *
 Pin: origin "thrinadsanjay.github.io"
 Pin-Priority: 100
 
-Package: nexusos-* nexus-cli python3-nexus-core plymouth-theme-nexusos calamares-settings-nexusos
+Package: nexusos-* nexus-cli python3-nexus-core plymouth-theme-nexusos calamares-settings-nexusos nexus-auth nexus-browser nexus-files nexus-media nexus-software nexus-tasks nexus-updates
 Pin: origin "thrinadsanjay.github.io"
 Pin-Priority: 500

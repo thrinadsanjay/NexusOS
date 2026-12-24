@@ -117,6 +117,7 @@ for deb in "$debs"/*.deb; do
         # NexusOS's own packages only (the same names as nexusos.pref): Ubuntu packages,
         # security updates included, come from Ubuntu
         nexusos-*|nexus-cli|python3-nexus-core|plymouth-theme-nexusos|calamares-settings-nexusos) ;;
+        nexus-auth|nexus-browser|nexus-files|nexus-media|nexus-software|nexus-tasks|nexus-updates) ;;
         *) die "$name is not a NexusOS package: the NexusOS repository carries only NexusOS's own packages" ;;
     esac
     mkdir -p "$apt/pool/$suite/main/$name"

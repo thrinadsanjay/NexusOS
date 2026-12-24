@@ -21,8 +21,9 @@ checkout is readable without relabelling host files. Not supported: rootless Doc
 runners or Kubernetes pods without privileged containers, ARM machines.
 
 ```bash
-scripts/package/build-in-container.sh          # build/debs: the 11 NexusOS packages
-iso/production/build.sh                        # build/iso: nexusos-1.0.0-rc1-<date>-amd64.iso (+ .sha256, .manifest)
+scripts/package/build-in-container.sh          # build/debs: every NexusOS package
+scripts/package/build-calamares.sh             # build/debs: Ubuntu's Calamares + the NexusOS installer patches
+iso/production/build.sh                        # build/iso: nexusos-2.0.0-rc1-<date>-amd64.iso (+ .sha256, .manifest)
 ```
 
 Needs Docker with `--privileged` (the build chroots into the new root filesystem and mounts
