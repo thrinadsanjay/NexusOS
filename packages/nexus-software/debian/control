@@ -1,0 +1,48 @@
+Source: nexus-software
+Section: admin
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-software
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-nexus-core,
+         nexusos-management-agent,
+         python3-yaml,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtdbus,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript
+Recommends: appstream, kde-cli-tools
+Suggests: flatpak, snapd
+Description: Nexus Software (software centre for NexusOS)
+ Find, install and remove applications. One card per app, with a choice of
+ source where the same app is offered more than once: the Ubuntu archive and
+ the NexusOS repository through APT (always on), and Flathub and the Snap
+ Store, which stay off until turned on in Sources. Nexus Applications
+ (self-hosted container apps) are listed and open in the Command Center.
+ .
+ Every change is simulated first and confirmed with the full list of added
+ and removed packages. APT changes go through the NexusOS admin helper with
+ a fixed set of typed operations; Flatpak apps are installed per user and
+ snaps through snapd, which asks for authorization itself. It never adds
+ repositories or PPAs.

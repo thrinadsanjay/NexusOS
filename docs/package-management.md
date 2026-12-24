@@ -38,15 +38,16 @@ are front-ends over one backend (`nexus_core.packages`); the terminal (`apt`, `a
 | Lock detection (`/proc/locks`) and agent lock refusal | **Tested** |
 | Authorization: the user's sudo rights (`nexus-admin`; NOPASSWD, password box or denied) | **Tested** with sudo-rs and sudo 1.9 (real installs) |
 | Socket transport with polkit (`org.nexusos.agent.packages.manage`) | Fail-closed **tested** (`NEXUSOS_ADMIN_TRANSPORT=agent`) |
-| Snap / Flatpak management | Unsupported; Flatpak is opt-in (`sudo apt install flatpak plasma-discover-backend-flatpak`) |
+| Snap / Flatpak management | Nexus Software: Flathub (per user) and the Snap Store, both off until turned on in its Sources |
 | Firmware updates (fwupd) | `fwupd` installed; managed with `fwupdmgr` (Command Center support planned) |
 
 ## Discover and other graphical tools
 
 Ubuntu Software is not part of Kubuntu/NexusOS, and **the NexusOS image does not install
-Plasma Discover or Flatpak**: the Command Center Software Center manages APT packages through
-the user's sudo rights, firmware updates use `fwupd`, and Flatpak (with Discover's Flatpak
-backend) stays an explicit opt-in. `packagekit` stays because Plasma components depend on it.
+Plasma Discover, Flatpak or snapd**. Apps are installed with [Nexus Software](nexus-software.md),
+which uses APT by default and offers Flathub and the Snap Store as opt-in sources; the Command
+Center Software Center manages individual APT packages and repositories, and firmware updates
+use `fwupd`. `packagekit` stays because Plasma components depend on it.
 
 ## CLI
 

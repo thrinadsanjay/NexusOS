@@ -1,0 +1,5 @@
+nexus-software (1.0.0~rc2) UNRELEASED; urgency=medium
+
+  * Initial release: Nexus Software, the NexusOS software centre (NexusOS 1.0.0-rc2).
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Thu, 24 Dec 2026 12:00:00 +0000

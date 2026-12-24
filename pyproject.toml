@@ -1,7 +1,7 @@
 # Repository-level tool configuration (the installable Python project lives in packages/nexus-cli).
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "command-center/tests", "desktop-apps/nexus-media/tests", "desktop-apps/nexus-browser/tests"]
+testpaths = ["tests", "command-center/tests", "desktop-apps/nexus-media/tests", "desktop-apps/nexus-browser/tests", "desktop-apps/nexus-software/tests"]
 addopts = "-ra"
 markers = [
     "slow: builds packages or images",
@@ -43,4 +43,4 @@ ignore = [
 extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["nexus_cli", "nexus_media", "nexus_browser", "tests"]
+known-first-party = ["nexus_cli", "nexus_media", "nexus_browser", "nexus_software", "tests"]

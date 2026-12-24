@@ -48,6 +48,7 @@ packages:
     - plasma-systemmonitor
     - partitionmanager
     - filelight
+    - appstream  # app catalogue (DEP-11) for Nexus Software
     # Fonts (design tokens: Inter UI, JetBrains Mono)
     - fonts-inter
     - fonts-jetbrains-mono
@@ -57,11 +58,12 @@ packages:
     - cups
     - print-manager
   notes:
-    - "Discover and Flatpak are not installed: the Command Center Software Center manages APT packages."
-    - "Flatpak stays an opt-in: sudo apt install flatpak plasma-discover-backend-flatpak"
+    - "Discover is not installed: Nexus Software installs apps (APT; Flathub and the Snap Store are off until turned on in its Sources)."
+    - "Flatpak and snapd are not preinstalled; Nexus Software offers to install them when the user turns the source on."
     - "The default browser is Nexus Browser (nexus-browser, below). Firefox in the archive is a transitional package for the Firefox snap, so it is not preinstalled."
 nexusos_packages:
   - nexusos-theme
   - nexusos-desktop
   - nexus-media
   - nexus-browser
+  - nexus-software

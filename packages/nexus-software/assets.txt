@@ -1,0 +1,5 @@
+desktop-apps/nexus-software/pyproject.toml               pyproject.toml
+desktop-apps/nexus-software/nexus_software               nexus_software
+desktop-apps/nexus-software/qml                          qml
+desktop-apps/nexus-software/org.nexusos.Software.desktop org.nexusos.Software.desktop
+branding/icons/nexus-software.svg                        nexus-software.svg

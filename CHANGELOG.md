@@ -91,6 +91,17 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Software (`nexus-software`), the NexusOS software centre: one card per app with a choice
+  of source (version, size, sandboxing and how it updates), categories, search, screenshots,
+  star ratings and an Installed list. APT (Ubuntu and the NexusOS repository) is always on;
+  Flathub and the Snap Store stay off until turned on in Sources, which installs `flatpak` or
+  `snapd` through the same confirmed APT plan. Nexus Applications are listed and open in the
+  Command Center. Every install and removal is simulated first and confirmed with the full list
+  of package changes; APT changes go through the admin helper's typed operations (re-planned and
+  checked by the helper), Flatpak apps are installed per user and snaps through snapd's own
+  authorization. Removal offers "also remove settings and data" separately, and Flatpak and Snap
+  permissions are shown before installing. It never adds repositories or PPAs, and screenshots
+  and ratings (one anonymous request, cached for a week) can be turned off.
 - Nexus Browser (`nexus-browser`), the NexusOS web browser, replaces Falkon in the desktop image:
   Qt WebEngine with a QML interface in the NexusOS design. DuckDuckGo search by default (Google,
   Bing, Brave, Startpage, Ecosia, Wikipedia selectable); horizontal or vertical tabs with

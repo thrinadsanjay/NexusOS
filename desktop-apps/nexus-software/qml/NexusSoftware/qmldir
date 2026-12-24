@@ -1,0 +1,12 @@
+module NexusSoftware
+singleton Theme 1.0 Theme.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml
+Button2 1.0 Button2.qml
+Toggle 1.0 Toggle.qml
+SearchField 1.0 SearchField.qml
+AppIcon 1.0 AppIcon.qml
+HexLogo 1.0 HexLogo.qml
+Chip 1.0 Chip.qml
+Stars 1.0 Stars.qml
+Card 1.0 Card.qml
