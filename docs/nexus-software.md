@@ -38,6 +38,20 @@ D-Bus, network; high-risk ones are marked).
 Removing an app offers "Also remove its settings and data" as a separate choice (APT: `purge`,
 planned and confirmed again; Flatpak: `--delete-data`; Snap: `purge`).
 
+## In the Command Center
+
+The Command Center's Software Center embeds the same interface and controller (no copy): its
+Apps, Installed and Sources tabs are Nexus Software, without the app's own sidebar (categories
+appear as a row of pills). Password requests go to the Command Center's password box, and
+Nexus Applications open on the Command Center's Applications page. The remaining tabs are the
+Command Center's own: Updates, History, Repositories (signed NexusOS repositories) and
+Packages (every APT package with dependencies, Purge, and an Installed list).
+
+`nexusos-command-center` depends on `nexus-software`. If it is missing anyway, the Software
+Center says so and shows only the package tabs. The QML type `NexusSoftware.Backend` is
+registered before the Command Center's QML engine starts; the controller is created the first
+time the page is opened.
+
 ## Privacy
 
 Screenshots come from the app's AppStream metadata, and star ratings are one anonymous request

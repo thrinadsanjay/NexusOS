@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import NexusSoftware
+import NexusSoftware.Backend
 
 // Asks for the user's own password for the NexusOS admin helper. The password is handed to
 // the authentication prompt once and never stored.

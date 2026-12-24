@@ -1,12 +1,35 @@
-"""Software Center: APT/dpkg through nexus_core.packages (queries) and the agent (changes)."""
+"""Software Center: the Nexus Software app catalogue (embedded), plus APT/dpkg packages,
+updates, history and repositories through nexus_core.packages (queries) and the agent (changes)."""
 
 from __future__ import annotations
 
 import json
+import logging
 
 from nexus_center.base import ModuleController
 from nexus_core import activity, agent_client, notifications, packages
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QObject, QUrl, Slot
+from PySide6.QtQml import qmlEngine
+
+log = logging.getLogger(__name__)
+
+
+def _software_backend(toast):
+    """Nexus Software's controller, registered for QML; None when nexus-software is missing."""
+    try:
+        from nexus_software import service
+        from nexus_software.app import qml_dir
+    except ImportError:
+        return None, ""
+    if not service.registered():  # the Command Center registers it at startup (nexus_center.app)
+        return None, ""
+    try:
+        backend = service.backend()
+    except Exception:  # a broken catalogue must not take the APT tabs down with it
+        log.exception("Nexus Software could not start")
+        return None, ""
+    backend.toast.connect(toast)
+    return backend, str(qml_dir())
 
 
 class Controller(ModuleController):
@@ -26,6 +49,24 @@ class Controller(ModuleController):
             op={"running": False, "percent": 0, "phase": "", "log": ""},
             agent=agent_client.available(),
         )
+        self._software, self._software_qml = _software_backend(self.toast)
+        self.set(software=bool(self._software))
+
+    @Slot(QObject, result=str)
+    def attachSoftware(self, item: QObject) -> str:
+        """Prepare the page's QML engine for Nexus Software (import path, theme icons) and
+        return the URL of its view, or "" when it is not installed."""
+        if not self._software:
+            return ""
+        engine = qmlEngine(item)
+        if engine is None:
+            return ""
+        from nexus_software.service import add_theme_icons
+
+        if self._software_qml not in engine.importPathList():
+            engine.addImportPath(self._software_qml)
+        add_theme_icons(engine)
+        return QUrl.fromLocalFile(self._software_qml + "/SoftwareView.qml").toString()
 
     @Slot()
     def refresh(self) -> None:

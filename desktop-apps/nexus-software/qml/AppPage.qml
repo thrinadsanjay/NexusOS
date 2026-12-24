@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import NexusSoftware
+import NexusSoftware.Backend
 
 Item {
     id: page

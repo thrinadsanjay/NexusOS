@@ -1,4 +1,5 @@
 import QtQuick
+import NexusSoftware.Backend
 
 // The app's AppStream icon (cached PNG), else its theme icon, else a coloured letter tile.
 Item {
@@ -18,7 +19,7 @@ Item {
         smooth: true
         asynchronous: true
         source: root.source !== "" ? root.source
-              : (root.iconName !== "" && typeof App !== "undefined" && App.hasIcon(root.iconName) ? "image://theme/" + root.iconName : "")
+              : (root.iconName !== "" && Software.hasIcon(root.iconName) ? "image://theme/" + root.iconName : "")
     }
     Rectangle {
         anchors.fill: parent

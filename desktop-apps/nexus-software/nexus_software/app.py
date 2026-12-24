@@ -45,8 +45,7 @@ def nexusos_dark() -> bool:
 
 
 def make_app_object():
-    from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
-    from PySide6.QtGui import QIcon
+    from PySide6.QtCore import Property, QObject, Signal
 
     class AppInfo(QObject):
         changed = Signal()
@@ -58,38 +57,7 @@ def make_app_object():
 
         dark = Property(bool, lambda self: self._dark, notify=changed)
 
-        @Slot(str, result=bool)
-        def hasIcon(self, name: str) -> bool:
-            return bool(name) and QIcon.hasThemeIcon(name)
-
-        logo = Property(
-            str, lambda self: QUrl.fromLocalFile(str(icon_path())).toString() if icon_path().name else "", constant=True
-        )
-
     return AppInfo()
-
-
-def make_theme_provider():
-    from PySide6.QtCore import QSize
-    from PySide6.QtGui import QIcon, QPixmap
-    from PySide6.QtQuick import QQuickImageProvider
-
-    class ThemeIcons(QQuickImageProvider):
-        """image://theme/<name>: icons from the desktop icon theme (AppStream stock icons)."""
-
-        def __init__(self) -> None:
-            super().__init__(QQuickImageProvider.ImageType.Pixmap)
-
-        def requestPixmap(self, name: str, size, requested: QSize) -> QPixmap:
-            px = 128 if not requested.isValid() or requested.width() <= 0 else requested.width()
-            icon = QIcon.fromTheme(name)
-            pm = icon.pixmap(px, px) if not icon.isNull() else QPixmap()
-            if size is not None and not pm.isNull():
-                size.setWidth(pm.width())
-                size.setHeight(pm.height())
-            return pm
-
-    return ThemeIcons()
 
 
 def make_handover(app_info, raise_window):
@@ -132,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from nexus_software.service import Software
+    from nexus_software.service import add_theme_icons, register_qml
 
     app = QGuiApplication(sys.argv[:1])
     app.setOrganizationName("NexusOS")
@@ -154,13 +122,11 @@ def main(argv: list[str] | None = None) -> int:
     qInstallMessageHandler(on_message)
 
     info = make_app_object()
-    software = Software()
+    software = register_qml()
     engine = QQmlApplicationEngine()
-    engine.addImageProvider("theme", make_theme_provider())
+    add_theme_icons(engine)
     engine.addImportPath(str(qml_dir()))
-    ctx = engine.rootContext()
-    ctx.setContextProperty("App", info)
-    ctx.setContextProperty("Software", software)
+    engine.rootContext().setContextProperty("App", info)  # Theme reads App.dark
     engine.load(QUrl.fromLocalFile(str(qml_dir() / "Main.qml")))
     if not engine.rootObjects():
         sys.stderr.write("\n".join(warnings) + "\nnexus-software: the window could not be created\n")

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import NexusSoftware
+import NexusSoftware.Backend
 
 // Confirmation before any change: every package added, upgraded or removed is listed.
 Popup {

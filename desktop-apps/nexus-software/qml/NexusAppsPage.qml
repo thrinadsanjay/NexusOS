@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import NexusSoftware
+import NexusSoftware.Backend
 
 ListPage {
     title: "Nexus Applications"
@@ -32,7 +33,7 @@ ListPage {
                         Chip { visible: modelData.experimental; text: "Experimental"; tint: Theme.c.warning }
                         Item { Layout.fillWidth: true }
                         Button2 { implicitHeight: 28; iconName: modelData.installed ? "external" : "download"; text: modelData.installed ? "Manage" : "Install"
-                            onClicked: Software.openNexusApp(modelData.id) }
+                            onClicked: win.openNexus(modelData.id) }
                     }
                 }
             }

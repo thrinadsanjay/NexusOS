@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import NexusSoftware
+import NexusSoftware.Backend
 
 // Progress of the running install/remove (and its result until dismissed).
 Rectangle {

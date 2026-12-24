@@ -40,6 +40,84 @@ def _core():
         return None
 
 
+def logo_url() -> str:
+    from pathlib import Path
+
+    from PySide6.QtCore import QUrl
+
+    for p in (
+        Path("/usr/share/icons/hicolor/scalable/apps/nexus-software.svg"),
+        Path(__file__).resolve().parents[3] / "branding/icons/nexus-software.svg",
+    ):
+        if p.exists():
+            return QUrl.fromLocalFile(str(p)).toString()
+    return ""
+
+
+_BACKEND: Software | None = None
+_OPTIONS: dict[str, bool] = {"own_password_prompt": True, "load": True}
+_REGISTERED = False
+
+
+def register_qml_type(own_password_prompt: bool = True, load: bool = True) -> None:
+    """Make ``import NexusSoftware.Backend`` provide the singleton ``Software``. Call before the
+    QML engine starts (registering types later breaks Qt's type registry); the controller itself
+    is created when QML first uses it."""
+    global _REGISTERED
+    _OPTIONS.update(own_password_prompt=own_password_prompt, load=load)
+    if _REGISTERED:
+        return
+    from PySide6.QtQml import qmlRegisterSingletonType
+
+    qmlRegisterSingletonType(Software, "NexusSoftware.Backend", 1, 0, "Software", lambda _engine: backend())
+    _REGISTERED = True
+
+
+def registered() -> bool:
+    return _REGISTERED
+
+
+def backend() -> Software:
+    """The process-wide Software controller (created on first use)."""
+    global _BACKEND
+    if _BACKEND is None:
+        from PySide6.QtQml import QQmlEngine
+
+        _BACKEND = Software(**_OPTIONS)
+        QQmlEngine.setObjectOwnership(_BACKEND, QQmlEngine.ObjectOwnership.CppOwnership)  # Python owns it
+    return _BACKEND
+
+
+def register_qml(own_password_prompt: bool = True, load: bool = True) -> Software:
+    """Standalone app: register the QML type and create the controller now."""
+    register_qml_type(own_password_prompt, load)
+    return backend()
+
+
+def add_theme_icons(engine) -> None:
+    """``image://theme/<name>``: icons from the desktop icon theme, for AppStream stock icons."""
+    if engine.imageProvider("theme") is not None:
+        return
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon, QPixmap
+    from PySide6.QtQuick import QQuickImageProvider
+
+    class ThemeIcons(QQuickImageProvider):
+        def __init__(self) -> None:
+            super().__init__(QQuickImageProvider.ImageType.Pixmap)
+
+        def requestPixmap(self, name: str, size, requested: QSize) -> QPixmap:
+            px = 128 if not requested.isValid() or requested.width() <= 0 else requested.width()
+            icon = QIcon.fromTheme(name)
+            pm = icon.pixmap(px, px) if not icon.isNull() else QPixmap()
+            if size is not None and not pm.isNull():
+                size.setWidth(pm.width())
+                size.setHeight(pm.height())
+            return pm
+
+    engine.addImageProvider("theme", ThemeIcons())
+
+
 def human_size(n: float | int | None) -> str:
     if not n:
         return ""
@@ -60,7 +138,9 @@ class Software(QObject):
     authRequested = Signal("QVariantMap")
     _call = Signal(object)
 
-    def __init__(self, parent: QObject | None = None, load: bool = True) -> None:
+    def __init__(self, parent: QObject | None = None, load: bool = True, own_password_prompt: bool = True) -> None:
+        """*own_password_prompt*: False when a host (the Command Center) already answers the admin
+        helper's password requests with its own box."""
         super().__init__(parent)
         self._call.connect(self._run_on_main)
         self._apps: dict[str, catalog.App] = {}
@@ -84,7 +164,7 @@ class Software(QObject):
         self._auth_event = threading.Event()
         self._apt_installed: dict[str, str] = {}
         core = _core()
-        if core:
+        if core and own_password_prompt:
             core[2].set_password_provider(self._ask_password)
         if load:
             self.reload()
@@ -140,6 +220,14 @@ class Software(QObject):
         }
 
     sources = Property("QVariantMap", _get_sources, notify=changed)
+    logo = Property(str, lambda self: logo_url(), constant=True)
+
+    @Slot(str, result=bool)
+    def hasIcon(self, name: str) -> bool:
+        """True if the desktop icon theme has *name* (AppStream stock icons)."""
+        from PySide6.QtGui import QIcon
+
+        return bool(name) and QIcon.hasThemeIcon(name)
 
     # ------------------------------------------------------------------ catalogue
     @Slot()

@@ -102,6 +102,10 @@ All notable changes to NexusOS are documented here. The format follows
   authorization. Removal offers "also remove settings and data" separately, and Flatpak and Snap
   permissions are shown before installing. It never adds repositories or PPAs, and screenshots
   and ratings (one anonymous request, cached for a week) can be turned off.
+- The Command Center's Software Center embeds Nexus Software (same interface and controller):
+  Apps, Installed and Sources tabs, followed by its own Updates, History, Repositories and a new
+  Packages tab (the package search with dependencies, Purge and an Installed list, which
+  replaces the old "Search & browse" and "Installed" tabs).
 - Nexus Browser (`nexus-browser`), the NexusOS web browser, replaces Falkon in the desktop image:
   Qt WebEngine with a QML interface in the NexusOS design. DuckDuckGo search by default (Google,
   Bing, Brave, Startpage, Ecosia, Wikipedia selectable); horizontal or vertical tabs with

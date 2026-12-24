@@ -486,3 +486,51 @@ def test_window_smoke(tmp_path):
     assert report["apps"] == len(fixtures.APPS) and report["view"] == "app"
     assert report["qml_warnings"] == [], report["qml_warnings"]
     assert (tmp_path / "shot.png").stat().st_size > 10_000
+
+
+# ------------------------------------------------------------------ Command Center (embedded)
+def test_command_center_controller_without_registration(monkeypatch):
+    """The Software Center's package tabs work when Nexus Software is missing or not registered."""
+    from nexus_center.app import load_controller_class, register_optional_qml
+
+    from nexus_software import service
+
+    monkeypatch.setattr(service, "_REGISTERED", False)
+    meta = {"id": "packages", "dir": str(REPO / "command-center/modules/packages"), "controller": "controller.py"}
+    software_backend = load_controller_class(meta).__init__.__globals__["_software_backend"]
+    assert software_backend(lambda *a: None) == (None, "")
+
+    monkeypatch.setitem(sys.modules, "nexus_software.service", None)  # import fails like a missing package
+    register_optional_qml()  # must not raise
+
+
+@pytest.mark.skipif(not shutil.which("xvfb-run"), reason="needs xvfb-run")
+def test_command_center_embeds_nexus_software(tmp_path):
+    """Every Command Center page loads without QML warnings with the app catalogue embedded."""
+    lists, icons = fixtures.write_dep11(tmp_path / "data", with_icons=False)
+    (tmp_path / "cfg/nexusos").mkdir(parents=True)
+    (tmp_path / "cfg/nexusos/software.json").write_text('{"online_extras": false}')  # no network in tests
+    env = dict(
+        os.environ,
+        QT_QPA_PLATFORM="offscreen",
+        NEXUS_SOFTWARE_DEP11=str(lists),
+        NEXUS_SOFTWARE_ICONS=str(icons),
+        XDG_CACHE_HOME=str(tmp_path / "c"),
+        XDG_CONFIG_HOME=str(tmp_path / "cfg"),
+        PYTHONPATH=os.pathsep.join(
+            str(REPO / p) for p in ("command-center/backend", "command-center/frontend", "desktop-apps/nexus-software")
+        ),
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "nexus_center", "--smoke"],
+        capture_output=True,
+        text=True,
+        timeout=240,
+        env=env,
+        check=False,
+    )
+    out = proc.stdout
+    assert "{" in out, proc.stderr[-2000:]
+    report = json.loads(out[out.index("{") :])
+    assert report["qml_warnings"] == [], report["qml_warnings"]
+    assert "page:packages" in report["timings_ms"]

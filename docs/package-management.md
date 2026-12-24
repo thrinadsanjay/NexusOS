@@ -45,9 +45,9 @@ are front-ends over one backend (`nexus_core.packages`); the terminal (`apt`, `a
 
 Ubuntu Software is not part of Kubuntu/NexusOS, and **the NexusOS image does not install
 Plasma Discover, Flatpak or snapd**. Apps are installed with [Nexus Software](nexus-software.md),
-which uses APT by default and offers Flathub and the Snap Store as opt-in sources; the Command
-Center Software Center manages individual APT packages and repositories, and firmware updates
-use `fwupd`. `packagekit` stays because Plasma components depend on it.
+which uses APT by default and offers Flathub and the Snap Store as opt-in sources. The Command
+Center's Software Center shows the same app catalogue (Apps, Installed, Sources) and adds the
+package-level tabs: Updates, History, Repositories and Packages. Firmware updates use `fwupd`. `packagekit` stays because Plasma components depend on it.
 
 ## CLI
 
