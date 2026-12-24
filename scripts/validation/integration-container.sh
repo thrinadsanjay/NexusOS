@@ -4,7 +4,7 @@
 #   scripts/validation/integration-container.sh [DEB_DIR] [--image ubuntu:26.04]
 #
 # Covers, against the real distribution packages (no mocks):
-#   * install of python3-nexus-core, nexusos-management-agent, nexusos-command-center,
+#   * install of python3-nexus-core, nexusos-management-agent, nexusos-command-center, nexus-software,
 #     nexus-cli, nexusos-gateway (+ NGINX), nexusos-branding, nexusos-defaults
 #   * management agent: unknown ops / invalid input rejected, non-root caller denied when
 #     polkit cannot authorize (fail closed), real `apt install` with progress events,
@@ -52,7 +52,7 @@ apt-get update -qq
 
 # ------------------------------------------------------------------ install
 apt-get install -y -qq /debs/python3-nexus-core_*.deb /debs/nexusos-management-agent_*.deb \
-    /debs/nexusos-command-center_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
+    /debs/nexusos-command-center_*.deb /debs/nexus-software_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
     /debs/nexusos-branding_*.deb /debs/nexusos-defaults_*.deb curl python3-paramiko >/tmp/install.log 2>&1 \
     || { tail -30 /tmp/install.log; fail "package installation"; }
 pass "installed core, agent, command center, CLI, gateway (+nginx), branding, defaults"
