@@ -1,0 +1,49 @@
+Source: nexus-tasks
+Section: admin
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-tasks
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         nexus-software,
+         python3-psutil,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtdbus,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript
+Recommends: nexusos-desktop,
+            systemd,
+            pkexec,
+            procps,
+            pciutils
+Description: Nexus Tasks (the NexusOS task manager)
+ See what is running and end what isn't responding. Processes are grouped
+ by app, with background and system processes listed apart, and show CPU,
+ memory and disk use. Performance shows 60-second graphs for the CPU (and
+ each logical processor), memory, every disk, network adapter and GPU.
+ .
+ App history counts CPU time and disk traffic per app. Startup apps turns
+ sign-in programs on or off for you alone. Users shows who is signed in;
+ Services starts, stops and restarts systemd services. Changes that need an
+ administrator go through polkit, which asks for a password. Ctrl+Shift+Esc
+ opens it in Plasma.

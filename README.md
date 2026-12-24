@@ -51,6 +51,7 @@ real Plasma session/hardware · **Planned** · **Unsupported**.
 | Storage (inventory, SMART via agent, mount, guarded format via UDisks2) | Implemented; format **Experimental** (mocked by design) |
 | Network (NetworkManager, DNS, routes, diagnostics, checkpoint rollback) | Implemented; rollback **Experimental** |
 | Files app (tabs, Quick access, details pane, trash, archives, network places, phones) and the Command Center's Files page (KIO, Baloo) | Implemented; app tested on 26.04 (unit, installed package, screenshots) |
+| Nexus Tasks (processes by app, performance graphs, app history, startup apps, users, systemd services; Ctrl+Shift+Esc) | Implemented; tested on 26.04 (unit, installed package, screenshots); polkit prompts need the VM |
 | Nexus AI (Ollama models, streaming native chat) | Implemented; real Ollama **Experimental** |
 | Notifications, security, logs and activity history | Implemented |
 | Embedded terminal / Dolphin / web UIs inside the window | Planned |
@@ -135,7 +136,7 @@ nexus dev …  nexus cloud status  nexus infra …
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Command Center](docs/command-center.md) · [Nexus Media](docs/nexus-media.md) · [Nexus Browser](docs/nexus-browser.md) · [Nexus Software](docs/nexus-software.md) · [Nexus Updates](docs/nexus-updates.md) · [Files](docs/nexus-files.md) · [Sign-in methods](docs/nexus-auth.md) ·
+[Architecture](docs/architecture.md) · [Command Center](docs/command-center.md) · [Nexus Media](docs/nexus-media.md) · [Nexus Browser](docs/nexus-browser.md) · [Nexus Software](docs/nexus-software.md) · [Nexus Updates](docs/nexus-updates.md) · [Files](docs/nexus-files.md) · [Nexus Tasks](docs/nexus-tasks.md) · [Sign-in methods](docs/nexus-auth.md) ·
 [Package management](docs/package-management.md) · [SSH Connections](docs/ssh-workspace.md) ·
 [Gateway](docs/gateway.md) · [Application platform](docs/application-platform.md) ·
 [Security](docs/security.md) · [Performance](docs/performance.md) ·

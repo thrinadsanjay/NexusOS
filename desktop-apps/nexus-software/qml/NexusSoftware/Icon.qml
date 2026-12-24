@@ -105,7 +105,18 @@ Item {
         eject: '<path d="M5 15 12 6l7 9z"/><path d="M5 19h14"/>',
         hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
         send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
-        newWindow: '<rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 9h4M19 7v4"/>'
+        newWindow: '<rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 9h4M19 7v4"/>',
+        pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+        rocket: '<path d="M12 15 9 12c1.5-5 4.5-8 10-9-1 5.5-4 8.5-9 10z"/><path d="M9 12H5l2-4h4M12 15v4l4-2v-4M6 18c-1 1-1.5 2.5-1.5 2.5S6 20 7 19"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+        cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+        memory: '<rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 10v4M11 10v4M15 10v4M6 17v3M18 17v3"/>',
+        gpu: '<rect x="2" y="6" width="20" height="11" rx="2"/><circle cx="9" cy="11.5" r="3"/><path d="M15 9.5h4M15 13.5h4M5 17v3"/>',
+        endTask: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+        wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>',
+        ethernet: '<rect x="4" y="5" width="16" height="12" rx="1.5"/><path d="M8 17v3h8v-3M8 9v3M11 9v3M14 9v3"/>',
+        gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 13 4-4"/>'
     })
     Image {
         anchors.fill: parent

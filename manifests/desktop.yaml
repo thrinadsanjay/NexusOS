@@ -69,4 +69,5 @@ nexusos_packages:
   - nexus-software
   - nexus-updates
   - nexus-files
+  - nexus-tasks
   - nexus-auth

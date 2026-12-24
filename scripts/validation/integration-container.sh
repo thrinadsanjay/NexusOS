@@ -5,7 +5,7 @@
 #
 # Covers, against the real distribution packages (no mocks):
 #   * install of python3-nexus-core, nexusos-management-agent, nexusos-command-center, nexus-software, nexus-updates, nexus-files,
-#     nexus-cli, nexusos-gateway (+ NGINX), nexusos-branding, nexusos-defaults
+#     nexus-tasks, nexus-cli, nexusos-gateway (+ NGINX), nexusos-branding, nexusos-defaults
 #   * management agent: unknown ops / invalid input rejected, non-root caller denied when
 #     polkit cannot authorize (fail closed), real `apt install` with progress events,
 #     dpkg lock detection, audit log written
@@ -52,7 +52,7 @@ apt-get update -qq
 
 # ------------------------------------------------------------------ install
 apt-get install -y -qq /debs/python3-nexus-core_*.deb /debs/nexusos-management-agent_*.deb \
-    /debs/nexusos-command-center_*.deb /debs/nexus-software_*.deb /debs/nexus-updates_*.deb /debs/nexus-files_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
+    /debs/nexusos-command-center_*.deb /debs/nexus-software_*.deb /debs/nexus-updates_*.deb /debs/nexus-files_*.deb /debs/nexus-tasks_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
     /debs/nexusos-branding_*.deb /debs/nexusos-defaults_*.deb curl python3-paramiko >/tmp/install.log 2>&1 \
     || { tail -30 /tmp/install.log; fail "package installation"; }
 pass "installed core, agent, command center, CLI, gateway (+nginx), branding, defaults"
@@ -280,6 +280,16 @@ r = json.load(open("/tmp/files.json"))
 assert r["ok"] and not r["qml_warnings"], r
 PY
 pass "Files: every view opens on 26.04 PySide6 with no QML warnings"
+
+# ------------------------------------------------------------------ Nexus Tasks
+su alice -c "QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/alice-run nexus-tasks --smoke --smoke-seconds 1" >/tmp/tasks.json 2>/tmp/tasks.err \
+    || { tail -20 /tmp/tasks.err; fail "nexus-tasks failed"; }
+python3 - <<"PY"
+import json
+r = json.load(open("/tmp/tasks.json"))
+assert r["ok"] and not r["qml_warnings"] and r["processes"] > 0, r
+PY
+pass "Nexus Tasks: opens on 26.04 PySide6 and psutil, lists processes, no QML warnings"
 
 # ------------------------------------------------------------------ desktop metapackage
 apt-get install -y -qq --simulate /debs/*.deb >/tmp/sim.log 2>&1 || { tail -20 /tmp/sim.log; fail "full set dependency resolution"; }

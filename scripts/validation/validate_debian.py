@@ -37,6 +37,7 @@ PACKAGES = (
     "nexus-software",
     "nexus-updates",
     "nexus-files",
+    "nexus-tasks",
     "nexus-auth",
     "nexusos-defaults",
     "nexusos-gateway",
@@ -176,6 +177,12 @@ EXPECTED_PATHS = {
         "./usr/share/applications/org.nexusos.Files.desktop",
         "./usr/share/nexus-files/qml/Main.qml",
         "./usr/share/nexus-files/qml/FilePane.qml",
+    ],
+    "nexus-tasks": [
+        "./usr/bin/nexus-tasks",
+        "./usr/share/applications/org.nexusos.Tasks.desktop",
+        "./usr/share/nexus-tasks/qml/Main.qml",
+        "./usr/share/nexus-tasks/qml/ProcessesPage.qml",
     ],
     "nexus-auth": [
         "./usr/lib/x86_64-linux-gnu/security/pam_nexus.so",

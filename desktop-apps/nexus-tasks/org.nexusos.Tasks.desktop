@@ -1,0 +1,27 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nexus Tasks
+GenericName=Task Manager
+Comment=See and end running apps, check performance, startup apps and services
+Exec=nexus-tasks
+TryExec=nexus-tasks
+Icon=nexus-tasks
+Terminal=false
+Categories=Qt;System;Monitor;
+Keywords=task manager;processes;performance;cpu;memory;end task;kill;startup;services;systemd;nexus;
+StartupWMClass=nexus-tasks
+X-KDE-Shortcuts=Ctrl+Shift+Esc
+Actions=performance;startup;services;
+
+[Desktop Action performance]
+Name=Performance
+Exec=nexus-tasks --page performance
+
+[Desktop Action startup]
+Name=Startup apps
+Exec=nexus-tasks --page startup
+
+[Desktop Action services]
+Name=Services
+Exec=nexus-tasks --page services

@@ -21,6 +21,18 @@ All notable changes to NexusOS are documented here. The format follows
   password always works. PAM files are backed up, validated and restorable (`nexus-auth-pam`),
   and services, logs, devices, revocation and sign-in history are shown on the page. See
   `docs/nexus-auth.md`.
+- **Nexus Tasks** (`nexus-tasks`): the NexusOS task manager. Ctrl+Shift+Esc opens it.
+  - Processes grouped by app (from the systemd app unit, or the desktop entry's Exec), plus
+    background and system processes, with CPU, memory and disk use.
+  - End task, end process tree, priority, and open file location. Processes are matched by PID
+    and start time.
+  - Performance: 60-second graphs for the CPU (and each logical processor), memory, disks,
+    network adapters and GPUs.
+  - App history, startup apps (per-user overrides only), users and sign-out, and systemd
+    services (system and your own).
+  - Anything needing an administrator goes through polkit (systemd/logind D-Bus calls,
+    `pkexec kill|renice` with numeric arguments).
+  See `docs/nexus-tasks.md`.
 - **Files** (`nexus-files`): the NexusOS file manager. It replaces Dolphin as the default for
   folders; Dolphin stays installed under its own name.
   - Tabs, breadcrumbs, search, and a command bar.

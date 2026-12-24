@@ -91,7 +91,7 @@ def test_nexusos_icons_exist_and_are_installed():
              if line and not line.startswith("#")) if "|" in v]  # fmt: skip
     assert len(icons) == 5
     assets = (REPO / "packages/nexusos-desktop/assets.txt").read_text()
-    for icon in [*icons, "nexus-files"]:  # nexus-files: the Files app's icon, also shipped here
+    for icon in [*icons, "nexus-files", "nexus-tasks"]:  # the Files and Tasks icons ship here too
         assert (REPO / f"branding/icons/{icon}.svg").is_file(), icon
         assert f"branding/icons/{icon}.svg" in assets
 
