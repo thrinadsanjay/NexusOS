@@ -106,7 +106,7 @@ face unlock is never used for administrator prompts (`sudo`, polkit).
 
 ### Bluetooth proximity
 
-The app advertises 16 bytes of BLE service data (UUID `6e657875-736f-5320-7068-6f6e656b6579`):
+The app advertises 12 bytes of BLE service data (in the scan response; the advertisement carries the service UUID) (UUID `6e657875-736f-5320-7068-6f6e656b6579`):
 an HMAC of the current 30-second window, keyed with a secret shared during pairing and kept
 encrypted by authd. The MAC address is ignored. A matching phone is shown as *near* with
 its signal strength and can wake the screen. Proximity alone never unlocks or signs in.
@@ -160,6 +160,12 @@ with `[redacted]`.
 | HTTPS requests | 120 a minute per address; private addresses only |
 | Challenges | 60 s, single use |
 | Signed requests | ±90 s clock window; nonces never reused |
+
+## The Android app
+
+The source is in `phone-key/android`; see [phone-key/README.md](../phone-key/README.md). CI builds a debug APK
+(workflow *Nexus Phone Key (Android)*) and checks the app's protocol code against vectors generated from
+authd itself.
 
 ## Tests
 

@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "authentication", "tests"
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 
-from auth_fixtures import FakePwd, Phone  # noqa: E402
+from auth_fixtures import FakePwd, Phone, decode_qr  # noqa: E402
 from nexus_auth import server as server_mod  # noqa: E402
 from nexus_auth import service as service_mod  # noqa: E402
 from nexus_auth.audit import AuditLog  # noqa: E402
@@ -102,8 +102,12 @@ def test_add_phone_wizard_end_to_end(ctl, authd):
         {"action": "allow", "port": 47820, "proto": "tcp", "from_lan_only": True},
     ) in ctl.agent_calls
 
+    # the code the phone gets (QR or Copy code) is exactly what authd issued
+    ctl.copyPairingCode()  # no clipboard in a headless test process: must not crash
+    qr = decode_qr(ctl.pairingCode())
+    assert qr["u"] == "alice" and qr["fp"] == svc.pc_id and qr["p"] == 47820
     phone = Phone("Pixel 8")
-    reply = svc.phone_pair(SERVICE, phone.pair_body(_qr_payload(svc), True), "192.168.1.20")
+    reply = svc.phone_pair(SERVICE, phone.pair_body(qr, True), "192.168.1.20")
     ctl.pollPairing()
     assert ctl.data["pairing"]["state"] == "confirm"
     assert ctl.data["pairing"]["code"] == reply["code"]  # the same 6 digits as on the phone

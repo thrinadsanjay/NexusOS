@@ -494,6 +494,7 @@ Item {
                     Label2 { visible: !!phoneWizard.p.firewall; text: "Firewall: " + (phoneWizard.p.firewall || ""); color: Theme.c.warning; Layout.fillWidth: true }
                     Label2 { text: "PC: " + (st.pc_name || "") + (phoneWizard.p.pc_id ? " · SHA-256 " + phoneWizard.p.pc_id.slice(0, 11).toUpperCase().match(/.{1,2}/g).join(":") + "…" : ""); Layout.fillWidth: true }
                     NxButton { visible: phoneWizard.p.state === "expired" || phoneWizard.p.state === "failed"; text: "New code"; onClicked: controller.startPairing() }
+                    NxButton { visible: phoneWizard.p.state === "waiting"; text: "Copy code"; onClicked: controller.copyPairingCode() }
                 }
             }
             Item { Layout.fillHeight: true }

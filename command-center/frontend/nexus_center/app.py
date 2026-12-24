@@ -926,7 +926,12 @@ def main(argv: list[str] | None = None) -> int:
     warnings: list[str] = []
     from PySide6.QtCore import QtMsgType, qInstallMessageHandler
 
+    # Qt-internal timing noise when a headless run stops mid-animation; not a QML problem.
+    benign = ("QUnifiedTimer::stopAnimationDriver: driver is not running",)
+
     def handler(mode: QtMsgType, _context: object, message: str) -> None:
+        if message in benign:
+            return
         if mode in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg):
             warnings.append(message)
         sys.stderr.write(message + "\n") if os.environ.get("NEXUS_CENTER_DEBUG") else None

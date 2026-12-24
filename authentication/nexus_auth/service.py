@@ -36,6 +36,8 @@ LOGIN_WAIT = 30.0  # sign-in screen: empty password -> wait this long for face o
 REMOTE_GRANT_TTL = 30.0
 PROXIMITY_FRESH = 20.0
 PROXIMITY_WINDOW = 30  # seconds per rotating BLE identifier
+# 12 bytes: a 128-bit service UUID plus the token must fit a 31-byte legacy BLE scan response.
+PROXIMITY_TOKEN_BYTES = 12
 REQUEST_SKEW = 90.0
 PAM_SERVICES = {"sddm": "login", "kde-fingerprint": "lock", "nexus-auth-test": "lock"}
 SERVICE_USER = "nexus-auth"
@@ -506,7 +508,7 @@ class AuthService:
             token = bytes.fromhex(token_hex)
         except (ValueError, TypeError):
             return None
-        if len(token) != 16 or not isinstance(rssi, int) or not -127 <= rssi <= 20:
+        if len(token) != PROXIMITY_TOKEN_BYTES or not isinstance(rssi, int) or not -127 <= rssi <= 20:
             return None
         window = int(self.clock() // PROXIMITY_WINDOW)
         for device in self.devices.all():
@@ -746,7 +748,9 @@ def request_message(method: str, path: str, device_id: str, ts: str, nonce: str,
 
 
 def proximity_token(secret: bytes, window: int) -> bytes:
-    return hmac.new(secret, b"nexus-proximity" + struct.pack(">Q", window), hashlib.sha256).digest()[:16]
+    return hmac.new(secret, b"nexus-proximity" + struct.pack(">Q", window), hashlib.sha256).digest()[
+        :PROXIMITY_TOKEN_BYTES
+    ]
 
 
 def _json(data: Any) -> bytes:

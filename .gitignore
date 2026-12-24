@@ -12,6 +12,7 @@
 
 pkg/
 src/
+!phone-key/android/app/src/
 
 # --- NexusOS build artefacts (never committed) ---
 /build/

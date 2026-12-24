@@ -1,6 +1,6 @@
 """nexus-proximity: Bluetooth LE scanning for paired phones (BlueZ over D-Bus).
 
-A paired phone advertises 16 bytes of service data under ``SERVICE_UUID``: an HMAC of the
+A paired phone advertises 12 bytes of service data under ``SERVICE_UUID``: an HMAC of the
 current 30-second window keyed with a secret shared at pairing. The MAC address is ignored
 (phones randomize it and anyone can copy it). This service only reports what it hears to
 nexus-authd, which holds the secrets, matches the identifier and marks the phone "near".
@@ -25,12 +25,12 @@ REPORT_EVERY = 5.0  # seconds between reports for the same identifier
 
 
 def token_from_service_data(service_data: dict[str, Any]) -> str | None:
-    """Pull our 16-byte identifier out of BlueZ's ServiceData dict (uuid -> bytes)."""
+    """Pull our 12-byte identifier out of BlueZ's ServiceData dict (uuid -> bytes)."""
     for uuid, value in (service_data or {}).items():
         if str(uuid).lower() != SERVICE_UUID:
             continue
         data = bytes(value)
-        if len(data) == 16:
+        if len(data) == 12:
             return data.hex()
     return None
 

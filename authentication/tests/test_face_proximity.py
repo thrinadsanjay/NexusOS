@@ -172,14 +172,14 @@ def test_proximity_reporter_parses_and_deduplicates():
 
     now = [0.0]
     rep = proximity.Reporter(A(), clock=lambda: now[0])
-    data = {proximity.SERVICE_UUID: bytes(range(16)), "0000180f-0000-1000-8000-00805f9b34fb": b"\x64"}
+    data = {proximity.SERVICE_UUID: bytes(range(12)), "0000180f-0000-1000-8000-00805f9b34fb": b"\x64"}
     assert rep.seen(data, -60) is True
     assert rep.seen(data, -60) is False  # within REPORT_EVERY
     now[0] = 10
     assert rep.seen(data, -60) is True
     assert rep.seen(data, -100) is False  # too weak
     assert rep.seen({proximity.SERVICE_UUID: b"short"}, -50) is False
-    assert calls[0] == ("proximity_seen", {"token": bytes(range(16)).hex(), "rssi": -60})
+    assert calls[0] == ("proximity_seen", {"token": bytes(range(12)).hex(), "rssi": -60})
     assert rep.wanted() is True
 
 

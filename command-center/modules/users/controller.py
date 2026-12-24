@@ -188,12 +188,30 @@ class Controller(ModuleController):
                     break
                 time.sleep(0.25)
             started = auth_client.call("pair_start")
+            self._qr_text = started["qr"]
             return {
                 "pairing": {**started["session"], "firewall": firewall_note, "pc_id": status.get("pc_id", "")},
                 "qr": auth_client.qr_matrix(started["qr"]),
             }
 
         self.run(work, lambda d: self.set(**d), label="Add phone")
+
+    @Slot()
+    def copyPairingCode(self) -> None:
+        """For phones without Google Play services: the same one-time code as the QR, to paste.
+
+        Like the QR code it expires in 5 minutes and still needs the 6-digit confirmation here.
+        """
+        from PySide6.QtGui import QGuiApplication
+
+        app = QGuiApplication.instance()
+        if self.pairingCode() and isinstance(app, QGuiApplication):
+            app.clipboard().setText(self.pairingCode())
+            self.toast.emit("success", "Pairing code copied; it expires in 5 minutes")
+
+    @Slot(result=str)
+    def pairingCode(self) -> str:
+        return getattr(self, "_qr_text", "")
 
     @Slot()
     def pollPairing(self) -> None:
@@ -221,6 +239,7 @@ class Controller(ModuleController):
 
     @Slot()
     def cancelPairing(self) -> None:
+        self._qr_text = ""
         sid = (self.data.get("pairing") or {}).get("id")
         self.set(pairing={}, qr=[])
         if sid:

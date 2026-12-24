@@ -265,11 +265,11 @@ su alice -c "QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/alice-run nexus-cent
 python3 - <<"PY"
 import json
 r = json.load(open("/report/benchmark-container.json"))
-assert len(r["modules"]) == 14, r["modules"]
+assert len(r["modules"]) == 15 and "users" in r["modules"], r["modules"]
 assert not r["qml_warnings"], r["qml_warnings"]
 print("startup %s ms, idle RSS %s MiB, idle CPU %s %%, threads %s" % (r["startup_to_window_ms"], r["idle_rss_mib"], r["idle_cpu_percent"], r["threads"]))
 PY
-pass "Command Center: starts headless on 26.04 PySide6, 14 modules load, no QML warnings (Docker/Ollama absent)"
+pass "Command Center: starts headless on 26.04 PySide6, 15 modules load (incl. Users & Sign-in), no QML warnings (Docker/Ollama absent)"
 
 # ------------------------------------------------------------------ desktop metapackage
 apt-get install -y -qq --simulate /debs/*.deb >/tmp/sim.log 2>&1 || { tail -20 /tmp/sim.log; fail "full set dependency resolution"; }
