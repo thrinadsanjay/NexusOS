@@ -67,6 +67,9 @@ notes: `docs/release-notes-2.0.md`.
   (`scripts/validation/accounts-container.sh`).
 
 ### Fixed
+- Cloud Desktop: xrdp sessions now start KDE Plasma on X11. Install (and Update, for existing
+  installations) writes a NexusOS `/etc/xrdp/startwm.sh` running `startplasma-x11`; the original
+  is kept as `startwm.sh.nexusos-orig` and used if Plasma X11 is missing.
 - A page whose Python code fails to load (e.g. the Command Center and python3-nexus-core from
   different builds) showed a blank page: it now shows the reason, with Retry.
 - Compiled QML is cached per content (`~/.cache/nexusos/qmlcache/<hash>`), so a package built

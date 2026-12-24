@@ -55,8 +55,23 @@ class HostPlan(BaseModel):
         return bool(self.packages or self.xrdp_loopback or self.docker_host_loopback or self.docker_port_isolation)
 
 
+XRDP_PLASMA_MARKER = "# NexusOS: xrdp starts KDE Plasma (X11)"  # the agent's startwm.sh
+
+
 def xrdp_ini() -> Path:
     return Path(os.environ.get("NEXUSOS_XRDP_INI", "/etc/xrdp/xrdp.ini"))
+
+
+def xrdp_startwm() -> Path:
+    return Path(os.environ.get("NEXUSOS_XRDP_STARTWM", "/etc/xrdp/startwm.sh"))
+
+
+def xrdp_starts_plasma(path: Path | None = None) -> bool:
+    """Whether xrdp sessions start Plasma (X11) through the NexusOS startwm.sh (world-readable)."""
+    try:
+        return XRDP_PLASMA_MARKER in (path or xrdp_startwm()).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def docker_dropin_dir() -> Path:
@@ -135,9 +150,17 @@ def plan(app: AppDefinition) -> HostPlan:
     if p.packages:
         p.steps.append("install packages (administrator password): " + ", ".join(p.packages))
     if "xrdp-loopback" in deps.host_setup:
-        p.xrdp_loopback = "xrdp" in p.packages or xrdp_port() != XRDP_LOOPBACK_PORT or not _port_listening(3389)
+        p.xrdp_loopback = (
+            "xrdp" in p.packages
+            or xrdp_port() != XRDP_LOOPBACK_PORT
+            or not xrdp_starts_plasma()
+            or not _port_listening(3389)
+        )
         if p.xrdp_loopback:
-            p.steps.append("make xrdp listen on 127.0.0.1:3389 only (not on the network) and start it")
+            p.steps.append(
+                "make xrdp listen on 127.0.0.1:3389 only (not on the network), start KDE Plasma (X11) "
+                "for its sessions, and start it"
+            )
     rootless = rootless_docker()
     env = rootless_environment() if rootless else {}
     if rootless and app.ports and ports_leak_to_network(env):
@@ -213,7 +236,7 @@ def apply(p: HostPlan, on_event: Callable[[dict[str, Any]], None] | None = None)
             "apt.install", {"packages": p.packages}, on_event=on_event, label="Install " + " ".join(p.packages)
         )
     if p.xrdp_loopback:
-        step("setting xrdp to listen on 127.0.0.1:3389 only")
+        step("setting xrdp to listen on 127.0.0.1:3389 only and start KDE Plasma (X11)")
         agent_client.call("xrdp.loopback", {}, on_event=on_event, label="xrdp on 127.0.0.1 only")
     if p.docker_host_loopback or p.docker_port_isolation:
         what = [

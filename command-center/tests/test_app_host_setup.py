@@ -45,16 +45,26 @@ def test_xrdp_loopback_operation(monkeypatch, tmp_path):
     ini = tmp_path / "xrdp.ini"
     ini.write_text(XRDP_INI)
     monkeypatch.setattr(ops, "XRDP_INI", ini)
+    startwm = tmp_path / "startwm.sh"
+    startwm.write_text("#!/bin/sh\nexec /bin/sh /etc/X11/Xsession\n")
+    monkeypatch.setattr(ops, "XRDP_STARTWM", startwm)
     calls = []
     monkeypatch.setattr(ops.runner, "run", lambda cmd, timeout=0: calls.append(cmd) or _result())
     monkeypatch.setattr(ops.services, "is_active", lambda unit: "active")
     events = []
     ctx = ops.Context(emit=events.append, cancelled=None, uid=1000)
     result = ops.REGISTRY["xrdp.loopback"].handler(ops.NoParams(), ctx)
-    assert result == {"port": "tcp://.:3389", "changed": True, "state": "active"}
+    assert result == {"port": "tcp://.:3389", "session": "plasma-x11", "changed": True, "state": "active"}
     assert host_setup.xrdp_port(ini) == "tcp://.:3389"
     assert (tmp_path / "xrdp.ini.nexusos-orig").read_text() == XRDP_INI
-    assert calls == [["systemctl", "enable", "xrdp.service"], ["systemctl", "restart", "xrdp.service"]]
+    # sessions start Plasma (X11); the original startwm.sh is kept and used as the fallback
+    assert host_setup.xrdp_starts_plasma(startwm) and startwm.stat().st_mode & 0o777 == 0o755
+    assert "exec /usr/bin/startplasma-x11" in startwm.read_text()
+    assert (tmp_path / "startwm.sh.nexusos-orig").read_text().endswith("Xsession\n")
+    again = ops.REGISTRY["xrdp.loopback"].handler(ops.NoParams(), ctx)
+    assert again["changed"] is False  # idempotent; the first backup is never overwritten
+    assert (tmp_path / "startwm.sh.nexusos-orig").read_text().endswith("Xsession\n")
+    assert calls[:2] == [["systemctl", "enable", "xrdp.service"], ["systemctl", "restart", "xrdp.service"]]
     assert ops.REGISTRY["xrdp.loopback"].action == ops.ACTION_SYSTEM
 
 
@@ -64,7 +74,12 @@ def cloud_desktop():
     return registry.get("cloud-desktop")
 
 
-def _fake_host(monkeypatch, tmp_path, *, installed, port, rootless, host_loopback, listening=False, net="slirp4netns"):
+def _fake_host(
+    monkeypatch, tmp_path, *, installed, port, rootless, host_loopback, listening=False, net="slirp4netns", plasma=True
+):
+    startwm = tmp_path / "startwm.sh"
+    startwm.write_text(ops.XRDP_STARTWM_PLASMA if plasma else "#!/bin/sh\nexec /bin/sh /etc/X11/Xsession\n")
+    monkeypatch.setenv("NEXUSOS_XRDP_STARTWM", str(startwm))
     ini = tmp_path / "xrdp.ini"
     if port is not None:
         ini.write_text(XRDP_INI.replace("port=3389", f"port={port}"))
@@ -275,3 +290,44 @@ def test_ports_beyond_loopback_stop_the_app(monkeypatch, tmp_path, listeners, ex
     else:
         lifecycle._ensure_loopback_only(app, [], tmp_path / ".env", seconds=0)
         assert calls == []
+
+
+def test_plan_sets_up_the_plasma_session_when_missing(cloud_desktop, monkeypatch, tmp_path):
+    _fake_host(
+        monkeypatch, tmp_path, installed=cloud_desktop.dependencies.host_packages, port="tcp://.:3389", rootless=True, host_loopback=True,
+        listening=True, plasma=False,
+    )  # fmt: skip
+    p = host_setup.plan(cloud_desktop)
+    assert p.xrdp_loopback and any("KDE Plasma (X11)" in s for s in p.steps)
+
+
+def test_plasma_startwm_script_is_valid_shell(tmp_path):
+    import subprocess
+
+    script = tmp_path / "startwm.sh"
+    script.write_text(ops.XRDP_STARTWM_PLASMA)
+    assert subprocess.run(["sh", "-n", str(script)], check=False).returncode == 0
+    assert ops.XRDP_STARTWM_PLASMA.startswith("#!/bin/sh\n" + host_setup.XRDP_PLASMA_MARKER)
+
+
+def test_update_applies_the_plasma_session(monkeypatch):
+    from nexus_core.apps import lifecycle
+
+    applied = []
+    monkeypatch.setattr(host_setup, "xrdp_starts_plasma", lambda: False)
+    monkeypatch.setattr(host_setup, "apply", lambda plan, emit: applied.append(plan.xrdp_loopback))
+
+    class Stop(Exception):
+        pass
+
+    def stop(*a, **k):
+        raise Stop
+
+    app = registry.get("cloud-desktop")
+    monkeypatch.setattr(lifecycle, "_require_installed", lambda app_id, root: app)
+    monkeypatch.setattr(lifecycle, "_deployment", lambda a: None)
+    monkeypatch.setattr(lifecycle, "port_conflicts", lambda a, root: [])
+    monkeypatch.setattr(lifecycle, "files_dir", stop)
+    with pytest.raises(Stop):
+        lifecycle._update("cloud-desktop", None, lambda e: None)
+    assert applied == [True]

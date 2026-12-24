@@ -711,6 +711,37 @@ def _snapshot(p: SnapshotParams, ctx: Context) -> dict[str, Any]:
 # ===================================================================== xrdp (Cloud Desktop)
 XRDP_INI = Path("/etc/xrdp/xrdp.ini")
 XRDP_LOOPBACK_PORT = "tcp://.:3389"  # xrdp.ini syntax for 127.0.0.1:3389
+XRDP_STARTWM = Path("/etc/xrdp/startwm.sh")
+XRDP_PLASMA_MARKER = "# NexusOS: xrdp starts KDE Plasma (X11)"
+# Plasma on Wayland (the NexusOS default) cannot run inside xrdp, and the system default
+# X session may not be Plasma: sesman runs this script for every xrdp session.
+XRDP_STARTWM_PLASMA = f"""#!/bin/sh
+{XRDP_PLASMA_MARKER}
+# Written by the Command Center for Cloud Desktop. The original is startwm.sh.nexusos-orig.
+if [ -r /etc/profile ]; then . /etc/profile; fi
+if [ -r /etc/default/locale ]; then . /etc/default/locale; export LANG LANGUAGE; fi
+export XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE DESKTOP_SESSION=plasma
+export KDE_FULL_SESSION=true
+if [ -x /usr/bin/startplasma-x11 ]; then
+    exec /usr/bin/startplasma-x11
+fi
+if [ -r /etc/xrdp/startwm.sh.nexusos-orig ]; then
+    exec /bin/sh /etc/xrdp/startwm.sh.nexusos-orig
+fi
+exec /bin/sh /etc/X11/Xsession
+"""
+
+
+def _replace_file(path: Path, text: str, mode: int) -> None:
+    """Write *text* to *path* atomically, keeping the first original as <name>.nexusos-orig."""
+    backup = path.with_name(path.name + ".nexusos-orig")
+    if path.exists() and not backup.exists():
+        backup.write_bytes(path.read_bytes())
+        os.chmod(backup, mode)
+    tmp = path.with_name(path.name + ".nexusos-new")
+    tmp.write_text(text, encoding="utf-8")
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
 
 
 def xrdp_loopback_config(text: str) -> str:
@@ -735,27 +766,34 @@ def xrdp_loopback_config(text: str) -> str:
 
 @op("xrdp.loopback", ACTION_SYSTEM, NoParams)
 def _xrdp_loopback(_: NoParams, ctx: Context) -> dict[str, Any]:
-    """xrdp listens on 127.0.0.1:3389 only (never on the network); enabled and restarted.
-    The previous file is kept as xrdp.ini.nexusos-orig the first time."""
+    """xrdp listens on 127.0.0.1:3389 only (never on the network) and starts KDE Plasma (X11)
+    for its sessions; enabled and restarted. The previous files are kept as
+    xrdp.ini.nexusos-orig and startwm.sh.nexusos-orig the first time."""
     if not XRDP_INI.is_file():
         raise NexusError("xrdp is not installed", hint="install the xrdp package first")
     text = XRDP_INI.read_text(encoding="utf-8")
     new = xrdp_loopback_config(text)
     if new != text:
-        backup = XRDP_INI.with_name(XRDP_INI.name + ".nexusos-orig")
-        if not backup.exists():
-            backup.write_text(text, encoding="utf-8")
-            os.chmod(backup, 0o644)
-        tmp = XRDP_INI.with_name(XRDP_INI.name + ".nexusos-new")
-        tmp.write_text(new, encoding="utf-8")
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, XRDP_INI)
+        _replace_file(XRDP_INI, new, 0o644)
         ctx.emit({"type": "log", "line": f"{XRDP_INI}: port={XRDP_LOOPBACK_PORT}"})
+    try:
+        startwm = XRDP_STARTWM.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        startwm = ""
+    session_changed = startwm != XRDP_STARTWM_PLASMA
+    if session_changed:
+        _replace_file(XRDP_STARTWM, XRDP_STARTWM_PLASMA, 0o755)
+        ctx.emit({"type": "log", "line": f"{XRDP_STARTWM}: start KDE Plasma (X11)"})
     for cmd in (["systemctl", "enable", "xrdp.service"], ["systemctl", "restart", "xrdp.service"]):
         result = runner.run(cmd, timeout=120)
         if not result.ok:
             raise NexusError(" ".join(cmd) + " failed", hint=runner.first_line(result.stderr) or None)
-    return {"port": XRDP_LOOPBACK_PORT, "changed": new != text, "state": services.is_active("xrdp.service")}
+    return {
+        "port": XRDP_LOOPBACK_PORT,
+        "session": "plasma-x11",
+        "changed": new != text or session_changed,
+        "state": services.is_active("xrdp.service"),
+    }
 
 
 # ===================================================================== added applications

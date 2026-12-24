@@ -35,15 +35,18 @@ Notes taken from the source, not invented:
   below 1024, and Install refuses such ports for every application before starting anything.
 * **Cloud Desktop** — Install prepares the host after showing each step: installs `xrdp`,
   `xorgxrdp`, `plasma-session-x11` and `kwin-x11` (admin, password box), makes xrdp listen on
-  **127.0.0.1:3389 only** (admin operation `xrdp.loopback`; the original file is kept as
-  `xrdp.ini.nexusos-orig`), and lets the user's **rootless Docker** reach the host's loopback
+  **127.0.0.1:3389 only** and start **KDE Plasma (X11)** for its sessions (admin operation
+  `xrdp.loopback`: `xrdp.ini` port and a NexusOS `/etc/xrdp/startwm.sh` that runs
+  `startplasma-x11`; the originals are kept as `*.nexusos-orig`, and the original
+  `startwm.sh` is the fallback if Plasma X11 is missing), and lets the user's **rootless Docker** reach the host's loopback
   at `10.0.2.2` (`~/.config/systemd/user/docker.service.d/nexusos-host-loopback.conf`,
   Docker restarted). `RDP_HOST` is then `10.0.2.2`. With the system Docker Install is blocked
   and says why: that Docker could only reach xrdp if xrdp listened on the network. The
   upstream default `host.docker.internal` does not reach the host from rootless Docker at all.
   Plasma does not run two sessions of one user at once: sign in through Cloud Desktop with an
-  account that is not logged in on the screen. The X11 session starts by itself
-  (`plasma-session-x11` makes `startplasma-x11` the `x-session-manager`).
+  account that is not logged in on the screen. Plasma on Wayland (the NexusOS default on the
+  screen) cannot run inside xrdp, so xrdp sessions always use Plasma on X11. Updating Cloud
+  Desktop applies the session step to installations made before it existed.
 * **Ansible UI** — the release keeps data in named volumes and mounts no SSH key; the NexusOS
   override publishes on `127.0.0.1:8088`, and `SECRET_KEY` and `ADMIN_PASSWORD` are generated. Ansible runs as the container's root: the desktop user with rootless Docker,
   real root with the system Docker (see `applications/ansible-ui/README.md`).

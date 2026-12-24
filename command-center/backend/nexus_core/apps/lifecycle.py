@@ -1153,6 +1153,10 @@ def _update(app_id: str, root: Path | None, emit) -> AppState:
     def log(line: str) -> None:
         emit({"type": "log", "line": line})
 
+    # fixed host steps added since the install (xrdp starting Plasma): applied on update too
+    if "xrdp-loopback" in app.dependencies.host_setup and not host_setup.xrdp_starts_plasma():
+        host_setup.apply(host_setup.HostPlan(xrdp_loopback=True), emit)
+
     d = app_dir(app.id)
     src = files_dir(app, root)
     for rel in app.deployment.files:
