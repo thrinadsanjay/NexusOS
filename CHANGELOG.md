@@ -21,6 +21,17 @@ All notable changes to NexusOS are documented here. The format follows
   password always works. PAM files are backed up, validated and restorable (`nexus-auth-pam`),
   and services, logs, devices, revocation and sign-in history are shown on the page. See
   `docs/nexus-auth.md`.
+- **Files** (`nexus-files`): the NexusOS file manager. It replaces Dolphin as the default for
+  folders; Dolphin stays installed under its own name.
+  - Tabs, breadcrumbs, search, and a command bar.
+  - Navigation pane with Quick access, This PC, Network and Trash.
+  - Details and large-icon views with thumbnails, and a details pane with previews.
+  - Background copy/move/delete with progress and replace/skip/keep-both questions.
+  - Right-click menu with Open with, Compress/Extract, Send to, Checksums and Properties.
+  - Windows shares, SFTP and WebDAV through GVfs (passwords typed into GIO's prompt, never
+    stored), phones over MTP, and removable drives.
+  - The trash, the thumbnail cache and the clipboard are shared with other desktop apps.
+  See `docs/nexus-files.md`.
 - Account management in Users & Sign-in:
   - Add, edit and delete accounts: name, picture, administrator rights, a fixed list of
     groups (never `docker`), lock, expiry and failed sign-ins.

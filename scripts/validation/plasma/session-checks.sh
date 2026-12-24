@@ -21,7 +21,9 @@ expect "Konsole profile" "$(kreadconfig6 --file konsolerc --group 'Desktop Entry
 # ---- NexusOS application names (renamed copies first in XDG_DATA_DIRS) --------------------
 names=/var/lib/nexusos/xdg-data/applications
 expect "Konsole shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.konsole.desktop" 2>/dev/null | head -1)" "Terminal"
-expect "Dolphin shown as" "$(sed -n 's/^Name=//p' "$names/org.kde.dolphin.desktop" 2>/dev/null | head -1)" "Files"
+expect "Files is" "$(sed -n 's/^Name=//p' /usr/share/applications/org.nexusos.Files.desktop 2>/dev/null | head -1)" "Files"
+[ ! -e "$names/org.kde.dolphin.desktop" ] && pass "Dolphin keeps its own name" || fail "Dolphin renamed (two apps called Files)"
+case "$(gio mime inode/directory 2>/dev/null | head -1)" in *org.nexusos.Files.desktop*) pass "folders open in Files";; *) fail "folders: $(gio mime inode/directory 2>&1 | head -1)";; esac
 grep -q "^Keywords=.*Konsole;" "$names/org.kde.konsole.desktop" 2>/dev/null && pass "Terminal still found by searching Konsole" || fail "Konsole keyword missing"
 pid=$(pgrep -u "$(id -u)" -x plasmashell | head -1)
 plasma_data=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^XDG_DATA_DIRS=//p')

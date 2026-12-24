@@ -155,8 +155,12 @@ def _detached(argv: list[str]) -> None:
 
 
 def open_in_dolphin(path: str) -> None:
+    """Open *path* in the file manager: Files (nexus-files) when installed, else Dolphin."""
+    if runner.which("nexus-files") is not None:
+        _detached(["nexus-files", "--new-window", os.path.expanduser(path)])
+        return
     if runner.which("dolphin") is None:
-        raise DependencyMissingError("Dolphin is not installed", hint="sudo apt install dolphin")
+        raise DependencyMissingError("No file manager is installed", hint="sudo apt install nexus-files")
     _detached(["dolphin", "--new-window", os.path.expanduser(path)])
 
 

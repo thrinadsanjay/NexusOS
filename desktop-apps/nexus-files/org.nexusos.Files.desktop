@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Files
+GenericName=File Manager
+Comment=Browse and manage your files
+Exec=nexus-files %U
+TryExec=nexus-files
+Icon=nexus-files
+Terminal=false
+Categories=Qt;System;FileTools;FileManager;Core;
+Keywords=files;folders;explorer;file manager;browse;documents;trash;network;nexus;
+MimeType=inode/directory;
+StartupWMClass=nexus-files
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New window
+Exec=nexus-files --new-window

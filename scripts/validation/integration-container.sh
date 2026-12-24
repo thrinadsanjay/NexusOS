@@ -4,7 +4,7 @@
 #   scripts/validation/integration-container.sh [DEB_DIR] [--image ubuntu:26.04]
 #
 # Covers, against the real distribution packages (no mocks):
-#   * install of python3-nexus-core, nexusos-management-agent, nexusos-command-center, nexus-software, nexus-updates,
+#   * install of python3-nexus-core, nexusos-management-agent, nexusos-command-center, nexus-software, nexus-updates, nexus-files,
 #     nexus-cli, nexusos-gateway (+ NGINX), nexusos-branding, nexusos-defaults
 #   * management agent: unknown ops / invalid input rejected, non-root caller denied when
 #     polkit cannot authorize (fail closed), real `apt install` with progress events,
@@ -52,7 +52,7 @@ apt-get update -qq
 
 # ------------------------------------------------------------------ install
 apt-get install -y -qq /debs/python3-nexus-core_*.deb /debs/nexusos-management-agent_*.deb \
-    /debs/nexusos-command-center_*.deb /debs/nexus-software_*.deb /debs/nexus-updates_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
+    /debs/nexusos-command-center_*.deb /debs/nexus-software_*.deb /debs/nexus-updates_*.deb /debs/nexus-files_*.deb /debs/nexus-cli_*.deb /debs/nexusos-gateway_*.deb \
     /debs/nexusos-branding_*.deb /debs/nexusos-defaults_*.deb curl python3-paramiko >/tmp/install.log 2>&1 \
     || { tail -30 /tmp/install.log; fail "package installation"; }
 pass "installed core, agent, command center, CLI, gateway (+nginx), branding, defaults"
@@ -270,6 +270,16 @@ assert not r["qml_warnings"], r["qml_warnings"]
 print("startup %s ms, idle RSS %s MiB, idle CPU %s %%, threads %s" % (r["startup_to_window_ms"], r["idle_rss_mib"], r["idle_cpu_percent"], r["threads"]))
 PY
 pass "Command Center: starts headless on 26.04 PySide6, 15 modules load (incl. Users & Sign-in), no QML warnings (Docker/Ollama absent)"
+
+# ------------------------------------------------------------------ Files
+su alice -c "mkdir -p ~/Documents ~/Pictures && echo notes > ~/Documents/a.txt && QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR=/tmp/alice-run nexus-files --smoke --smoke-seconds 1" >/tmp/files.json 2>/tmp/files.err \
+    || { tail -20 /tmp/files.err; fail "nexus-files failed"; }
+python3 - <<"PY"
+import json
+r = json.load(open("/tmp/files.json"))
+assert r["ok"] and not r["qml_warnings"], r
+PY
+pass "Files: every view opens on 26.04 PySide6 with no QML warnings"
 
 # ------------------------------------------------------------------ desktop metapackage
 apt-get install -y -qq --simulate /debs/*.deb >/tmp/sim.log 2>&1 || { tail -20 /tmp/sim.log; fail "full set dependency resolution"; }

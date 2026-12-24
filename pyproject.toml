@@ -1,7 +1,7 @@
 # Repository-level tool configuration (the installable Python project lives in packages/nexus-cli).
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "command-center/tests", "desktop-apps/nexus-media/tests", "desktop-apps/nexus-browser/tests", "desktop-apps/nexus-software/tests", "desktop-apps/nexus-updates/tests", "authentication/tests"]
+testpaths = ["tests", "command-center/tests", "desktop-apps/nexus-media/tests", "desktop-apps/nexus-browser/tests", "desktop-apps/nexus-software/tests", "desktop-apps/nexus-updates/tests", "desktop-apps/nexus-files/tests", "authentication/tests"]
 addopts = "-ra"
 markers = [
     "slow: builds packages or images",

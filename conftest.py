@@ -18,6 +18,7 @@ for _src in (
     "desktop-apps/nexus-browser",
     "desktop-apps/nexus-software",
     "desktop-apps/nexus-updates",
+    "desktop-apps/nexus-files",
     "authentication",
 ):
     if str(REPO_ROOT / _src) not in sys.path:

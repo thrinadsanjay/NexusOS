@@ -6,7 +6,7 @@ import Nexus.Design
 // Files: an Explorer-style browser. Back/forward/up, a clickable breadcrumb (click the empty
 // part to type a path), Quick access + This PC navigation, details or icon view with sortable
 // columns, multi-select, context menu, inline rename (F2), cut/copy/paste through KIO, and a
-// status bar. Deleting moves items to the trash. Dolphin remains one click away.
+// status bar. Deleting moves items to the trash. The Files app is one click away.
 Item {
     id: page
     objectName: "filesPage"
@@ -116,7 +116,7 @@ Item {
     function trashSel() {
         if (!selectedPaths.length) return
         const n = selectedPaths.length
-        confirm.ask(n === 1 ? "Move to trash" : "Move " + n + " items to trash", "You can restore them from the trash in Dolphin.",
+        confirm.ask(n === 1 ? "Move to trash" : "Move " + n + " items to trash", "You can restore them from the trash in Files.",
                     selectedPaths.slice(0, 6), "Move to trash", true, () => { controller.trash(page.selectedPaths); page.selected = ({}) })
     }
     function startRename() { if (single) renaming = single.path }
@@ -338,7 +338,7 @@ Item {
                 NxIconButton { iconName: "list"; tip: "Details"; active: page.viewMode === "details"; onClicked: page.viewMode = "details" }
                 NxIconButton { iconName: "grid"; tip: "Large icons"; active: page.viewMode === "icons"; onClicked: page.viewMode = "icons" }
                 Sep { Layout.leftMargin: 4; Layout.rightMargin: 4 }
-                NxButton { iconName: "external"; text: page.width > 1000 ? "Open in Dolphin" : ""; variant: "ghost"; onClicked: page.controller.openInDolphin(page.path); ToolTip.visible: hovered; ToolTip.text: "Tabs, network places, properties and permissions" }
+                NxButton { iconName: "external"; text: page.width > 1000 ? "Open in Files" : ""; variant: "ghost"; onClicked: page.controller.openInDolphin(page.path); ToolTip.visible: hovered; ToolTip.text: "Tabs, network places, properties and permissions" }
             }
         }
 
@@ -578,7 +578,7 @@ Item {
         id: contextMenu
         readonly property bool any: page.selectedPaths.length > 0
         MenuItem { text: page.single && page.single.is_dir ? "Open" : "Open"; enabled: !!page.single; onTriggered: page.activate(page.single) }
-        MenuItem { text: "Open in Dolphin"; onTriggered: page.controller.openInDolphin(page.single && page.single.is_dir ? page.single.path : page.path) }
+        MenuItem { text: "Open in Files"; onTriggered: page.controller.openInDolphin(page.single && page.single.is_dir ? page.single.path : page.path) }
         MenuSeparator {}
         MenuItem { text: "Cut"; enabled: contextMenu.any; onTriggered: page.copySel(true) }
         MenuItem { text: "Copy"; enabled: contextMenu.any; onTriggered: page.copySel(false) }

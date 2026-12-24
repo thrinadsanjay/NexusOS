@@ -5,7 +5,7 @@
   "icon": "system-file-manager",
   "glyph": "folder",
   "category": "workspace",
-  "description": "Browse files with Dolphin and KIO integration",
+  "description": "Browse files with KIO integration; opens the Files app",
   "blurb": "Browse and open files and folders",
   "page": "Page.qml",
   "controller": "controller.py",

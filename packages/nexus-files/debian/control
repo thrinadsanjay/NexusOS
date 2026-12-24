@@ -1,0 +1,53 @@
+Source: nexus-files
+Section: utils
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-files
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         nexus-software,
+         libglib2.0-bin,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtdbus,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-models
+Recommends: nexusos-desktop,
+            gvfs-backends,
+            gvfs-fuse,
+            udisks2,
+            xdg-user-dirs,
+            ffmpegthumbnailer,
+            poppler-utils,
+            7zip,
+            konsole
+Description: Files (the NexusOS file manager)
+ Browse and manage files with tabs, a navigation pane with Quick access, This
+ PC, Network and Trash, details or large-icon views with thumbnails, and a
+ details pane that previews pictures, videos, PDFs and text.
+ .
+ Copy, move and delete run in the background with progress and ask what to do
+ when a name already exists. The right-click menu opens with any app,
+ compresses and extracts (zip, tar, 7z), shows checksums and properties,
+ opens a terminal and sends files to other Nexus apps. Windows shares, SFTP
+ and WebDAV, phones over USB, and removable drives open like ordinary
+ folders. The trash is shared with other desktop apps.

@@ -24,8 +24,8 @@ B.AbstractButton {
         color: control.round ? (control.osd ? Qt.rgba(1, 1, 1, control.hovered ? 0.22 : 0.14) : Theme.c.accent)
               : control.down ? (control.osd ? Qt.rgba(1, 1, 1, 0.2) : Theme.c.backgroundSecondary)
               : control.hovered ? (control.osd ? Qt.rgba(1, 1, 1, 0.12) : Theme.c.surfaceElevated) : "transparent"
-        opacity: control.enabled ? 1 : 0.4
     }
+    opacity: enabled ? 1 : 0.35
     contentItem: Item {
         Icon { anchors.centerIn: parent; name: control.iconName; size: control.iconSize; color: control.round && !control.osd ? Theme.c.textOnAccent : control.tint }
     }

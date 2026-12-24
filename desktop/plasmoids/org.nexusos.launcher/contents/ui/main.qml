@@ -39,7 +39,7 @@ PlasmoidItem {
     readonly property var catalogue: ({
         logo: { title: i18n("Nexus Command Center"), description: i18n("System administration and status"), icon: "nexusos", logo: true, desktop: ["org.nexusos.CommandCenter"] },
         home: { title: i18n("Show Desktop"), description: i18n("Minimise all windows (press again to restore)"), icon: "home", action: "desktop" },
-        files: { title: i18n("Files"), description: i18n("Files and folders"), icon: "files", desktop: ["org.kde.dolphin"] },
+        files: { title: i18n("Files"), description: i18n("Files and folders"), icon: "files", desktop: ["org.nexusos.Files", "org.kde.dolphin"] },
         terminal: { title: i18n("Terminal"), description: i18n("Command line"), icon: "terminal", desktop: ["org.kde.konsole"] },
         containers: { title: i18n("Containers"), description: i18n("Docker and Podman in the Command Center"), icon: "containers", desktop: ["org.nexusos.containers"] },
         vms: { title: i18n("Virtual Machines"), description: i18n("Virtual Machine Manager"), icon: "vms", desktop: ["virt-manager", "org.virt_manager.virt-manager", "org.gnome.Boxes"] },

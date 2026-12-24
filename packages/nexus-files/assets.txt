@@ -1,0 +1,5 @@
+# Repository paths staged into the source package by scripts/package/build-deb.sh.
+desktop-apps/nexus-files/pyproject.toml              pyproject.toml
+desktop-apps/nexus-files/nexus_files                 nexus_files
+desktop-apps/nexus-files/qml                         qml
+desktop-apps/nexus-files/org.nexusos.Files.desktop   org.nexusos.Files.desktop

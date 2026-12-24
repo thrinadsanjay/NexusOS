@@ -50,15 +50,17 @@ def test_renamed_copy_keeps_everything_but_the_name(tmp_path):
 
 def test_only_installed_apps_and_stale_copies_removed(tmp_path):
     (tmp_path / "src").mkdir()
-    (tmp_path / "src/org.kde.dolphin.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=Dolphin\nExec=dolphin\n"
+    (tmp_path / "src/org.kde.filelight.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Filelight\nExec=filelight\n"
     )
+    (tmp_path / "src/org.kde.dolphin.desktop").write_text("[Desktop Entry]\nName=Dolphin\nExec=dolphin\n")
     (tmp_path / "out").mkdir()
     (tmp_path / "out/org.kde.konsole.desktop").write_text("old")  # Konsole was removed since
+    (tmp_path / "out/org.kde.dolphin.desktop").write_text("Name=Files")  # renamed by an older NexusOS
     out = _run(tmp_path)
-    assert sorted(p.name for p in out.glob("*.desktop")) == ["org.kde.dolphin.desktop"]
-    text = (out / "org.kde.dolphin.desktop").read_text()
-    assert "Name=Files" in text and "Keywords=Dolphin;" in text
+    assert sorted(p.name for p in out.glob("*.desktop")) == ["org.kde.filelight.desktop"]
+    text = (out / "org.kde.filelight.desktop").read_text()
+    assert "Name=Disk Usage" in text and "Keywords=Filelight;" in text
 
 
 def test_invalid_ids_are_skipped(tmp_path):
@@ -77,7 +79,7 @@ def test_names_table_uses_the_chosen_names():
     assert "org.kde.falkon" not in table  # Nexus Browser replaced Falkon
     # "Nexus Forge" is the Private Cloud portal's name, so the editor is Nexus Code.
     assert names["org.kde.kate"] == "Nexus Code"
-    assert names["org.kde.dolphin"] == "Files"
+    assert "org.kde.dolphin" not in table  # "Files" is Nexus Files now; Dolphin keeps its own name
     assert names["org.kde.filelight"] == "Disk Usage"
     assert names["org.kde.kinfocenter"] == "System Information"
     assert names["org.kde.plasma-systemmonitor"] == "System Monitor"
@@ -87,9 +89,9 @@ def test_names_table_uses_the_chosen_names():
 def test_nexusos_icons_exist_and_are_installed():
     icons = [v.split("|")[1] for v in (line.split("|", 1)[1] for line in NAMES.read_text().splitlines()
              if line and not line.startswith("#")) if "|" in v]  # fmt: skip
-    assert len(icons) == 6
+    assert len(icons) == 5
     assets = (REPO / "packages/nexusos-desktop/assets.txt").read_text()
-    for icon in icons:
+    for icon in [*icons, "nexus-files"]:  # nexus-files: the Files app's icon, also shipped here
         assert (REPO / f"branding/icons/{icon}.svg").is_file(), icon
         assert f"branding/icons/{icon}.svg" in assets
 

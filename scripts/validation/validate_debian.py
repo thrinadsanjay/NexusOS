@@ -36,6 +36,7 @@ PACKAGES = (
     "nexus-browser",
     "nexus-software",
     "nexus-updates",
+    "nexus-files",
     "nexus-auth",
     "nexusos-defaults",
     "nexusos-gateway",
@@ -169,6 +170,12 @@ EXPECTED_PATHS = {
         "./usr/lib/systemd/user/nexus-updates-check.timer",
         "./usr/lib/systemd/user/nexus-updates-check.service",
         "./etc/apt/apt.conf.d/52nexusos-no-auto-reboot",
+    ],
+    "nexus-files": [
+        "./usr/bin/nexus-files",
+        "./usr/share/applications/org.nexusos.Files.desktop",
+        "./usr/share/nexus-files/qml/Main.qml",
+        "./usr/share/nexus-files/qml/FilePane.qml",
     ],
     "nexus-auth": [
         "./usr/lib/x86_64-linux-gnu/security/pam_nexus.so",

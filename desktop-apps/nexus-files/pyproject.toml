@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-files"
+version = "1.0.0rc2"
+description = "Files: the NexusOS file manager"
+license = "GPL-2.0-or-later"
+requires-python = ">=3.11"
+dependencies = ["PySide6-Essentials>=6.5"]
+
+[project.scripts]
+nexus-files = "nexus_files.app:main"
+
+[tool.setuptools.packages.find]
+include = ["nexus_files*"]

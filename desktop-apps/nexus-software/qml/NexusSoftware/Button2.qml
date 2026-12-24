@@ -16,8 +16,8 @@ B.AbstractButton {
               : (control.hovered ? Theme.c.backgroundSecondary : Theme.c.surfaceElevated)
         border.width: control.primary || control.flat ? 0 : 1
         border.color: Theme.c.border
-        opacity: control.enabled ? 1 : 0.5
     }
+    opacity: enabled ? 1 : 0.45
     contentItem: Item {
         Row {
             id: row
