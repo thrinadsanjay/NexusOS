@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-face-auth: see nexus_auth.face."""
+
+from nexus_auth.face import main
+
+raise SystemExit(main())

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# Take the NexusOS lines out of the SDDM and lock-screen PAM stacks before the module goes.
+if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+    if [ -x /usr/sbin/nexus-auth-pam ]; then
+        /usr/sbin/nexus-auth-pam disable >/dev/null 2>&1 || \
+            echo "nexus-auth: could not remove the PAM lines; run 'nexus-auth-pam disable'" >&2
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

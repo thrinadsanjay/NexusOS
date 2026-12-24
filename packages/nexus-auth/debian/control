@@ -1,0 +1,45 @@
+Source: nexus-auth
+Section: admin
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject,
+               libpam0g-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-auth
+Architecture: any
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         ${python3:Depends},
+         python3-cryptography,
+         python3-dbus,
+         python3-gi,
+         libpam-runtime,
+         polkitd,
+         adduser
+Recommends: python3-opencv, bluez
+Suggests: kscreenlocker, sddm
+Description: NexusOS sign-in methods (face unlock, Phone Key, proximity)
+ Adds ways to sign in and unlock on top of the password, for each user
+ account separately:
+ .
+  * face unlock with any camera (an RGB camera is flagged as spoofable);
+  * Nexus Phone Key: approve on a paired Android phone with its fingerprint
+    or PIN; the phone signs a short-lived challenge with a key that never
+    leaves its keystore;
+  * Bluetooth proximity: wakes the screen when your phone is near (it never
+    unlocks on its own);
+  * remote tap-to-unlock from the phone, through PAM.
+ .
+ Every decision goes through PAM (SDDM and the Plasma lock screen) and the
+ password always works. PAM files are backed up, validated and can be
+ restored with nexus-auth-pam; nothing is changed until a user turns a
+ method on in the Command Center.

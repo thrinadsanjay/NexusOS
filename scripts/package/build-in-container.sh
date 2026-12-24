@@ -46,7 +46,7 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends \
             ca-certificates build-essential dpkg-dev debhelper lintian librsvg2-bin optipng vorbis-tools x11-apps plymouth-theme-spinner fonts-inter fonts-jetbrains-mono \
-            dh-python python3-all python3-setuptools pybuild-plugin-pyproject git >/dev/null
+            dh-python python3-all python3-setuptools pybuild-plugin-pyproject libpam0g-dev git >/dev/null
         useradd --create-home builder
         # copy the checkout without build/ (ISOs, package caches, test disks: gigabytes)
         mkdir -p /home/builder/nexusos

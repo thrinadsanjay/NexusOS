@@ -27,6 +27,7 @@ from nexus_core.store import default_store  # noqa: E402
 from PySide6.QtCore import Q_ARG, Property, QMetaObject, QObject, QTimer, QUrl, Signal, Slot  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QIcon  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+from PySide6.QtQuick import QQuickWindow  # noqa: E402
 
 from nexus_center import __version__  # noqa: E402
 from nexus_center.base import ModuleController, to_qml  # noqa: E402
@@ -991,7 +992,11 @@ def main(argv: list[str] | None = None) -> int:
             shots.mkdir(parents=True, exist_ok=True)
 
         def grab(target: str) -> None:
-            QMetaObject.invokeMethod(window, "capture", Q_ARG("QVariant", target))
+            # The whole window as rendered, overlay included (dialogs, wizards); the page-only
+            # grabToImage path stays as the fallback.
+            image = window.grabWindow() if isinstance(window, QQuickWindow) else None
+            if image is None or image.isNull() or not image.save(target):
+                QMetaObject.invokeMethod(window, "capture", Q_ARG("QVariant", target))
 
         def page_states() -> list[str]:
             """A page may declare ``smokeStates`` (e.g. open cards) and ``applySmokeState(name)``."""

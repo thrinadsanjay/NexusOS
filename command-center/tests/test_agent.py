@@ -308,3 +308,30 @@ def test_upgrade_selected_restores_automatic_marks(monkeypatch):
     assert out["auto_restored"] == ["libssl3t64"]
     assert calls[1] == ("apt", "upgrade-selected")
     assert calls[2] == ("apt-mark", "auto", "--", "libssl3t64")
+
+
+def test_auth_pam_runs_only_the_packaged_tool_with_fixed_arguments(tmp_path, monkeypatch):
+    tool = tmp_path / "nexus-auth-pam"
+    tool.write_text("")
+    monkeypatch.setattr(ops, "NEXUS_AUTH_PAM", str(tool))
+    calls = []
+    monkeypatch.setattr(ops.runner, "run", lambda argv, timeout: calls.append(argv) or _result('{"enabled": true}'))
+    assert ops._auth_pam(ops.AuthPamParams(action="enable"), _ctx()) == {"enabled": True}
+    ops._auth_pam(ops.AuthPamParams(action="restore", backup="20261224-101500-123456"), _ctx())
+    assert calls == [[str(tool), "enable"], [str(tool), "restore", "20261224-101500-123456"]]
+    for bad in ["../../etc", "x; rm", "2026"]:
+        with pytest.raises(Exception):  # noqa: B017
+            ops.AuthPamParams(action="restore", backup=bad)
+    with pytest.raises(Exception):  # noqa: B017
+        ops.AuthPamParams(action="edit")
+    with pytest.raises(ops.NexusError):
+        ops._auth_pam(ops.AuthPamParams(action="restore"), _ctx())
+
+
+def test_auth_pam_failure_changes_nothing(tmp_path, monkeypatch):
+    tool = tmp_path / "nexus-auth-pam"
+    tool.write_text("")
+    monkeypatch.setattr(ops, "NEXUS_AUTH_PAM", str(tool))
+    monkeypatch.setattr(ops.runner, "run", lambda argv, timeout: _result("nexus-auth-pam: sddm: module missing", 1))
+    with pytest.raises(ops.NexusError, match="not changed"):
+        ops._auth_pam(ops.AuthPamParams(action="enable"), _ctx())

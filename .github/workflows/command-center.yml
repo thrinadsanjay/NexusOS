@@ -27,7 +27,7 @@ jobs:
           out=$(pyside6-qmllint -I command-center/frontend/qml $(find command-center -name '*.qml') 2>&1 || true)
           echo "$out" | grep -c '^Warning:' | xargs echo "qmllint warnings:"
           ! echo "$out" | grep '^Error:'
-      - name: Smoke test (all 14 modules, no QML warnings)
+      - name: Smoke test (all modules, no QML warnings)
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONPATH: command-center/backend:command-center/frontend

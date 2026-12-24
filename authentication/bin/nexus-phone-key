@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-phone-key: see nexus_auth.phonekey."""
+
+from nexus_auth.phonekey import main
+
+raise SystemExit(main())

@@ -7,6 +7,21 @@ All notable changes to NexusOS are documented here. The format follows
 
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
+### Added
+- Sign-in methods (`nexus-auth`), per account, under Command Center → Users & Sign-in →
+  Security & Authentication:
+  - **Face unlock**: OpenCV YuNet and SFace, with models checksum-verified. Templates are
+    encrypted and no pictures are kept. A 7-step setup has a camera preview and a test.
+  - **Nexus Phone Key**: pairing by QR code over pinned TLS with a 6-digit confirmation, and
+    approval with the phone's fingerprint or PIN on short-lived, single-use signed challenges.
+  - **Bluetooth proximity**: rotating IDs. It can wake the screen and never unlocks.
+  - **Remote tap-to-unlock**: through the lock screen's own PAM stack.
+
+  Every decision goes through PAM (`pam_nexus.so` on SDDM and the Plasma lock screen) and the
+  password always works. PAM files are backed up, validated and restorable (`nexus-auth-pam`),
+  and services, logs, devices, revocation and sign-in history are shown on the page. See
+  `docs/nexus-auth.md`.
+
 ### Fixed
 - A page whose Python code fails to load (e.g. the Command Center and python3-nexus-core from
   different builds) showed a blank page: it now shows the reason, with Retry.

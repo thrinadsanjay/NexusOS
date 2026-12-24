@@ -1,0 +1,12 @@
+[Unit]
+Description=NexusOS sign-in helper (wakes the lock screen for proximity and remote unlock)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/libexec/nexus-auth/nexus-auth-agent
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

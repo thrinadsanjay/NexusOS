@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>NexusOS</vendor>
+  <vendor_url>https://github.com/thrinadsanjay/NexusOS</vendor_url>
+
+  <!-- Changing your own sign-in methods (pairing a phone, enrolling your face, revoking,
+       settings) asks for your own password, so an unattended unlocked session can't add a
+       way in. -->
+  <action id="org.nexusos.auth.manage-self">
+    <description>Change your sign-in methods</description>
+    <message>Enter your password to change how you sign in</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self_keep</allow_active>
+    </defaults>
+  </action>
+
+  <!-- Viewing or changing another account's sign-in methods (for example revoking a phone). -->
+  <action id="org.nexusos.auth.manage-others">
+    <description>Manage other users' sign-in methods</description>
+    <message>Authentication is required to manage another user's sign-in methods</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -28,6 +28,7 @@ SIDEBAR = [
     "files",
     "ai",
     "notifications",
+    "users",
     "security",
     "activity",
 ]
@@ -44,6 +45,7 @@ TITLES = [
     "Files",
     "Nexus AI",
     "Notifications",
+    "Users & Sign-in",
     "Security",
     "Logs",
 ]

@@ -8,6 +8,7 @@ operation accepts a command line, a shell fragment or an arbitrary path to write
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import re
 import selectors
@@ -538,6 +539,35 @@ def _service_control(p: ServiceParams, ctx: Context) -> dict[str, Any]:
     if not result.ok:
         raise NexusError(f"systemctl {p.action} {p.unit} failed", hint=runner.first_line(result.stderr) or None)
     return {"unit": p.unit, "action": p.action, "state": services.is_active(p.unit)}
+
+
+# ===================================================================== sign-in methods (PAM)
+NEXUS_AUTH_PAM = "/usr/sbin/nexus-auth-pam"
+
+
+class AuthPamParams(BaseModel):
+    model_config = {"extra": "forbid"}
+    action: Literal["status", "enable", "disable", "backups", "restore"]
+    backup: str = Field(default="", pattern=r"^([0-9]{8}-[0-9]{6}-[0-9]{6})?$")
+
+
+@op("auth.pam", ACTION_SYSTEM, AuthPamParams)
+def _auth_pam(p: AuthPamParams, ctx: Context) -> dict[str, Any]:
+    """Face/Phone Key lines in the SDDM and lock-screen PAM stacks: backed up, validated, reversible."""
+    if not Path(NEXUS_AUTH_PAM).exists():
+        raise NexusError("NexusOS sign-in methods are not installed", hint="install the nexus-auth package")
+    if p.action == "restore" and not p.backup:
+        raise NexusError("choose a backup to restore")
+    argv = [NEXUS_AUTH_PAM, p.action] + ([p.backup] if p.action == "restore" else [])
+    result = runner.run(argv, timeout=60)
+    if not result.ok:
+        raise NexusError(
+            "the sign-in configuration was not changed", hint=runner.first_line(result.stdout or result.stderr) or None
+        )
+    try:
+        return json.loads(result.stdout)
+    except ValueError as exc:
+        raise NexusError("unexpected output from nexus-auth-pam") from exc
 
 
 class HostnameParams(BaseModel):

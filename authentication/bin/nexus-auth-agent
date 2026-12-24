@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-auth-agent: see nexus_auth.session_agent."""
+
+from nexus_auth.session_agent import main
+
+raise SystemExit(main())

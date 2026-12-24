@@ -1,0 +1,6 @@
+nexus-auth (1.0.0~rc2) UNRELEASED; urgency=medium
+
+  * Initial release: face unlock, Nexus Phone Key, Bluetooth proximity and
+    remote unlock for the sign-in and lock screens, through PAM.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Thu, 24 Dec 2026 12:00:00 +0000

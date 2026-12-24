@@ -23,10 +23,10 @@ jobs:
       # files, XML, requests without timeout, ...). S603/S607 (argv-list subprocess calls) follow
       # the repository policy in pyproject.toml: a CLI --select does not inherit its ignore list.
       - name: Bandit-equivalent rules (ruff S)
-        run: ruff check --select S --ignore S603,S607 command-center desktop-apps packages scripts
+        run: ruff check --select S --ignore S603,S607 command-center desktop-apps packages scripts authentication/nexus_auth
       # Code that runs as root: every process start needs an explicit, justified review marker.
       - name: Process execution in privileged code (strict S603/S607)
-        run: ruff check --select S603,S607 command-center/privileged-agent command-center/backend/nexus_core/runner.py
+        run: ruff check --select S603,S607 command-center/privileged-agent command-center/backend/nexus_core/runner.py authentication/nexus_auth
       - name: Secret scan
         run: python scripts/validation/check_secrets.py
       - name: Registry policy (loopback ports, no Docker socket mounts, pinned sources)
@@ -36,3 +36,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends openssl openssh-client
           python -m pytest -q command-center/tests/test_core_security.py command-center/tests/test_agent.py \
             command-center/tests/test_gateway.py command-center/tests/test_ssh.py command-center/tests/test_privilege.py
+      - name: Authentication (authd, challenges, PAM files) and pam_nexus.so under pam_wrapper (as root)
+        run: |
+          sudo apt-get install -y --no-install-recommends libpam0g-dev libpam-wrapper pamtester
+          python -m pip install cryptography
+          python -m pytest -q authentication/tests
+          sudo "$(command -v python)" -m pytest -q -p no:cacheprovider authentication/tests/test_pam_module.py

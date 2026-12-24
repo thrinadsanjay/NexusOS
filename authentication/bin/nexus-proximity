@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-proximity: see nexus_auth.proximity."""
+
+from nexus_auth.proximity import main
+
+raise SystemExit(main())

@@ -1,0 +1,39 @@
+[Unit]
+Description=NexusOS Phone Key (HTTPS endpoint for paired phones)
+Documentation=file:///usr/share/doc/nexus-auth/README.md
+Wants=nexus-authd.service
+After=nexus-authd.service network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=nexus-auth
+Group=nexus-auth
+ExecStart=/usr/libexec/nexus-auth/nexus-phone-key
+Restart=on-failure
+RestartSec=5
+StateDirectory=nexus-phone-key
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

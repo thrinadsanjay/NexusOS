@@ -31,6 +31,11 @@ APPROVED_UNITS = {
     "NetworkManager.service",
     "ufw.service",
     "smartmontools.service",
+    # NexusOS sign-in methods (Users & Sign-in -> Security & Authentication)
+    "nexus-authd.service",
+    "nexus-phone-key.service",
+    "nexus-face-auth.service",
+    "nexus-proximity.service",
     "nexusos-agent.socket",
     "fwupd.service",
     "power-profiles-daemon.service",

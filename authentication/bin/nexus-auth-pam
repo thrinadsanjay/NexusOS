@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-auth-pam: turn NexusOS sign-in methods on or off in the SDDM and lock-screen PAM stacks."""
+
+from nexus_auth.pam_config import main
+
+raise SystemExit(main())

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "purge" ]; then
+    # Face templates, paired phones, the Phone Key certificate and the audit log.
+    rm -rf /var/lib/nexus-auth /var/lib/nexus-face-auth /var/lib/nexus-phone-key /var/log/nexus-auth
+    if getent passwd nexus-auth >/dev/null && command -v deluser >/dev/null; then
+        deluser --quiet --system nexus-auth >/dev/null 2>&1 || true
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0
