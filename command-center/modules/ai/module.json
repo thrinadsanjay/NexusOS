@@ -1,0 +1,23 @@
+{
+  "id": "ai",
+  "title": "Nexus AI",
+  "order": 110,
+  "icon": "applications-science",
+  "glyph": "spark",
+  "category": "workspace",
+  "description": "Ollama models and the native chat",
+  "blurb": "Chat with local models and manage Ollama",
+  "window": true,
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller",
+  "requires": {
+    "commands": [
+      "ollama"
+    ],
+    "apps": [
+      "ollama"
+    ],
+    "hint": "Install Nexus AI (Nexus Applications) or Ollama on the host to use local models"
+  }
+}

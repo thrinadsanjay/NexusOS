@@ -1,0 +1,12 @@
+# Repository paths staged into the source package by scripts/package/build-deb.sh.
+configs/kde/xdg               xdg
+configs/sddm/50-nexusos.conf  sddm/50-nexusos.conf
+desktop/apps/app-names.conf       apps/app-names.conf
+desktop/apps/nexusos-app-names    apps/nexusos-app-names
+branding/icons/nexus-files.svg    icons/nexus-files.svg
+branding/icons/nexus-tasks.svg    icons/nexus-tasks.svg
+branding/icons/nexus-terminal.svg    icons/nexus-terminal.svg
+branding/icons/nexus-disk-usage.svg    icons/nexus-disk-usage.svg
+branding/icons/nexus-system-info.svg    icons/nexus-system-info.svg
+branding/icons/nexus-system-monitor.svg    icons/nexus-system-monitor.svg
+branding/icons/nexus-partitions.svg    icons/nexus-partitions.svg

@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Description": "Nexus window title bars: rounded, with NexusOS buttons (dark teal (default))",
+        "Id": "nexus",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    }
+}

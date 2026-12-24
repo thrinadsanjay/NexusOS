@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nexus Updates
+GenericName=Software Updates
+Comment=Keep NexusOS up to date
+Exec=nexus-updates
+TryExec=nexus-updates
+Icon=nexus-updates
+Terminal=false
+Categories=System;PackageManager;Settings;
+Keywords=update;upgrade;security;apt;flatpak;snap;firmware;fwupd;restart;snapshot;
+StartupNotify=true
+StartupWMClass=nexus-updates
+SingleMainWindow=true
+Actions=History;
+
+[Desktop Action History]
+Name=Update History
+Exec=nexus-updates --view history

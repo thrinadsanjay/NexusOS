@@ -1,0 +1,14 @@
+module NexusBrowser
+singleton Theme 1.0 Theme.qml
+Icon 1.0 Icon.qml
+IconButton 1.0 IconButton.qml
+Button2 1.0 Button2.qml
+Segmented 1.0 Segmented.qml
+Toggle 1.0 Toggle.qml
+Popover 1.0 Popover.qml
+MenuRow 1.0 MenuRow.qml
+SearchField 1.0 SearchField.qml
+Logo 1.0 Logo.qml
+Favicon 1.0 Favicon.qml
+Tile 1.0 Tile.qml
+StyledMenu 1.0 StyledMenu.qml

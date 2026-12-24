@@ -1,0 +1,46 @@
+{
+  "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "pc_id": "abababababababababababababababababababababababababababababababab",
+  "offer": {
+    "name": "Pixel 8 \"Pro\" — Ünïcode ✓",
+    "platform": "Android 16",
+    "device_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdevice",
+    "approval_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEapprove",
+    "proximity_secret": "cHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHA",
+    "features": [
+      "remote",
+      "proximity"
+    ]
+  },
+  "transcript": "TkVYVVNPUy1QSE9ORS1LRVktUEFJUi1WMQp7ImFwcHJvdmFsX2tleSI6Ik1Ga3dFd1lIS29aSXpqMENBUVlJS29aSXpqMERBUWNEUWdBRWFwcHJvdmUiLCJkZXZpY2Vfa2V5IjoiTUZrd0V3WUhLb1pJemowQ0FRWUlLb1pJemowREFRY0RRZ0FFZGV2aWNlIiwiZmVhdHVyZXMiOlsicHJveGltaXR5IiwicmVtb3RlIl0sImlkIjoic2Vzcy0xMjMiLCJuYW1lIjoiUGl4ZWwgOCBcIlByb1wiIFx1MjAxNCBcdTAwZGNuXHUwMGVmY29kZSBcdTI3MTMiLCJwY19pZCI6ImFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWIiLCJwbGF0Zm9ybSI6IkFuZHJvaWQgMTYiLCJwcm94aW1pdHkiOnRydWV9",
+  "proof": "iquMyesxipy9Hvlo2Ooxe-Ff06DOYvFXsvgwwDxRL_4",
+  "confirm_code": "742910",
+  "status_proof": "iVPWQC79bn7OPasFlQodjBqpqqBqeIjcO2wojIX_zA0",
+  "request": {
+    "method": "POST",
+    "path": "/v1/approve",
+    "device": "dev-1",
+    "ts": "1766570000.125",
+    "nonce": "abcdefghijklmnopqrstuvwx",
+    "body": "{\"challenge\":\"ch-1\"}",
+    "message": "TkVYVVNPUy1QSE9ORS1LRVktUkVRVUVTVC1WMQpQT1NUCi92MS9hcHByb3ZlCmRldi0xCjE3NjY1NzAwMDAuMTI1CmFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eApmMDI4ZDY2ZThiYzhhMTAxY2I1NTM3MDRkMGQxNjE3N2E5ZjMwMDAxYjI5YzY1ZDQxMjI3YzgxZWNiNzg3ZDA4"
+  },
+  "proximity": {
+    "window": 58885667,
+    "token": "f2929c7b08771b23501a050b"
+  },
+  "challenge": {
+    "id": "ch-1",
+    "pc_id": "abababababababababababababababababababababababababababababababab",
+    "pc_name": "nexus-desk",
+    "uid": 1001,
+    "user": "alice",
+    "device_id": "dev-1",
+    "session": "lock",
+    "nonce": "n0nce",
+    "issued_at": 1766570000.125,
+    "expires_at": 1766570060.125,
+    "payload": "TkVYVVNPUy1QSE9ORS1LRVktQ0hBTExFTkdFLVYxCnsiZGV2aWNlX2lkIjoiZGV2LTEiLCJleHBpcmVzX2F0IjoxNzY2NTcwMDYwLjEyNSwiaWQiOiJjaC0xIiwiaXNzdWVkX2F0IjoxNzY2NTcwMDAwLjEyNSwibm9uY2UiOiJuMG5jZSIsInBjX2lkIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsInBjX25hbWUiOiJuZXh1cy1kZXNrIiwic2Vzc2lvbiI6ImxvY2siLCJ1aWQiOjEwMDEsInVzZXIiOiJhbGljZSJ9"
+  },
+  "qr": "nexusos-phonekey:eyJ2IjogMSwgImlkIjogInNlc3MtMTIzIiwgInMiOiAiQUFFQ0F3UUZCZ2NJQ1FvTERBME9EeEFSRWhNVUZSWVhHQmthR3h3ZEhoOCIsICJmcCI6ICJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwgInBjIjogIm5leHVzLWRlc2siLCAidSI6ICJhbGljZSIsICJoIjogWyIxOTIuMTY4LjEuMTAiXSwgInAiOiA0NzgyMCwgImUiOiAxNzY2NTcwMzAwfQ"
+}

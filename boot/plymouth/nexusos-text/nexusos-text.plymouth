@@ -1,0 +1,13 @@
+[Plymouth Theme]
+Name=NexusOS Text
+Description=NexusOS text-mode splash, used when no graphical display is ready at boot (for example in some virtual machines).
+ModuleName=ubuntu-text
+
+# Ubuntu's text-mode plugin (plymouth-theme-ubuntu-text) with NexusOS colours:
+# black = background, white = text, brown = the active dot, blue = the other dots.
+[ubuntu-text]
+title=NexusOS
+black=0x0b171b
+white=0xe8f1f2
+brown=0x31c6bd
+blue=0x1b3036

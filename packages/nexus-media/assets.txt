@@ -1,0 +1,5 @@
+desktop-apps/nexus-media/pyproject.toml              pyproject.toml
+desktop-apps/nexus-media/nexus_media                 nexus_media
+desktop-apps/nexus-media/qml                         qml
+desktop-apps/nexus-media/org.nexusos.Media.desktop   org.nexusos.Media.desktop
+branding/icons/nexus-media.svg                       nexus-media.svg

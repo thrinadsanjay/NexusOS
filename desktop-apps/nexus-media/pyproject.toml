@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-media"
+version = "2.0.0rc1"
+description = "Nexus Media: video and music player for NexusOS (Qt 6 / QML, libmpv)"
+license = "GPL-2.0-or-later"
+requires-python = ">=3.11"
+dependencies = ["PySide6-Essentials>=6.5", "python-mpv>=1.0"]
+
+[project.scripts]
+nexus-media = "nexus_media.app:main"
+
+[tool.setuptools.packages.find]
+include = ["nexus_media*"]

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Nexus Light
+Comment=NexusOS system sounds for the Nexus Light look
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

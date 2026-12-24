@@ -1,0 +1,8 @@
+# NexusOS lock screen: the Aurora landscape, as on the login screen (SDDM theme "nexus").
+# Users can change it in System Settings > Screen Locking > Appearance.
+[Greeter]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General]
+Image=/usr/share/wallpapers/NexusOS-Aurora/
+FillMode=2

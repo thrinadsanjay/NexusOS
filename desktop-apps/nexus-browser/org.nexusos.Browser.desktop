@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nexus Browser
+GenericName=Web Browser
+Comment=Browse the web privately
+Exec=nexus-browser %U
+TryExec=nexus-browser
+Icon=nexus-browser
+Terminal=false
+Categories=Network;WebBrowser;
+Keywords=web;internet;browser;www;http;private;nexus;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;application/pdf;
+StartupNotify=true
+StartupWMClass=nexus-browser
+Actions=new-window;private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=nexus-browser --new-window
+
+[Desktop Action private-window]
+Name=New Private Window
+Exec=nexus-browser --private

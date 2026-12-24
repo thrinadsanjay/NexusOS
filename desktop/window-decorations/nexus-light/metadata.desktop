@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Nexus Light
+Comment=Nexus Light window title bars: rounded, with NexusOS buttons
+X-KDE-PluginInfo-Author=NexusOS contributors
+X-KDE-PluginInfo-Name=nexus-light
+X-KDE-PluginInfo-Version=1.0.0
+X-KDE-PluginInfo-Website=https://github.com/thrinadsanjay/NexusOS
+X-KDE-PluginInfo-License=GPL-2.0-or-later
+X-KDE-PluginInfo-EnabledByDefault=true

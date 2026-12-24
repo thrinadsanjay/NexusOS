@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Unprivileged account for the Phone Key, camera and Bluetooth services.
+    if ! getent passwd nexus-auth >/dev/null; then
+        adduser --system --group --no-create-home --home /nonexistent --quiet nexus-auth
+    fi
+    for g in video bluetooth; do
+        if getent group "$g" >/dev/null; then
+            adduser --quiet nexus-auth "$g" >/dev/null || true
+        fi
+    done
+fi
+
+#DEBHELPER#
+
+exit 0

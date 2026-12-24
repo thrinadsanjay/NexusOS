@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# NexusOS display names for bundled applications (Konsole -> Terminal, Dolphin -> Files, ...): renamed copies of
+# their .desktop files in /var/lib/nexusos/xdg-data, first in XDG_DATA_DIRS of the NexusOS session.
+case "$1" in
+    configure | triggered)
+        /usr/lib/nexusos/nexusos-app-names || echo "nexusos-desktop: could not update application names" >&2
+        ;;
+esac
+
+#DEBHELPER#
+exit 0

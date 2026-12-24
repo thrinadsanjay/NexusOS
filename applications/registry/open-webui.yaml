@@ -1,0 +1,39 @@
+# Open WebUI on its own -- superseded: Open WebUI is part of Nexus AI (registry id "ollama"),
+# in the same Compose project and network as Ollama. Kept so existing installs can be stopped,
+# backed up and uninstalled; new installs use Nexus AI.
+id: open-webui
+name: Open WebUI (separate, replaced)
+version: "0.13.3"
+summary: Replaced by Nexus AI, which includes Open WebUI. Uninstall this copy to use port 3000.
+category: AI
+status: unavailable
+status_reason: >-
+  Open WebUI is now part of Nexus AI (one application with Ollama on one network). Back up and
+  uninstall this separate copy, then install or update Nexus AI.
+homepage: https://github.com/open-webui/open-webui
+deployment:
+  method: compose
+  project: nexus-open-webui
+  files: [compose.yaml]
+  backup_volumes: [open-webui]
+config:
+  - {key: WEBUI_SECRET_KEY, secret: true, generate: token}
+  - {key: OPENWEBUI_IMAGE, default: "ghcr.io/open-webui/open-webui:v0.13.3"}
+ports:
+  - {name: web, host_port: 3000}
+health:
+  url: http://127.0.0.1:3000/health
+gateway:
+  suggested_hostname: chat.nexus.lan
+  backend_port: 3000
+  websocket: true
+dependencies:
+  host_packages: [docker.io, docker-compose-v2]
+  notes: ["Requires Ollama on the host (Local AI profile) for local models."]
+contract:
+  health_endpoint: http://127.0.0.1:3000/health
+  authentication: local
+  embed: window
+  capabilities: [chat]
+resources:
+  memory: "~700 MiB idle"

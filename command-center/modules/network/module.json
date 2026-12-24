@@ -1,0 +1,13 @@
+{
+  "id": "network",
+  "title": "Network",
+  "order": 90,
+  "icon": "network-wired",
+  "glyph": "network",
+  "category": "infrastructure",
+  "description": "NetworkManager devices, connections, DNS, routes and diagnostics",
+  "blurb": "Interfaces, Wi-Fi, DNS and diagnostics",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller"
+}

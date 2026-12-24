@@ -1,0 +1,25 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = nexus_updates
+export PYBUILD_DISABLE = test
+P := debian/nexus-updates
+SHARE := $(P)/usr/share/nexus-updates
+USERUNITS := $(P)/usr/lib/systemd/user
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_install:
+	dh_auto_install
+	install -d $(SHARE)
+	cp -r qml $(SHARE)/qml
+	find $(SHARE) -name '__pycache__' -prune -exec rm -r {} +
+	find $(SHARE) -type f -exec chmod 0644 {} +
+	install -D -m 0644 org.nexusos.Updates.desktop $(P)/usr/share/applications/org.nexusos.Updates.desktop
+	install -D -m 0644 nexus-updates.svg $(P)/usr/share/icons/hicolor/scalable/apps/nexus-updates.svg
+	install -D -m 0644 apt/52nexusos-no-auto-reboot $(P)/etc/apt/apt.conf.d/52nexusos-no-auto-reboot
+	install -D -m 0644 systemd/nexus-updates-check.service $(USERUNITS)/nexus-updates-check.service
+	install -D -m 0644 systemd/nexus-updates-check.timer $(USERUNITS)/nexus-updates-check.timer
+	# on for every user (systemctl --global enable); a user turns it off with systemctl --user disable
+	install -d $(USERUNITS)/timers.target.wants
+	ln -s ../nexus-updates-check.timer $(USERUNITS)/timers.target.wants/nexus-updates-check.timer

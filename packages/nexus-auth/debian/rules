@@ -1,0 +1,45 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME = nexus_auth
+export PYBUILD_DISABLE = test
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
+P := debian/nexus-auth
+LIBEXEC := $(P)/usr/libexec/nexus-auth
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_build:
+	dh_auto_build
+	# CFLAGS/CPPFLAGS/LDFLAGS (hardening=+all) come from debhelper's environment.
+	$(MAKE) -C pam OUT=$(CURDIR)/pam
+
+override_dh_auto_clean:
+	dh_auto_clean
+	rm -f pam/pam_nexus.so
+
+override_dh_auto_install:
+	dh_auto_install
+	install -D -m 0644 pam/pam_nexus.so $(P)/usr/lib/$(DEB_HOST_MULTIARCH)/security/pam_nexus.so
+	install -d $(LIBEXEC)
+	for f in nexus-authd nexus-phone-key nexus-face-auth nexus-proximity nexus-auth-agent; do \
+		install -m 0755 bin/$$f $(LIBEXEC)/$$f; done
+	install -D -m 0755 bin/nexus-auth-pam $(P)/usr/sbin/nexus-auth-pam
+	for u in nexus-authd nexus-phone-key nexus-face-auth nexus-proximity; do \
+		install -D -m 0644 systemd/$$u.service $(P)/usr/lib/systemd/system/$$u.service; done
+	install -D -m 0644 systemd/nexus-auth-agent.service $(P)/usr/lib/systemd/user/nexus-auth-agent.service
+	install -d $(P)/usr/lib/systemd/user/graphical-session.target.wants
+	ln -s ../nexus-auth-agent.service $(P)/usr/lib/systemd/user/graphical-session.target.wants/nexus-auth-agent.service
+	install -D -m 0644 polkit/org.nexusos.auth.policy $(P)/usr/share/polkit-1/actions/org.nexusos.auth.policy
+	for f in nexusos-u2f nexusos-faillock nexusos-faillock-notify; do \
+		install -D -m 0644 pam-configs/$$f $(P)/usr/share/pam-configs/$$f; done
+	install -D -m 0644 README.md $(P)/usr/share/doc/nexus-auth/README.md
+
+# Only the core daemon starts by default (it listens on a local socket only). Phone Key
+# (a LAN port), the camera service and Bluetooth scanning start when a user sets them up.
+override_dh_installsystemd:
+	dh_installsystemd --name=nexus-authd
+	dh_installsystemd --no-enable --no-start --name=nexus-phone-key
+	dh_installsystemd --no-enable --no-start --name=nexus-face-auth
+	dh_installsystemd --no-enable --no-start --name=nexus-proximity

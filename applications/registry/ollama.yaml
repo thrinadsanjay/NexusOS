@@ -1,0 +1,76 @@
+# Nexus AI -- Ollama (model runtime) and Open WebUI (browser chat) in one Compose project and
+# network; Open WebUI talks to http://ollama:11434. The id stays "ollama" so installs made
+# before the merge keep their models (volume nexus-ollama_ollama) and update in place.
+id: ollama
+name: Nexus AI
+version: "0.40.22"
+summary: Local AI models (Ollama) with a browser chat (Open WebUI) in one application.
+description: >-
+  Ollama and Open WebUI in one Compose project on a private network: one card, one
+  Start/Stop/Restart, one health view. The Ollama API listens on 127.0.0.1:11434 (the Command
+  Center's AI page and chat use it) and the web chat on 127.0.0.1:3000; other machines reach
+  the chat only through the Nexus Gateway. Tick the models to download with the install; add
+  or remove models later on this page. Models run on the CPU in this container; for GPU
+  acceleration install Ollama on the host instead (docs/installation.md, "Ollama").
+category: AI
+status: available
+homepage: https://github.com/ollama/ollama
+deployment:
+  method: compose
+  project: nexus-ollama
+  files: [compose.yaml]
+  # chats and users of the web UI are backed up; models are large and can be downloaded again
+  backup_volumes: [open-webui]
+config:
+  - {key: OLLAMA_IMAGE, default: "ollama/ollama:0.40.22"}
+  - {key: OLLAMA_KEEP_ALIVE, default: "5m", description: "how long a model stays in memory after use"}
+  - {key: OPENWEBUI_IMAGE, default: "ghcr.io/open-webui/open-webui:v0.13.3"}
+  - {key: WEBUI_SECRET_KEY, secret: true, generate: token, description: "signs web chat sessions"}
+ports:
+  - {name: api, host_port: 11434}
+  - {name: web, host_port: 3000, env: WEBUI_PORT}
+health:
+  url: http://127.0.0.1:11434/api/version
+gateway:
+  suggested_hostname: ai.nexus.lan
+  backend_port: 3000
+  websocket: true
+components:
+  - id: webui
+    label: Open WebUI
+    description: Chat in the browser, also from other devices through the Gateway
+    default: true
+    profile: webui
+    services: [open-webui]
+    ports: [web]
+    gateway: true
+replaces:
+  # the separate Open WebUI: installing Nexus AI removes it; its chats move into Nexus AI
+  - {app: open-webui, component: webui, volumes: {open-webui: open-webui}}
+models:
+  api: http://127.0.0.1:11434
+  choices:
+    - {name: "llama3.2:3b", label: "Llama 3.2 3B", size: "2.0 GB", note: "general chat, fast on a CPU", default: true}
+    - {name: "llama3.2:1b", label: "Llama 3.2 1B", size: "1.3 GB", note: "smallest chat model"}
+    - {name: "gemma3:4b", label: "Gemma 3 4B", size: "3.3 GB", note: "chat, also reads images"}
+    - {name: "qwen3:8b", label: "Qwen 3 8B", size: "5.2 GB", note: "chat and reasoning"}
+    - {name: "qwen2.5-coder:7b", label: "Qwen 2.5 Coder 7B", size: "4.7 GB", note: "programming"}
+    - {name: "deepseek-r1:8b", label: "DeepSeek-R1 8B", size: "5.2 GB", note: "step-by-step reasoning"}
+    - {name: "mistral:7b", label: "Mistral 7B", size: "4.4 GB", note: "general chat"}
+    - {name: "gpt-oss:20b", label: "gpt-oss 20B", size: "14 GB", note: "large; 16 GB of memory or more"}
+    - {name: "nomic-embed-text", label: "Nomic Embed Text", size: "0.3 GB", note: "embeddings for search (no chat)"}
+dependencies:
+  host_packages: [docker.io, docker-compose-v2]
+  notes:
+    - "Port 11434 must be free: stop an Ollama installed on the host first (sudo systemctl disable --now ollama)."
+    - "Models are downloaded from the Ollama library (registry.ollama.ai) and kept in the ollama volume."
+    - "The web chat asks you to create its first (administrator) account on first use."
+contract:
+  api_endpoint: http://127.0.0.1:11434
+  health_endpoint: http://127.0.0.1:11434/api/version
+  authentication: local
+  embed: window
+  capabilities: [inference, models, chat]
+resources:
+  memory: "~800 MiB idle (Ollama ~100 MiB, Open WebUI ~700 MiB); a model needs about its download size in RAM while loaded"
+  disk: "about 9 GB for the Ollama image, ~4 GB for Open WebUI, plus the models you choose"

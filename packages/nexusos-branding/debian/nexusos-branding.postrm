@@ -1,0 +1,38 @@
+#!/bin/sh
+# Restore Ubuntu's os-release and console banners when the package is removed or its install
+# is aborted. Upgrades keep the diversions in place.
+set -e
+
+undivert() {
+    dpkg-divert --package nexusos-branding --remove --rename --divert "$1.ubuntu" "$1"
+}
+
+case "$1" in
+    remove|abort-install|disappear)
+        undivert /usr/lib/os-release
+        for f in /etc/issue /etc/issue.net; do
+            # drop our symlink first so the Ubuntu original can be renamed back
+            if [ -L "$f" ] && [ "$(readlink "$f")" = "/usr/share/nexusos/${f#/etc/}" ]; then
+                unlink "$f"
+            fi
+            undivert "$f"
+        done
+        for f in 00-header 10-help-text; do
+            link=/etc/update-motd.d/$f
+            if [ -L "$link" ] && [ "$(readlink "$link")" = "/usr/share/nexusos/update-motd.d/$f" ]; then
+                unlink "$link"
+            fi
+            undivert "$link"
+        done
+        ;;
+    purge|upgrade|failed-upgrade|abort-upgrade)
+        ;;
+    *)
+        echo "postrm called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

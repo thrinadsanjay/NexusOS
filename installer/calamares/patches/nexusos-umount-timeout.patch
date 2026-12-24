@@ -1,0 +1,20 @@
+Description: allow slow unmounts at the end of the installation
+ The umount job unmounts the installed system with a 10 second limit. On slow disks and
+ virtual machines the final unmount (dirty data of the whole copied system) took longer and
+ the installation failed at its last step. Allow 5 minutes.
+Author: NexusOS contributors
+Forwarded: not-needed
+---
+--- a/src/libcalamares/partition/Mount.cpp	2026-12-01 11:20:15.201244031 +0000
++++ b/src/libcalamares/partition/Mount.cpp	2026-12-01 11:20:15.203864227 +0000
+@@ -79,7 +79,9 @@
+ int
+ unmount( const QString& path, const QStringList& options )
+ {
+-    auto r = Calamares::System::runCommand( QStringList { "umount" } << options << path, std::chrono::seconds( 10 ) );
++    // NexusOS: 10 s was too short on slow disks and VMs: the final unmount of the target, after
++    // gigabytes were copied, timed out and failed the installation ("Could not unmount the root").
++    auto r = Calamares::System::runCommand( QStringList { "umount" } << options << path, std::chrono::seconds( 300 ) );
+     sync();
+     return r.getExitCode();
+ }

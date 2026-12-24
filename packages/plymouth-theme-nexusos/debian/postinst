@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        # Higher than Ubuntu's bgrt (110) and spinner themes: NexusOS becomes the default splash.
+        update-alternatives \
+            --install /usr/share/plymouth/themes/default.plymouth default.plymouth \
+            /usr/share/plymouth/themes/nexusos/nexusos.plymouth 150
+        # Text-mode splash (no graphical display at boot): NexusOS instead of Ubuntu's (50).
+        update-alternatives \
+            --install /usr/share/plymouth/themes/text.plymouth text.plymouth \
+            /usr/share/plymouth/themes/nexusos-text/nexusos-text.plymouth 150
+        dpkg-trigger update-initramfs || true
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

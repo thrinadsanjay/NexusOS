@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Description": "Nexus Light window title bars: rounded, with NexusOS buttons (light surfaces with a deeper teal accent)",
+        "Id": "nexus-light",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus Light",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    }
+}

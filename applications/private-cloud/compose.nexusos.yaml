@@ -1,0 +1,6 @@
+# NexusOS overrides for the ForgeCloud release (compose.yml on its main branch):
+# loopback-only publishing whatever FORGE_BIND says. Secrets come from the .env NexusOS writes.
+services:
+  forge:
+    ports: !override
+      - "127.0.0.1:${NEXUS_WEB_PORT:-4100}:4100"

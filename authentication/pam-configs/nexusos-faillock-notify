@@ -1,0 +1,8 @@
+Name: Lock accounts after failed sign-ins (check) - NexusOS
+Default: no
+Priority: 1024
+Auth-Type: Primary
+Auth:
+	requisite	pam_faillock.so preauth
+Auth-Initial:
+	requisite	pam_faillock.so preauth

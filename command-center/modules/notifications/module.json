@@ -1,0 +1,14 @@
+{
+  "id": "notifications",
+  "title": "Notifications",
+  "order": 120,
+  "icon": "preferences-desktop-notification",
+  "glyph": "bell",
+  "category": "home",
+  "description": "Unified notification centre",
+  "blurb": "Alerts, updates and failures in one place",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller",
+  "sidebar": false
+}

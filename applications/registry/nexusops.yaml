@@ -1,0 +1,57 @@
+# NexusOps -- infrastructure operations platform (independent project: thrinadsanjay/NexusOps).
+id: nexusops
+name: NexusOps
+version: "d1ea7ab"
+summary: IPAM, DNS, DHCP, LDAP, PKI, inventory and network operations for homelabs and small sites.
+description: >-
+  NexusOS deploys the published images from the release branch, pinned by digest,
+  publishes every port on loopback, never mounts the Docker socket and generates every
+  password and signing key. NexusOps business logic stays in NexusOps.
+category: Infrastructure
+status: experimental
+status_reason: >-
+  Release image not yet validated end to end on NexusOS. The DHCP service uses host networking
+  with NET_ADMIN and stays idle until DHCP is enabled inside NexusOps.
+homepage: https://github.com/thrinadsanjay/NexusOps
+deployment:
+  method: compose
+  project: nexus-nexusops
+  source_repo: https://github.com/thrinadsanjay/NexusOps
+  source_ref: 7a0df1b1453eda740247b31711daf712a96f26d7
+  upstream_compose: compose.yml
+  files: [compose.nexusos.yaml]
+  backup_volumes: [postgres_data, redis_data, ldap_data, ldap_config, dhcp_data]
+config:
+  - {key: POSTGRES_PASSWORD, secret: true, generate: password}
+  - {key: JWT_SECRET_KEY, secret: true, generate: token}
+  - {key: DEFAULT_ADMIN_PASSWORD, label: Initial admin password, secret: true, generate: password, description: Sign-in for the admin account}
+  - {key: LDAP_ADMIN_PASSWORD, secret: true, generate: password}
+  - {key: LDAP_READONLY_USER_PASSWORD, secret: true, generate: password}
+  - {key: PUBLIC_HOST, label: Public host name, default: "127.0.0.1", description: The name browsers use to reach NexusOps (the Gateway hostname when published)}
+ports:
+  - {name: web, host_port: 5173, env: FRONTEND_PORT}
+  - {name: api, host_port: 8000, env: BACKEND_PORT}
+  - {name: smtp, host_port: 2525, env: SMTP_PORT, label: Mail (SMTP)}
+  - {name: ldap, host_port: 1389, env: LDAP_PORT, label: LDAP}
+health:
+  url: http://127.0.0.1:8000/health
+gateway:
+  suggested_hostname: nexusops.nexus.lan
+  backend_port: 5173
+dependencies:
+  host_packages: [docker.io, docker-compose-v2, git]
+  notes:
+    - "The web UI calls the API at PUBLIC_HOST:BACKEND_PORT; behind the gateway add a second route for the API."
+contract:
+  api_endpoint: http://127.0.0.1:8000
+  health_endpoint: http://127.0.0.1:8000/health
+  authentication: local
+  embed: window
+  navigation:
+    - {title: Dashboard, path: /}
+    - {title: IPAM, path: /ipam}
+    - {title: DNS, path: /dns}
+  capabilities: [ipam, dns, dhcp, ldap, pki, smtp, inventory, audit]
+  permissions: [net-raw]
+resources:
+  memory: "~1.2 GiB (postgres, redis, openldap, api, worker, ui)"

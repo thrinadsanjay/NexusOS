@@ -1,0 +1,117 @@
+#!/bin/bash
+# Start the NexusOS installer (Calamares) from the live session.
+# Run as root through sudo (the live account has passwordless sudo); Calamares writes only to
+# the disk chosen in its partitioning page, after the summary is confirmed.
+set -u
+
+if [ "$(id -u)" -ne 0 ]; then
+    exec sudo /usr/bin/nexusos-install "$@"
+fi
+
+if [ -e /etc/calamares/OEM_MODE_ACTIVATED ]; then
+    kdialog --msgbox "The installer was started in OEM mode before. Restart the live system and try again." 2>/dev/null
+    exit 1
+fi
+
+# The live session is the only place this runs; refuse on an installed system.
+if ! grep -qw "boot=casper" /proc/cmdline; then
+    kdialog --error "The NexusOS installer runs from the live USB/DVD only." 2>/dev/null \
+        || echo "nexusos-install: not a live session" >&2
+    exit 1
+fi
+
+# Too little video memory in VirtualBox/VMware gives a black screen after installation: warn and
+# let the user continue or stop (nothing has been changed yet). RAM and disk space are checked
+# by the installer's welcome page.
+if ! video_note=$(/usr/libexec/nexusos/nexusos-video-check 2>/dev/null) && [ -n "$video_note" ]; then
+    kdialog --title "NexusOS installer" --warningcontinuecancel "$video_note" 2>/dev/null
+    [ $? -eq 2 ] && exit 0
+fi
+
+# Test VMs (QEMU started with -fw_cfg name=opt/org.nexusos/debug,string=1) get the disk state and
+# the installer log on the serial port. Never on real machines: the flag only exists under QEMU.
+debug_serial=""
+fwcfg=/sys/firmware/qemu_fw_cfg/by_name/opt/org.nexusos/debug/raw
+[ -e "$fwcfg" ] || modprobe -q qemu_fw_cfg 2>/dev/null || true
+if [ -e "$fwcfg" ] && [ -w /dev/ttyS0 ]; then
+    debug_serial=1
+fi
+disk_state() {
+    [ -n "$debug_serial" ] || return 0
+    {
+        echo "=== nexusos-install: disk state ($1)"
+        lsblk -o NAME,TYPE,FSTYPE,LABEL,MOUNTPOINTS 2>&1
+        cat /proc/swaps
+        vgs 2>&1; lvs -o lv_name,vg_name,lv_active 2>&1
+        for h in /sys/class/block/*/holders/*; do [ -e "$h" ] && echo "holder: $h"; done
+    } > /dev/ttyS0 2>&1 || true
+}
+disk_state "before release"
+
+# Release the disks without changing them. The live system switches on what it finds there:
+# swap partitions and LVM volume groups (for example "nexus" from an earlier installation).
+# Calamares treats such a disk as in use: it hides "Erase disk" and offers none of its physical
+# volumes. Turn swap on disks off and deactivate volume groups that have nothing mounted;
+# nothing is deleted or written (zram swap and mounted volumes stay as they are).
+while read -r dev _; do
+    case "$dev" in /dev/zram*|Filename) ;; *) swapoff "$dev" 2>/dev/null ;; esac
+done < /proc/swaps
+if command -v vgs >/dev/null; then
+    for vg in $(vgs --noheadings -o vg_name 2>/dev/null); do
+        mounted=""
+        for lv in $(lvs --noheadings -o lv_dm_path "$vg" 2>/dev/null); do
+            findmnt -rn -S "$lv" >/dev/null && mounted=1
+        done
+        [ -z "$mounted" ] && vgchange -an "$vg" >/dev/null 2>&1
+    done
+fi
+
+disk_state "after release"
+log_follow=""
+if [ -n "$debug_serial" ]; then
+    mkdir -p /root/.cache/calamares
+    tail -n +1 -F /root/.cache/calamares/session.log > /dev/ttyS0 2>/dev/null &
+    log_follow=$!
+fi
+
+# The NexusOS colours for the installer's own pages: root has no KDE colour settings, so the
+# pages were drawn in the light default scheme around the dark NexusOS sidebar. Root's home is
+# the live system's (in memory): nothing on a disk changes.
+if [ ! -e /root/.config/kdeglobals ] && [ -f /usr/share/color-schemes/Nexus.colors ]; then
+    mkdir -p /root/.config && cp /usr/share/color-schemes/Nexus.colors /root/.config/kdeglobals
+fi
+
+export BROWSER="sudo -H -u ${SUDO_USER:-nexus-live} xdg-open"
+calamares -D6 "$@"
+rc=$?
+if [ -n "$log_follow" ]; then
+    sleep 2
+    kill "$log_follow" 2>/dev/null || true
+fi
+# Give the live user a readable copy of the installer log (after a failure the error dialog
+# points there): ~/nexusos-installer.log, owned by that user. The live session only.
+live_user=${SUDO_USER:-}
+if [ -n "$live_user" ] && [ "$live_user" != root ] && [ -f /root/.cache/calamares/session.log ]; then
+    home=$(getent passwd "$live_user" | cut -d: -f6)
+    if [ -n "$home" ] && [ -d "$home" ]; then
+        install -m 0644 -o "$live_user" -g "$(id -gn "$live_user")" /root/.cache/calamares/session.log \
+            "$home/nexusos-installer.log" 2>/dev/null || true
+    fi
+fi
+if [ "$rc" -ne 0 ]; then
+    # The installer stopped abnormally (a crash, or a failure it could not report itself). Point
+    # the user to its log, and copy the end of the log to the serial port when there is one (test
+    # VMs record it; on other machines the write simply fails).
+    log=""
+    for f in /root/.cache/calamares/session.log /home/*/.cache/calamares/session.log; do
+        [ -f "$f" ] && { [ -z "$log" ] || [ "$f" -nt "$log" ]; } && log=$f
+    done
+    if [ -n "$log" ] && [ -w /dev/ttyS0 ]; then
+        { echo "=== nexusos-install: calamares exited with status $rc"; tail -n 400 "$log"; echo "=== end"; } \
+            > /dev/ttyS0 2>/dev/null || true
+    fi
+    kdialog --error "The installer stopped unexpectedly (status $rc).
+
+Nothing more is written to the disks. The installer log is ${log:-not available}." 2>/dev/null || true
+fi
+exit "$rc"

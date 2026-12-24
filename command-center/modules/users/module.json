@@ -1,0 +1,13 @@
+{
+  "id": "users",
+  "title": "Users & Sign-in",
+  "order": 125,
+  "icon": "system-users",
+  "glyph": "user",
+  "category": "system",
+  "description": "Accounts and how each one signs in: password, face unlock, Phone Key, Bluetooth proximity and remote unlock",
+  "blurb": "Face unlock, Phone Key and sign-in history",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller"
+}

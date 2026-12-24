@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for NexusOS updates and notify
+Documentation=file:///usr/share/doc/nexus-updates/README.md
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+# Read-only: lists updates and shows one notification. Nothing is installed or restarted.
+ExecStart=/usr/bin/nexus-updates --check --notify
+Nice=10
+IOSchedulingClass=idle

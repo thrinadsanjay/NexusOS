@@ -1,0 +1,7 @@
+# NexusOS overrides for the CloudDesk release (compose.yml on its main branch):
+# loopback-only publishing whatever WEB_BIND / TLS_BIND say.
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:${NEXUS_WEB_PORT:-9080}:9080"
+      - "127.0.0.1:${NEXUS_TLS_PORT:-9443}:9443"

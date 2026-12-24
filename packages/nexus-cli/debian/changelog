@@ -1,0 +1,29 @@
+nexus-cli (2.0.0~rc1) UNRELEASED; urgency=medium
+
+  * NexusOS 2.0.0-rc1 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Thu, 24 Dec 2026 08:16:34 +0000
+
+nexus-cli (1.0.0~rc2) UNRELEASED; urgency=medium
+
+  * NexusOS 1.0.0-rc2 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Mon, 07 Dec 2026 21:13:59 +0000
+
+nexus-cli (1.0.0~rc1) UNRELEASED; urgency=medium
+
+  * NexusOS 1.0.0-rc1 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Mon, 07 Dec 2026 13:36:56 +0000
+
+nexus-cli (0.2.0~dev1) UNRELEASED; urgency=medium
+
+  * NexusOS 0.2.0 development: Command Center, management agent, gateway.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Fri, 13 Nov 2026 20:00:00 +0000
+
+nexus-cli (0.1.0~dev1) UNRELEASED; urgency=medium
+
+  * Initial NexusOS Engineering Edition foundation release (development).
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Fri, 13 Nov 2026 12:00:00 +0000

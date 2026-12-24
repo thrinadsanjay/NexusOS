@@ -1,0 +1,60 @@
+# Private Cloud -- Nexus Forge self-service portal (independent project: thrinadsanjay/ForgeCloud,
+# formerly "Forge"; the repository may be renamed NexusForge, GitHub redirects the old URL).
+#
+# The pin below is the last Forge release (Proxmox VE only). When the first Nexus Forge release
+# is published on ForgeCloud `main`, move source_ref/version to it and in the same change:
+#   - config: FORGE_ADMIN_PASSWORD -> NEXUS_FORGE_ADMIN_PASSWORD
+#   - compose.nexusos.yaml: service `forge` -> `nexus-forge`
+#   - backup_volumes: forge-db -> nexus-forge-db (existing installs: see "Upgrading from Forge"
+#     in the release README)
+#   - capabilities += kvm-provider; permissions += network:ssh-hypervisors; notes: KVM provider
+id: private-cloud
+name: Private Cloud (Nexus Forge)
+version: "924e6ec"
+summary: Nexus Forge self-service portal for provisioning VMs and containers on Proxmox VE.
+description: >-
+  Nexus Forge (formerly Forge) is a Node.js application with a PostgreSQL database. NexusOS deploys the published
+  image from the release branch, pinned by digest, publishes the web UI on loopback only and
+  generates all secrets.
+category: Infrastructure
+status: experimental
+status_reason: >-
+  Release image not yet validated end to end on NexusOS. ForgeCloud implements a Proxmox VE
+  provider only; connect Proxmox on Forge's Settings page after signing in as admin with
+  FORGE_ADMIN_PASSWORD.
+homepage: https://github.com/thrinadsanjay/ForgeCloud
+deployment:
+  method: compose
+  project: nexus-private-cloud
+  source_repo: https://github.com/thrinadsanjay/ForgeCloud
+  source_ref: 4602175f971fb28450c3ef8846c7e9e0920f3920
+  upstream_compose: compose.yml
+  files: [compose.nexusos.yaml]
+  backup_volumes: [forge-db]
+config:
+  - {key: DB_PASSWORD, secret: true, generate: password, description: PostgreSQL password}
+  - {key: JWT_SECRET, secret: true, generate: token, description: Session signing key}
+  - {key: FORGE_ADMIN_PASSWORD, secret: true, generate: password, description: First-run admin password}
+ports:
+  - {name: web, host_port: 4100, env: NEXUS_WEB_PORT}
+health:
+  url: http://127.0.0.1:4100/health
+gateway:
+  suggested_hostname: cloud.nexus.lan
+  backend_port: 4100
+dependencies:
+  host_packages: [docker.io, docker-compose-v2, git]
+  notes:
+    - "Providers implemented upstream: Proxmox VE (API token or password)."
+    - "KVM/libvirt provider (libvirt over SSH): implemented upstream in Nexus Forge, not in the pinned release yet."
+contract:
+  api_endpoint: http://127.0.0.1:4100/api
+  health_endpoint: http://127.0.0.1:4100/health
+  authentication: local
+  embed: window
+  navigation:
+    - {title: Portal, path: /}
+  capabilities: [vm-lifecycle, container-lifecycle, templates, approvals, proxmox-provider]
+  permissions: [network:proxmox-api]
+resources:
+  memory: "~600 MiB (node + postgres, idle)"

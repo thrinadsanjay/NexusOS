@@ -1,0 +1,53 @@
+Source: nexusos-theme
+Section: kde
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               librsvg2-bin,
+               optipng,
+               python3:any,
+               vorbis-tools,
+               x11-apps
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexusos-theme
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         nexusos-branding (= ${source:Version}),
+         breeze-icon-theme,
+         breeze-cursor-theme,
+         ocean-sound-theme,
+         plasma-workspace,
+         plasma-desktop,
+         kwin-style-aurorae,
+         plasma-nm,
+         network-manager,
+         kde-cli-tools,
+         qml6-module-org-kde-ksysguard,
+         qml6-module-org-kde-bluezqt,
+         qml6-module-org-kde-plasma-plasma5support,
+         qml6-module-org-kde-kcmutils,
+         qml6-module-qtquick-shapes,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qt6-svg-plugins
+Recommends: fonts-inter, fonts-jetbrains-mono, konsole, bluedevil, powerdevil, ksystemstats, nexus-cli
+Description: Nexus global theme for KDE Plasma 6
+ The NexusOS Smart Edition look-and-feel package "Nexus":
+ .
+  * Nexus colour scheme (dark, teal accent) generated from design tokens
+  * global theme with a floating launcher rail (left) and a System Status
+    rail that expands into a control panel (right); no top bar or taskbar
+  * desktop widgets org.nexusos.launcher and org.nexusos.status
+  * Nexus icon theme (Breeze Dark plus NexusOS launcher icons)
+  * Nexus Konsole profile and terminal palette
+  * "nexus" SDDM login screen theme
+ .
+ Installing the package only makes the theme available; it does not change
+ any existing user's configuration. Select it in System Settings > Global
+ Theme, or install nexusos-desktop to make it the default for new sessions.

@@ -1,0 +1,13 @@
+{
+  "id": "terminal",
+  "title": "SSH Connections",
+  "order": 40,
+  "icon": "utilities-terminal",
+  "glyph": "services",
+  "category": "workspace",
+  "description": "Saved SSH servers: sign-in, host keys, tunnels and files (SFTP)",
+  "blurb": "Servers you sign in to over SSH",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller"
+}

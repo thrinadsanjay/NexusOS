@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Nexus Midnight
+Comment=NexusOS system sounds for the Nexus Midnight look
+Inherits=ocean,freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

@@ -1,0 +1,13 @@
+{
+  "id": "overview",
+  "title": "Overview",
+  "order": 10,
+  "icon": "computer",
+  "glyph": "overview",
+  "category": "home",
+  "description": "Live system status from /proc and /sys, services and application health",
+  "blurb": "Live health of this computer and its services",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller"
+}

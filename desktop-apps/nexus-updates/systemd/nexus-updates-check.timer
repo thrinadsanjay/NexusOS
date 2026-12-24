@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for NexusOS updates once a day
+
+[Timer]
+OnStartupSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Divert Ubuntu's identity files before our copies are unpacked: /usr/lib/os-release and the
+# console login banners /etc/issue and /etc/issue.net and the login greeting
+# /etc/update-motd.d/00-header and 10-help-text (all from base-files). The originals are
+# kept as *.ubuntu and restored on removal. Nothing else on the system is changed: no
+# hostname, kernel or APT configuration edits.
+set -e
+
+divert() {
+    dpkg-divert --package nexusos-branding --add --rename --divert "$1.ubuntu" "$1"
+}
+
+case "$1" in
+    install|upgrade)
+        divert /usr/lib/os-release
+        divert /etc/issue
+        divert /etc/issue.net
+        divert /etc/update-motd.d/00-header
+        divert /etc/update-motd.d/10-help-text
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

@@ -1,0 +1,123 @@
+{
+  "$schema": "./design-tokens.schema.json",
+  "name": "NexusOS Smart Edition design tokens",
+  "version": "0.1.0",
+  "brand": {
+    "name": "NexusOS",
+    "edition": "Smart Edition",
+    "tagline": "BUILD. AUTOMATE. DEPLOY."
+  },
+  "color": {
+    "background-primary": "#0B171B",
+    "background-secondary": "#123B40",
+    "accent-primary": "#31C6BD",
+    "accent-secondary": "#C47750",
+    "text-primary": "#E8F1F2",
+    "text-secondary": "#9EB3B7",
+    "surface": "#142328",
+    "surface-elevated": "#1B3036",
+    "border": "#29434A"
+  },
+  "derived": {
+    "background-gradient-mid": "#102E33",
+    "accent-primary-hover": "#4FD3CB",
+    "accent-primary-pressed": "#24A39B",
+    "accent-secondary-hover": "#D28B66",
+    "glass-fill": "rgba(27, 48, 54, 0.62)",
+    "glass-stroke": "rgba(49, 198, 189, 0.28)",
+    "positive": "#3DBE7A",
+    "warning": "#D9A441",
+    "negative": "#D9574F",
+    "tool-dev": "#A38BF5",
+    "tool-dev-light": "#C7B8FF",
+    "tool-infra": "#E0AE4A",
+    "tool-infra-light": "#F3CF83",
+    "tool-ai": "#E46DB8",
+    "tool-ai-light": "#F7A8D8",
+    "navy-deep": "#0A1424",
+    "navy": "#10213A",
+    "navy-mist": "#1A3350",
+    "on-accent": "#0B171B"
+  },
+  "typography": {
+    "ui": {
+      "family": "Inter",
+      "fallback": [
+        "Noto Sans",
+        "sans-serif"
+      ],
+      "ubuntu-package": "fonts-inter"
+    },
+    "monospace": {
+      "family": "JetBrains Mono",
+      "fallback": [
+        "Noto Sans Mono",
+        "monospace"
+      ],
+      "ubuntu-package": "fonts-jetbrains-mono"
+    },
+    "wordmark": {
+      "family": "Inter",
+      "weight": 700,
+      "letter-spacing": "0.04em"
+    },
+    "scale-pt": {
+      "small": 9,
+      "body": 10,
+      "title": 12,
+      "display": 18
+    }
+  },
+  "shape": {
+    "radius-px": {
+      "small": 4,
+      "medium": 8,
+      "large": 14
+    },
+    "stroke-px": {
+      "hairline": 1,
+      "regular": 2,
+      "emphasis": 4
+    },
+    "motif": "pointy-top hexagon, 30/60 degree geometry"
+  },
+  "variants": {
+    "midnight": {
+      "name": "Nexus Midnight",
+      "description": "navy blue with the teal accent",
+      "color": {
+        "background-primary": "#0A1424",
+        "background-secondary": "#10213A",
+        "surface": "#0F1C30",
+        "surface-elevated": "#1A3350",
+        "border": "#2A4566",
+        "text-primary": "#E6EEF8",
+        "text-secondary": "#9AAEC6",
+        "accent-primary": "#31C6BD",
+        "accent-primary-hover": "#4FD3CB",
+        "accent-secondary": "#C47750",
+        "on-accent": "#0A1424"
+      }
+    },
+    "light": {
+      "name": "Nexus Light",
+      "description": "light surfaces with a deeper teal accent",
+      "color": {
+        "background-primary": "#F5F9F9",
+        "background-secondary": "#DCEBEC",
+        "surface": "#EBF2F3",
+        "surface-elevated": "#FFFFFF",
+        "border": "#C3D5D8",
+        "text-primary": "#0B171B",
+        "text-secondary": "#4A6166",
+        "accent-primary": "#178A83",
+        "accent-primary-hover": "#1E9C94",
+        "accent-secondary": "#A9592F",
+        "on-accent": "#FFFFFF",
+        "positive": "#23864F",
+        "warning": "#A87412",
+        "negative": "#B93A33"
+      }
+    }
+  }
+}

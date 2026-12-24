@@ -1,0 +1,46 @@
+Source: nexus-updates
+Section: admin
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-updates
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-nexus-core,
+         nexusos-management-agent,
+         nexus-software,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtdbus,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window
+Recommends: unattended-upgrades, fwupd, packagekit-tools
+Suggests: timeshift, snapper, flatpak, snapd
+Description: Nexus Updates (system and app updates for NexusOS)
+ One screen for every update: APT (with security fixes marked), Flatpak apps,
+ snaps, device firmware through fwupd, and Nexus Applications. Each update
+ shows its size, changelog and whether a restart is needed.
+ .
+ Large APT upgrades take a Btrfs (Snapper) or Timeshift snapshot first when
+ one is set up. Flatpak updates and snap refreshes can be rolled back from
+ the history. Security updates can install automatically with
+ unattended-upgrades, and system updates can be installed at the next
+ restart through PackageKit. NexusOS never restarts the computer without
+ asking. A daily user timer shows a notification when updates are available.

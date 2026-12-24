@@ -1,0 +1,21 @@
+# Repository paths staged into the source package by scripts/package/build-deb.sh.
+desktop/global-theme                                     global-theme
+desktop/plasma-styles                                    plasma-styles
+desktop/window-decorations                               window-decorations
+desktop/panels/org.kde.plasma.desktop-layout.js          layout/org.kde.plasma.desktop-layout.js
+desktop/panels/updates                                   shell-updates
+desktop/color-schemes                                    color-schemes
+desktop/icons/Nexus/index.theme                          icons/Nexus/index.theme
+desktop/icons/Nexus/categories                           icons/Nexus/categories
+desktop/icons/Nexus/apps                                 icons/Nexus/apps
+desktop/icons/Nexus-Midnight                             icons/Nexus-Midnight
+desktop/icons/Nexus-Light                                icons/Nexus-Light
+desktop/cursors                                          cursors
+desktop/sounds                                           sounds
+desktop/plasmoids                                        plasmoids
+branding/icons/nexus-n.svg                               icons/nexus-n.svg
+configs/kde/konsole/Nexus.profile                        konsole/Nexus.profile
+configs/kde/konsole/Nexus.colorscheme                    konsole/Nexus.colorscheme
+desktop/sddm/nexus                                       sddm/nexus
+desktop/sddm/variants                                    sddm/variants
+desktop/sddm/previews                                    sddm/previews

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nexus Media
+GenericName=Media Player
+Comment=Play videos and music
+Exec=nexus-media %U
+TryExec=nexus-media
+Icon=nexus-media
+Terminal=false
+Categories=AudioVideo;Video;Audio;Player;
+Keywords=video;music;movie;player;mp4;mkv;mp3;flac;subtitles;nexus;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/mpeg;video/mp2t;video/x-ms-wmv;video/x-flv;video/ogg;video/3gpp;video/x-m4v;audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/x-m4a;audio/aac;audio/x-wav;audio/wav;audio/x-ms-wma;audio/x-matroska;audio/x-ape;audio/x-wavpack;audio/x-mpegurl;audio/x-scpls;
+StartupWMClass=nexus-media
+SingleMainWindow=true

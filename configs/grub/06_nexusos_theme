@@ -1,0 +1,17 @@
+#!/bin/sh
+# grub-mkconfig helper (nexusos-branding): NexusOS menu colours.
+#
+# Ubuntu's 05_debian_theme uses its monochrome menu only when GRUB_DISTRIBUTOR is "Ubuntu";
+# for "NexusOS" it falls back to Debian's blue menu. This runs after it and sets the NexusOS
+# colours instead (white on black, the selected entry in the brand teal). A background image
+# chosen by the user (GRUB_BACKGROUND or an image in /boot/grub) keeps its own colours.
+set -e
+[ -n "${GRUB_BACKGROUND:-}" ] && exit 0
+for image in /boot/grub/*.jpg /boot/grub/*.jpeg /boot/grub/*.png /boot/grub/*.tga \
+             /boot/grub/*.JPG /boot/grub/*.JPEG /boot/grub/*.PNG /boot/grub/*.TGA; do
+    [ -e "$image" ] && exit 0
+done
+cat <<'GRUB'
+set menu_color_normal=white/black
+set menu_color_highlight=black/cyan
+GRUB

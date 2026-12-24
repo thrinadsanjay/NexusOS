@@ -1,0 +1,52 @@
+# Cloud Desktop -- browser access to a desktop session (independent project: thrinadsanjay/CloudDesk).
+id: cloud-desktop
+name: Cloud Desktop
+version: "b09a0de"
+summary: HTML5 remote desktop gateway (guacamole-lite + guacd) for this machine's xrdp session.
+description: >-
+  Browser -> Node.js gateway (guacamole-lite) -> guacd -> RDP -> host xrdp on port 3389.
+  NexusOS deploys the published images from the release branch, pinned by digest, on
+  loopback only.
+category: Remote access
+status: experimental
+status_reason: >-
+  Install sets up the host: xrdp (listening on 127.0.0.1 only) with an X11 Plasma session, and
+  rootless Docker reaching it at 10.0.2.2. Needs rootless Docker. Not yet validated end to end;
+  Plasma does not run two sessions of the same user at once, so sign in through Cloud Desktop
+  with an account that is not logged in on the screen.
+homepage: https://github.com/thrinadsanjay/CloudDesk
+deployment:
+  method: compose
+  project: nexus-cloud-desktop
+  source_repo: https://github.com/thrinadsanjay/CloudDesk
+  source_ref: b95faecd43f1bf74e38ae6a2a2472f22d9f9ad0f
+  upstream_compose: compose.yml
+  files: [compose.nexusos.yaml]
+  backup_volumes: [clouddesk-data, clouddesk-logos, clouddesk-certs]
+config:
+  - {key: TOKEN_KEY, secret: true, generate: hex16, length: 32, description: Session encryption key (exactly 32 characters)}
+  - {key: ADMIN_PASSWORD, secret: true, generate: password}
+  - {key: GATE_PASSWORD, secret: true, generate: password, description: Extra password before an RDP session}
+  - {key: DESKTOP_NAME, default: "NexusOS Desktop"}
+  - {key: DISPLAY_HOSTNAME, default: "nexusos"}
+  - {key: RDP_HOST, default: host.docker.internal, description: "xrdp address seen from the containers (Install sets 10.0.2.2 with rootless Docker)"}
+ports:
+  - {name: web, host_port: 9080, env: NEXUS_WEB_PORT}
+  - {name: tls, host_port: 9443, env: NEXUS_TLS_PORT}
+health:
+  url: http://127.0.0.1:9080/api/health
+gateway:
+  suggested_hostname: desktop.nexus.lan
+  backend_port: 9080
+  websocket: true
+dependencies:
+  host_packages: [docker.io, docker-compose-v2, git, xrdp, xorgxrdp, plasma-session-x11, kwin-x11]
+  host_ports_listening: [3389]
+  host_setup: [xrdp-loopback, docker-host-loopback]
+contract:
+  health_endpoint: http://127.0.0.1:9080/api/health
+  authentication: local
+  embed: window
+  capabilities: [remote-desktop, rdp]
+resources:
+  memory: "~150 MiB idle"

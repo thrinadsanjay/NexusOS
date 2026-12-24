@@ -1,0 +1,6 @@
+# NexusOS default applications (lowest-priority system defaults: /usr/share/nexusos/xdg is put
+# on XDG_CONFIG_DIRS by nexusos-xdg.sh). A choice in System Settings or "Always use this app"
+# writes ~/.config/mimeapps.list, which wins. A missing app is skipped, so Dolphin opens
+# folders when Files isn't installed.
+[Default Applications]
+inode/directory=org.nexusos.Files.desktop;org.kde.dolphin.desktop;

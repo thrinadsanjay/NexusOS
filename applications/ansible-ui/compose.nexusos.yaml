@@ -1,0 +1,6 @@
+# NexusOS overrides for the Ansible UI release (compose.yml on its main branch):
+# loopback-only publishing whatever BIND_ADDRESS says. Secrets come from the .env NexusOS writes.
+services:
+  ansible-ui:
+    ports: !override
+      - "127.0.0.1:${NEXUS_WEB_PORT:-8088}:8888"

@@ -1,0 +1,29 @@
+# NexusOS overrides for the NexusOps release (compose.yml on its main branch):
+# loopback-only publishing whatever the *_BIND variables say. The release never mounts the
+# Docker socket; NexusOS adds no override that would.
+#
+# openldap: the release sets `domainname`, which makes runc write the kernel.domainname
+# sysctl. Rootless Docker refuses that ("open sysctl kernel.domainname file: reopen fd 8:
+# permission denied") even with AppArmor unconfined. The hostname already carries the
+# domain (ldap.<LDAP_DOMAIN>), so `hostname --fqdn` still works without it.
+#
+# LDAP is published on 1389: rootless Docker cannot bind ports below 1024 (the release's 389).
+# Inside the stack the services still reach openldap on 389.
+services:
+  backend:
+    ports: !override
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+      - "127.0.0.1:${SMTP_PORT:-2525}:2525"
+  frontend:
+    ports: !override
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
+  postgres:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+  redis:
+    ports: !override
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+  openldap:
+    domainname: !reset null
+    ports: !override
+      - "127.0.0.1:${LDAP_PORT:-1389}:389"

@@ -1,0 +1,47 @@
+Source: nexus-media
+Section: video
+Priority: optional
+Maintainer: NexusOS Maintainers <maintainers@nexusos.invalid>
+Build-Depends: debhelper-compat (= 13),
+               dh-python,
+               python3-all,
+               python3-setuptools,
+               pybuild-plugin-pyproject
+Standards-Version: 4.7.0
+Homepage: https://github.com/thrinadsanjay/NexusOS
+Vcs-Browser: https://github.com/thrinadsanjay/NexusOS
+Vcs-Git: https://github.com/thrinadsanjay/NexusOS.git
+Rules-Requires-Root: no
+
+Package: nexus-media
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         python3-mpv,
+         libmpv2,
+         ffmpeg,
+         python3-pyside6.qtcore,
+         python3-pyside6.qtgui,
+         python3-pyside6.qtqml,
+         python3-pyside6.qtquick,
+         python3-pyside6.qtopengl,
+         python3-pyside6.qtdbus,
+         qml6-module-qtquick,
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-dialogs,
+         qml6-module-qtquick-templates,
+         qml6-module-qtquick-window,
+         qml6-module-qtqml-workerscript
+Recommends: xdg-user-dirs, xdg-utils, yt-dlp
+Description: Nexus Media (video and music player for NexusOS)
+ Plays almost any video or audio format through libmpv (FFmpeg), with
+ hardware decoding when the graphics card supports it.
+ .
+ A library of your Videos and Music folders with Continue watching, albums
+ and search; on-video controls with preview thumbnails on the seek bar,
+ chapters, subtitle and audio track choice (embedded or from a file),
+ subtitle delay and size, playback speed, A-B loop, screenshots, a queue,
+ picture-in-picture and full screen. Music has its own view with cover art,
+ an equalizer and ReplayGain. Media keys and the Plasma media controls work
+ through MPRIS.

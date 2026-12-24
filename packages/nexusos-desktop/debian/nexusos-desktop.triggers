@@ -1,0 +1,2 @@
+# Regenerate the NexusOS application names when a package changes its .desktop files
+interest-noawait /usr/share/applications

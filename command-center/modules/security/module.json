@@ -1,0 +1,13 @@
+{
+  "id": "security",
+  "title": "Security",
+  "order": 130,
+  "icon": "security-high",
+  "glyph": "shield",
+  "category": "system",
+  "description": "Firewall, open ports, app protection, SSH, updates and privileges",
+  "blurb": "Firewall, open ports and protections",
+  "page": "Page.qml",
+  "controller": "controller.py",
+  "class": "Controller"
+}

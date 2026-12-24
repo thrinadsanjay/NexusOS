@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Category": "",
+        "Description": "Nexus Midnight: the NexusOS Smart Edition desktop (navy blue with the teal accent, launcher rail on the left, System Status rail on the right)",
+        "Id": "org.nexusos.midnight.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus Midnight",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    },
+    "X-Plasma-APIVersion": "2"
+}

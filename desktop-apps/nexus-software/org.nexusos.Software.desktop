@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nexus Software
+GenericName=Software Center
+Comment=Install and remove apps
+Exec=nexus-software
+TryExec=nexus-software
+Icon=nexus-software
+Terminal=false
+Categories=System;PackageManager;Settings;
+Keywords=apps;install;software;store;package;apt;flatpak;snap;discover;nexus;
+StartupNotify=true
+StartupWMClass=nexus-software
+SingleMainWindow=true

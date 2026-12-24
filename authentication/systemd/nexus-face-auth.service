@@ -1,0 +1,41 @@
+[Unit]
+Description=NexusOS face unlock (camera and face matching)
+Documentation=file:///usr/share/doc/nexus-auth/README.md
+Wants=nexus-authd.service
+
+[Service]
+Type=simple
+User=nexus-auth
+Group=nexus-auth
+SupplementaryGroups=video
+ExecStart=/usr/libexec/nexus-auth/nexus-face-auth
+Restart=on-failure
+RestartSec=5
+StateDirectory=nexus-face-auth
+StateDirectoryMode=0700
+RuntimeDirectory=nexus-face-auth
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# The network is used once, to fetch the face models from a pinned commit (checksum verified).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

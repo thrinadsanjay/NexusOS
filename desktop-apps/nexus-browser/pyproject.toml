@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-browser"
+version = "2.0.0rc1"
+description = "Nexus Browser: the NexusOS web browser (Qt WebEngine / QML)"
+license = "GPL-2.0-or-later"
+requires-python = ">=3.11"
+dependencies = ["PySide6>=6.8"]
+
+[project.optional-dependencies]
+passwords = ["secretstorage>=3.3"]
+
+[project.scripts]
+nexus-browser = "nexus_browser.app:main"
+
+[tool.setuptools.packages.find]
+include = ["nexus_browser*"]

@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "NexusOS contributors"
+            }
+        ],
+        "Category": "",
+        "Description": "Nexus: the NexusOS Smart Edition desktop (dark teal (default), launcher rail on the left, System Status rail on the right)",
+        "Id": "org.nexusos.nexus.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "Nexus",
+        "Version": "1.0.0",
+        "Website": "https://github.com/thrinadsanjay/NexusOS"
+    },
+    "X-Plasma-APIVersion": "2"
+}

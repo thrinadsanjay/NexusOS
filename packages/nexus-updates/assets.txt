@@ -1,0 +1,7 @@
+desktop-apps/nexus-updates/pyproject.toml               pyproject.toml
+desktop-apps/nexus-updates/nexus_updates                nexus_updates
+desktop-apps/nexus-updates/qml                          qml
+desktop-apps/nexus-updates/org.nexusos.Updates.desktop  org.nexusos.Updates.desktop
+desktop-apps/nexus-updates/systemd                      systemd
+desktop-apps/nexus-updates/apt                          apt
+branding/icons/nexus-updates.svg                        nexus-updates.svg

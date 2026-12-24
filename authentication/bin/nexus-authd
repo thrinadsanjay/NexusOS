@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-authd: see nexus_auth.server."""
+
+from nexus_auth.server import main
+
+raise SystemExit(main())
