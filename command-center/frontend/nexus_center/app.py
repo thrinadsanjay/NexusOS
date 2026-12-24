@@ -210,15 +210,18 @@ def parse_page_message(message: str) -> tuple[str, str]:
 def register_optional_qml() -> None:
     """QML types of optional NexusOS apps that pages embed (registered before the engine starts:
     later registration breaks Qt's type registry). Nexus Software: the Software Center's app
-    catalogue, whose password requests go to the Command Center's own password box."""
-    try:
-        from nexus_software.service import register_qml_type
-    except ImportError:  # nexus-software not installed: the Software Center shows its package tabs
-        return
-    try:
-        register_qml_type(own_password_prompt=False)
-    except Exception:  # never let an optional app stop the Command Center from starting
-        log.exception("could not register Nexus Software for QML")
+    catalogue, and Nexus Updates: its Updates and History tabs. Their password requests go to
+    the Command Center's own password box."""
+
+    for module, name in (("nexus_software.service", "Nexus Software"), ("nexus_updates.service", "Nexus Updates")):
+        try:
+            service = importlib.import_module(module)
+        except ImportError:  # not installed: the Software Center shows its package tabs instead
+            continue
+        try:
+            service.register_qml_type(own_password_prompt=False)
+        except Exception:  # never let an optional app stop the Command Center from starting
+            log.exception("could not register %s for QML", name)
 
 
 def load_controller_class(meta: dict[str, Any]) -> type[ModuleController]:

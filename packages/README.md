@@ -9,6 +9,7 @@
 | `nexus-cli` | `nexus` command (Python, dh-python) | Depends only on archive packages. |
 | `nexus-browser` | Nexus Browser web browser (Qt WebEngine, QML) | Per-user data in `~/.local/share/nexus-browser`; passwords only in KDE Wallet; registers `x-www-browser` but changes the user's default browser only on "Make default". |
 | `nexus-software` | Nexus Software app centre (Qt 6/QML): APT, optional Flathub and Snap Store, Nexus Applications | Preferences in `~/.config/nexusos/software.json`; Flathub/Snap off by default; APT changes only through the admin helper's typed operations after a confirmed plan; never adds repositories or PPAs. |
+| `nexus-updates` | Nexus Updates (Qt 6/QML): APT, Flatpak, Snap, firmware and Nexus Applications updates, history, schedule | Snapshot before large APT upgrades; APT only through the admin helper after a confirmed plan; never restarts without asking (`52nexusos-no-auto-reboot`); daily user timer only notifies. |
 | `nexus-media` | Nexus Media video and music player (Qt 6/QML, libmpv) | Per-user library in `~/.local/share/nexus-media`; never changes file associations unless the user picks "Make default". |
 
 Each directory contains a `debian/` tree and, where needed, `assets.txt` listing

@@ -96,7 +96,7 @@ DPKG_LOCKS = (
 )
 HISTORY_DIR = Path(os.environ.get("NEXUSOS_APT_LOG_DIR", "/var/log/apt"))
 SOURCES_DIR = Path(os.environ.get("NEXUSOS_APT_SOURCES_DIR", "/etc/apt/sources.list.d"))
-Operation = Literal["install", "remove", "purge", "upgrade", "update", "full-upgrade"]
+Operation = Literal["install", "remove", "purge", "upgrade", "update", "full-upgrade", "upgrade-selected"]
 
 
 class CatalogEntry(BaseModel):
@@ -392,6 +392,9 @@ OP_ARGS: dict[str, list[str]] = {
     "purge": ["purge"],
     "upgrade": ["upgrade"],
     "full-upgrade": ["full-upgrade"],
+    # upgrade only the named, already-installed packages (new dependencies such as a new kernel
+    # image are still installed); the agent restores their "automatically installed" marks
+    "upgrade-selected": ["install", "--only-upgrade"],
 }
 
 
@@ -400,7 +403,7 @@ def build_command(operation: Operation, names: list[str]) -> list[str]:
     if operation == "update":
         return ["apt-get", "update"]
     base = ["apt-get", "-y", "-o", "DPkg::Lock::Timeout=0", *OP_ARGS[operation]]
-    if operation in ("install", "remove", "purge"):
+    if operation in ("install", "remove", "purge", "upgrade-selected"):
         base += ["--", *validation.package_names(names)]
     return base
 

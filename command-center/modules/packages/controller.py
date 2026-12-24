@@ -32,6 +32,24 @@ def _software_backend(toast):
     return backend, str(qml_dir())
 
 
+def _updates_backend(toast):
+    """Nexus Updates' controller, registered for QML; None when nexus-updates is missing."""
+    try:
+        from nexus_updates import service
+        from nexus_updates.app import qml_dir
+    except ImportError:
+        return None, ""
+    if not service.registered():
+        return None, ""
+    try:
+        backend = service.backend()
+    except Exception:  # never let it take the package tabs down
+        log.exception("Nexus Updates could not start")
+        return None, ""
+    backend.toast.connect(toast)
+    return backend, str(qml_dir())
+
+
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
@@ -51,6 +69,8 @@ class Controller(ModuleController):
         )
         self._software, self._software_qml = _software_backend(self.toast)
         self.set(software=bool(self._software))
+        self._updates, self._updates_qml = _updates_backend(self.toast)
+        self.set(nexusUpdates=bool(self._updates))
 
     @Slot(QObject, result=str)
     def attachSoftware(self, item: QObject) -> str:
@@ -67,6 +87,19 @@ class Controller(ModuleController):
             engine.addImportPath(self._software_qml)
         add_theme_icons(engine)
         return QUrl.fromLocalFile(self._software_qml + "/SoftwareView.qml").toString()
+
+    @Slot(QObject, result=str)
+    def attachUpdates(self, item: QObject) -> str:
+        """Like attachSoftware, for Nexus Updates (which uses Nexus Software's controls)."""
+        if not self._updates or not self._software:
+            return ""
+        engine = qmlEngine(item)
+        if engine is None:
+            return ""
+        for path in (self._software_qml, self._updates_qml):
+            if path not in engine.importPathList():
+                engine.addImportPath(path)
+        return QUrl.fromLocalFile(self._updates_qml + "/UpdatesView.qml").toString()
 
     @Slot()
     def refresh(self) -> None:

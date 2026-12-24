@@ -1,0 +1,5 @@
+nexus-updates (1.0.0~rc2) UNRELEASED; urgency=medium
+
+  * Initial release: Nexus Updates, every NexusOS update on one screen.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Thu, 24 Dec 2026 12:00:00 +0000

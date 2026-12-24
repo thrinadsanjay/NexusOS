@@ -47,7 +47,10 @@ Ubuntu Software is not part of Kubuntu/NexusOS, and **the NexusOS image does not
 Plasma Discover, Flatpak or snapd**. Apps are installed with [Nexus Software](nexus-software.md),
 which uses APT by default and offers Flathub and the Snap Store as opt-in sources. The Command
 Center's Software Center shows the same app catalogue (Apps, Installed, Sources) and adds the
-package-level tabs: Updates, History, Repositories and Packages. Firmware updates use `fwupd`. `packagekit` stays because Plasma components depend on it.
+package-level tabs. Updates and History show [Nexus Updates](nexus-updates.md), which lists every
+update (APT, Flatpak, Snap, firmware through `fwupd`, Nexus Applications) with a snapshot before
+large APT upgrades. Repositories and Packages are the APT views. `packagekit` stays because Plasma
+components depend on it, and Nexus Updates uses it to install updates at the next restart.
 
 ## CLI
 

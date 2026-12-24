@@ -17,6 +17,7 @@ for _src in (
     "desktop-apps/nexus-media",
     "desktop-apps/nexus-browser",
     "desktop-apps/nexus-software",
+    "desktop-apps/nexus-updates",
 ):
     if str(REPO_ROOT / _src) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / _src))

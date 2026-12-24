@@ -187,7 +187,7 @@ def run_apt(command: list[str], ctx: Context) -> dict[str, Any]:
 
 
 def _apt_operation(operation: packages.Operation, params: AptParams, ctx: Context) -> dict[str, Any]:
-    if operation in ("install", "remove", "purge") and not params.packages:
+    if operation in ("install", "remove", "purge", "upgrade-selected") and not params.packages:
         raise ValidationError("no packages given")
     if not _apt_lock.acquire(blocking=False):
         raise AgentBusyError("another package operation is already running")
@@ -224,6 +224,28 @@ for _op in ("update", "install", "remove", "purge", "upgrade", "full-upgrade"):
         return handler
 
     op(f"apt.{_op}", ACTION_PACKAGES, AptParams)(_make(_op))
+
+
+def auto_marked(names: list[str]) -> list[str]:
+    """Which of *names* are marked "automatically installed" (apt-mark showauto)."""
+    result = runner.run(["apt-mark", "showauto", "--", *names], timeout=60)
+    return sorted(set(result.stdout.split()) & set(names)) if result.ok else []
+
+
+@op("apt.upgrade-selected", ACTION_PACKAGES, AptParams)
+def _upgrade_selected(params: AptParams, ctx: Context) -> dict[str, Any]:
+    """Upgrade only the chosen installed packages (Nexus Updates with some rows unticked).
+    "apt-get install" marks named packages as manually installed; their previous automatic marks
+    are restored afterwards so autoremove keeps working as before."""
+    auto = auto_marked(params.packages)
+    result = _apt_operation("upgrade-selected", params, ctx)
+    if result.get("ok") and auto:
+        restored = runner.run(["apt-mark", "auto", "--", *auto], timeout=60)
+        if not restored.ok:
+            ctx.emit(
+                {"type": "log", "line": "could not restore automatic marks: " + runner.first_line(restored.stderr)}
+            )
+    return {**result, "auto_restored": auto}
 
 
 class RepoAdd(BaseModel):
@@ -563,6 +585,90 @@ def _ntp(p: NtpParams, ctx: Context) -> dict[str, Any]:
     if not result.ok:
         raise NexusError("could not change NTP", hint=runner.first_line(result.stderr) or None)
     return {"ntp": p.enabled}
+
+
+# ===================================================================== updates (Nexus Updates)
+AUTO_UPGRADES = Path("/etc/apt/apt.conf.d/20auto-upgrades")
+UNATTENDED_BIN = Path("/usr/bin/unattended-upgrade")
+
+
+def auto_upgrades_config(enabled: bool) -> str:
+    """20auto-upgrades as dpkg-reconfigure unattended-upgrades writes it. Restarting stays off:
+    nexus-updates ships 52nexusos-no-auto-reboot (Unattended-Upgrade::Automatic-Reboot "false")."""
+    return (
+        "// Managed by NexusOS (Nexus Updates → Schedule). Security updates install automatically;\n"
+        "// the computer is never restarted without asking.\n"
+        'APT::Periodic::Update-Package-Lists "1";\n'
+        f'APT::Periodic::Unattended-Upgrade "{1 if enabled else 0}";\n'
+    )
+
+
+class AutoUpgradeParams(BaseModel):
+    model_config = {"extra": "forbid"}
+    enabled: bool
+
+
+@op("updates.auto", ACTION_PACKAGES, AutoUpgradeParams)
+def _auto_upgrades(p: AutoUpgradeParams, ctx: Context) -> dict[str, Any]:
+    if p.enabled and not UNATTENDED_BIN.exists():
+        raise NexusError("unattended-upgrades is not installed", hint="install the unattended-upgrades package")
+    text = auto_upgrades_config(p.enabled)
+    tmp = AUTO_UPGRADES.with_name(AUTO_UPGRADES.name + ".nexusos-new")
+    tmp.write_text(text, encoding="utf-8")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, AUTO_UPGRADES)
+    return {"enabled": p.enabled}
+
+
+SNAPPER_ROOT_CONFIG = Path("/etc/snapper/configs/root")
+
+
+def snapshot_tool() -> str | None:
+    """ "snapper" (Btrfs root with a root config), "timeshift", or None."""
+    if SNAPPER_ROOT_CONFIG.exists() and runner.which("snapper"):
+        return "snapper"
+    if runner.which("timeshift"):
+        return "timeshift"
+    return None
+
+
+class SnapshotParams(BaseModel):
+    model_config = {"extra": "forbid"}
+    label: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._:-]{0,59}$")
+
+
+@op("system.snapshot", ACTION_SYSTEM, SnapshotParams)
+def _snapshot(p: SnapshotParams, ctx: Context) -> dict[str, Any]:
+    """A system snapshot before a large upgrade: Snapper (Btrfs) or Timeshift. Never restores."""
+    tool = snapshot_tool()
+    if tool is None:
+        raise NexusError("no snapshot tool is set up", hint="install Timeshift, or Snapper with a root configuration")
+    description = f"NexusOS: {p.label}"
+    ctx.emit({"type": "progress", "phase": "snapshot", "percent": 0, "message": f"creating a {tool} snapshot"})
+    if tool == "snapper":
+        argv = [
+            "snapper",
+            "-c",
+            "root",
+            "create",
+            "--print-number",
+            "--cleanup-algorithm",
+            "number",
+            "--description",
+            description,
+        ]
+    else:
+        argv = ["timeshift", "--create", "--scripted", "--tags", "O", "--comments", description]
+    result = runner.run(argv, timeout=1800)
+    if not result.ok:
+        raise NexusError(
+            "the snapshot could not be created", hint=runner.first_line(result.stderr or result.stdout) or None
+        )
+    name = result.stdout.strip().splitlines()[-1] if tool == "snapper" and result.stdout.strip() else ""
+    if tool == "timeshift":
+        m = re.search(r"Tagged snapshot '([^']+)'|snapshot '([^']+)'", result.stdout)
+        name = next((g for g in (m.groups() if m else ()) if g), "")
+    return {"tool": tool, "name": name, "description": description}
 
 
 # ===================================================================== xrdp (Cloud Desktop)

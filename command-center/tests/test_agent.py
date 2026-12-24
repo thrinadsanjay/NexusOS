@@ -214,3 +214,97 @@ def test_dev_socket_permissions(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o660
     t.join(timeout=5)
     assert not Path(path).exists()
+
+
+# ------------------------------------------------------------------ Nexus Updates operations
+def _ctx(events=None):
+    return ops.Context((events.append if events is not None else (lambda e: None)), threading.Event(), 0)
+
+
+def _result(stdout="", returncode=0, stderr=""):
+    from nexus_core.runner import CommandResult
+
+    return CommandResult(args=(), returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def test_auto_upgrades_config_never_reboots():
+    on, off = ops.auto_upgrades_config(True), ops.auto_upgrades_config(False)
+    assert 'APT::Periodic::Unattended-Upgrade "1";' in on
+    assert 'APT::Periodic::Unattended-Upgrade "0";' in off
+    assert 'Update-Package-Lists "1"' in off
+    assert "Automatic-Reboot" not in on  # restarting stays off (52nexusos-no-auto-reboot)
+
+
+def test_updates_auto_writes_only_its_file(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "apt.conf.d"
+    tmp_path.mkdir()
+    target = tmp_path / "20auto-upgrades"
+    binary = tmp_path / "unattended-upgrade"
+    monkeypatch.setattr(ops, "AUTO_UPGRADES", target)
+    monkeypatch.setattr(ops, "UNATTENDED_BIN", binary)
+    with pytest.raises(ops.NexusError):
+        ops._auto_upgrades(ops.AutoUpgradeParams(enabled=True), _ctx())
+    assert not target.exists()
+    assert ops._auto_upgrades(ops.AutoUpgradeParams(enabled=False), _ctx()) == {"enabled": False}
+    binary.write_text("")
+    ops._auto_upgrades(ops.AutoUpgradeParams(enabled=True), _ctx())
+    assert '"1";' in target.read_text()
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["20auto-upgrades", "unattended-upgrade"]
+    with pytest.raises(Exception):  # noqa: B017 - pydantic rejects anything but the boolean
+        ops.AutoUpgradeParams(enabled=True, path="/etc/passwd")
+
+
+def test_snapshot_label_is_validated():
+    for bad in ["", "-x", "a;rm -rf /", "x" * 61, "$(id)", "a\nb", "../x"]:
+        with pytest.raises(Exception):  # noqa: B017
+            ops.SnapshotParams(label=bad)
+    assert ops.SnapshotParams(label="before upgrade 2026-12-24 10:00").label
+
+
+def test_snapshot_uses_snapper_or_timeshift(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ops, "SNAPPER_ROOT_CONFIG", tmp_path / "root")
+    monkeypatch.setattr(ops.runner, "which", lambda name: None)
+    with pytest.raises(ops.NexusError):
+        ops._snapshot(ops.SnapshotParams(label="before upgrade"), _ctx())
+
+    def fake_run(argv, timeout=None, **kw):
+        calls.append(argv)
+        return _result("42\n" if argv[0] == "snapper" else "Tagged snapshot '2026-12-24_10-00-00': ondemand\n")
+
+    monkeypatch.setattr(ops.runner, "run", fake_run)
+    monkeypatch.setattr(ops.runner, "which", lambda name: "/usr/bin/" + name)
+    assert ops._snapshot(ops.SnapshotParams(label="before upgrade"), _ctx())["tool"] == "timeshift"
+    assert calls[-1][:3] == ["timeshift", "--create", "--scripted"]
+    (tmp_path / "root").write_text("")
+    out = ops._snapshot(ops.SnapshotParams(label="before upgrade"), _ctx())
+    assert out == {"tool": "snapper", "name": "42", "description": "NexusOS: before upgrade"}
+    assert calls[-1][:4] == ["snapper", "-c", "root", "create"]
+    assert "NexusOS: before upgrade" in calls[-1]
+
+
+def test_upgrade_selected_only_upgrades_named_packages():
+    from nexus_core import packages
+
+    cmd = packages.build_command("upgrade-selected", ["openssl", "libssl3t64"])
+    assert cmd[-5:] == ["install", "--only-upgrade", "--", "openssl", "libssl3t64"]
+    with pytest.raises(Exception):  # noqa: B017
+        packages.build_command("upgrade-selected", ["-o=APT::x"])
+    assert "apt.upgrade-selected" in ops.REGISTRY
+    assert ops.REGISTRY["apt.upgrade-selected"].action == ops.ACTION_PACKAGES
+
+
+def test_upgrade_selected_restores_automatic_marks(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ops, "_apt_operation", lambda op, p, ctx: calls.append(("apt", op)) or {"ok": True})
+
+    def fake_run(argv, timeout=None, **kw):
+        calls.append(tuple(argv))
+        return _result("libssl3t64\n" if argv[1] == "showauto" else "")
+
+    monkeypatch.setattr(ops.runner, "run", fake_run)
+    out = ops._upgrade_selected(ops.AptParams(packages=["openssl", "libssl3t64"]), _ctx())
+    assert out["auto_restored"] == ["libssl3t64"]
+    assert calls[1] == ("apt", "upgrade-selected")
+    assert calls[2] == ("apt-mark", "auto", "--", "libssl3t64")

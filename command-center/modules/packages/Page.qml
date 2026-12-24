@@ -14,15 +14,19 @@ Item {
     // tabs: 0 Apps, 1 Installed, 2 Sources (Nexus Software) · 3 Updates, 4 History, 5 Repositories, 6 Packages
     readonly property int tabPackages: 6
     readonly property bool softwareTab: tabs.currentIndex <= 2
+    // tabs 3 and 4 show Nexus Updates when it is installed (else the plain APT tables)
+    readonly property bool updatesTab: updatesUrl !== "" && (tabs.currentIndex === 3 || tabs.currentIndex === 4)
     property string softwareUrl: ""
+    property string updatesUrl: ""
     property string pendingApp: ""
 
     Component.onCompleted: {
         softwareUrl = controller ? controller.attachSoftware(page) : ""
+        updatesUrl = controller ? controller.attachUpdates(page) : ""
         if (softwareUrl === "") tabs.currentIndex = tabPackages
         if (intent.startsWith("details:")) { tabs.currentIndex = tabPackages; controller.search(intent.slice(8)); controller.select(intent.slice(8)) }
         else if (intent.startsWith("app:") && softwareUrl !== "") { tabs.currentIndex = 0; pendingApp = intent.slice(4) }
-        else if (intent === "packages.upgrade") { tabs.currentIndex = 3; controller.loadUpdates() }
+        else if (intent === "packages.upgrade") { tabs.currentIndex = 3; if (updatesUrl === "") controller.loadUpdates() }
         else if (intent === "packages.update") askUpdateIndexes()
     }
 
@@ -56,17 +60,18 @@ Item {
         NxPageHeader {
             title: "Software Center"
             subtitle: page.softwareTab ? "Apps from Ubuntu, the NexusOS repository and, when turned on, Flathub and the Snap Store."
+                    : page.updatesTab ? "Every update in one place: APT, Flatpak, Snap, firmware and Nexus Applications."
                                        : "Ubuntu APT and dpkg — the same packages and history as the terminal (apt, dpkg remain fully available)."
             NxButton { admin: true; text: "Refresh indexes"; enabled: !!(d.agent && !(d.op && d.op.running)); onClicked: page.askUpdateIndexes() }
         }
         NxBanner { kind: "warning"; text: d.agent ? "" : "The NexusOS management agent is not installed: you can browse, but installing and removing are disabled. Install nexusos-management-agent." }
         NxBanner { kind: "info"; text: d.software === false ? "Nexus Software is not installed, so only the package tabs are available. Install nexus-software for the app catalogue." : "" }
-        NxBanner { kind: "warning"; text: !page.softwareTab && d.lock && d.lock.locked ? "The package manager is in use by " + (d.lock.holder_name || "another program") + " (pid " + d.lock.holder_pid + "). Operations will wait until it finishes." : "" }
+        NxBanner { kind: "warning"; text: !page.softwareTab && !page.updatesTab && d.lock && d.lock.locked ? "The package manager is in use by " + (d.lock.holder_name || "another program") + " (pid " + d.lock.holder_pid + "). Operations will wait until it finishes." : "" }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
 
         // ------------------------------------------------------------ progress of a running operation
         NxCard {
-            visible: !page.softwareTab && !!(d.op && (d.op.running || d.op.phase === "done" || d.op.phase === "failed" || d.op.phase === "cancelled"))
+            visible: !page.softwareTab && !page.updatesTab && !!(d.op && (d.op.running || d.op.phase === "done" || d.op.phase === "failed" || d.op.phase === "cancelled"))
             Layout.fillWidth: true
             Layout.preferredHeight: 200
             ColumnLayout {
@@ -88,13 +93,14 @@ Item {
                                           : ["—", "—", "—", "Updates", "History", "Repositories", "Packages"]
             onCurrentIndexChanged: {
                 if (currentIndex <= 2 && softwareLoader.item) softwareLoader.item.go(["discover", "installed", "sources"][currentIndex])
+                else if (currentIndex >= 3 && currentIndex <= 4 && updatesLoader.item) updatesLoader.item.go(currentIndex === 3 ? "available" : "history")
                 else if (currentIndex === 3) controller.loadUpdates()
                 else if (currentIndex === 4) controller.loadHistory()
                 else if (currentIndex === 5) controller.loadRepos()
             }
         }
         StackLayout {
-            currentIndex: page.softwareTab ? 0 : tabs.currentIndex - 2
+            currentIndex: page.softwareTab ? 0 : page.updatesTab ? 5 : tabs.currentIndex - 2
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -239,6 +245,20 @@ Item {
                             Text { visible: !!(page.details && !!page.details.homepage); text: page.details && page.details.homepage ? "<a href='" + page.details.homepage + "'>" + page.details.homepage + "</a>" : ""; onLinkActivated: link => Qt.openUrlExternally(link); color: Theme.c.accent; font.family: Theme.fontFamily }
                         }
                     }
+                }
+            }
+            // ------------------------------------------------------ Nexus Updates (tabs Updates and History)
+            Rectangle {
+                color: Theme.c.background
+                radius: Theme.radius
+                clip: true
+                Loader {
+                    id: updatesLoader
+                    objectName: "updatesLoader"
+                    anchors.fill: parent
+                    active: page.updatesUrl !== ""
+                    source: page.updatesUrl
+                    onLoaded: { item.embedded = true; item.go(tabs.currentIndex === 4 ? "history" : "available") }
                 }
             }
         }

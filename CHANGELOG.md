@@ -91,6 +91,18 @@ All notable changes to NexusOS are documented here. The format follows
   marked replaced, and install/update name it if it still holds port 3000.
 
 ### Added
+- Nexus Updates (`nexus-updates`): APT, Flatpak, Snap, firmware (fwupd) and Nexus Applications
+  updates on one screen. Each update shows security and restart-needed labels, its changelog and
+  its size. APT is grouped into the kernel, security fixes, NexusOS apps and "other packages".
+  You tick what to install and confirm one plan. Large APT upgrades (a new kernel, or more than 20
+  packages) take a Snapper or Timeshift snapshot first. Flatpak updates can be rolled back and
+  snaps reverted from History. Automatic security updates (unattended-upgrades) and
+  install-at-next-restart (PackageKit) are under Schedule. A daily user timer notifies about new
+  updates and installs nothing. NexusOS never restarts the computer without asking: unattended-upgrades'
+  automatic reboot is off, and the app restarts only after you confirm. The Command Center's
+  Software Center shows Nexus Updates in its Updates and History tabs. New admin helper
+  operations: `apt.upgrade-selected` (restores "automatically installed" marks),
+  `updates.auto` and `system.snapshot`.
 - Nexus Software (`nexus-software`), the NexusOS software centre: one card per app with a choice
   of source (version, size, sandboxing and how it updates), categories, search, screenshots,
   star ratings and an Installed list. APT (Ubuntu and the NexusOS repository) is always on;
