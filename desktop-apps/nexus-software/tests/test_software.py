@@ -187,7 +187,22 @@ class FakeSnapd(threading.Thread):
                 conn, _ = self.sock.accept()
             except OSError:
                 return
-            data = conn.recv(65536).decode()
+            data = b""
+            while b"\r\n\r\n" not in data:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+            head_b, _, rest = data.partition(b"\r\n\r\n")
+            length = next(
+                (int(h.split(b":")[1]) for h in head_b.split(b"\r\n") if h.lower().startswith(b"content-length:")), 0
+            )
+            while len(rest) < length:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                rest += chunk
+            data = (head_b + b"\r\n\r\n" + rest).decode()
             head, _, body = data.partition("\r\n\r\n")
             line = head.split("\r\n")[0]
             self.requests.append((line, head, body))
@@ -272,11 +287,8 @@ def test_snap_name_validation(snapd):
 
 # ------------------------------------------------------------------ controller
 @pytest.fixture
-def qapp():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QCoreApplication
-
-    return QCoreApplication.instance() or QCoreApplication([])
+def qapp(qt_core_app):
+    return qt_core_app
 
 
 def _wait(qapp, cond, timeout=10.0):

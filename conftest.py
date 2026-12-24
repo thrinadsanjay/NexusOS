@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -45,3 +46,13 @@ def isolated_state(tmp_path, monkeypatch):
     if store._default is not None:
         store._default.close()
         store._default = None
+
+
+@pytest.fixture(scope="session")
+def qt_core_app():
+    """One QCoreApplication for the whole run: Qt cannot safely create a second one after the
+    first is destroyed (it crashes once Qt WebEngine is loaded)."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QCoreApplication
+
+    return QCoreApplication.instance() or QCoreApplication([])

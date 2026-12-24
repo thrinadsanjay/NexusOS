@@ -296,15 +296,16 @@ def controller(qapp):
 
     b = Browser(vault=Vault(backend=[]))
     yield b
+    b._tick.stop()  # no timer may fire into a closed store after the test
     b.store.close()
+    b.deleteLater()
+    qapp.processEvents()
 
 
 @pytest.fixture(scope="module")
-def qapp():
+def qapp(qt_core_app):
     pytest.importorskip("PySide6.QtWebEngineCore")
-    from PySide6.QtCore import QCoreApplication
-
-    return QCoreApplication.instance() or QCoreApplication([])
+    return qt_core_app
 
 
 def _settle(app, seconds=1.0):
@@ -363,7 +364,7 @@ def test_login_messages_need_the_session_nonce(controller, qapp):
 
 
 def test_downloads_folder_and_unique_names(tmp_path):
-    from nexus_browser.browser import _unique
+    from nexus_browser.netutil import _unique
 
     (tmp_path / "a.txt").write_text("x")
     (tmp_path / "b.exe.held").write_text("x")
@@ -373,7 +374,7 @@ def test_downloads_folder_and_unique_names(tmp_path):
 
 
 def test_interceptor_local_hosts():
-    from nexus_browser.browser import is_local_host
+    from nexus_browser.netutil import is_local_host
 
     assert is_local_host("192.168.1.4") and is_local_host("router.lan") and is_local_host("localhost")
     assert not is_local_host("kde.org") and not is_local_host("8.8.8.8")

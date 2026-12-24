@@ -90,7 +90,7 @@ def make_app_controller(browser: Any):
 
         @Slot(str, result=str)
         def downloadPath(self, name: str) -> str:
-            from nexus_browser.browser import _unique
+            from nexus_browser.netutil import _unique
 
             folder = browser._download_dir()
             folder.mkdir(parents=True, exist_ok=True)
