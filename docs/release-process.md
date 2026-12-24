@@ -38,6 +38,34 @@ changelog entries use the `UNRELEASED` distribution; release entries use `resolu
 CI never publishes releases or uploads ISOs from feature branches. The one exception is the
 NexusOS APT repository's `testing` channel (below), which every development build updates.
 
+## Releasing NexusOS Smart Edition 2.0
+
+The repository is at `2.0.0~rc1` (product identity `2.0`). A test ISO of it boots to the live
+desktop in QEMU (BIOS and UEFI with Secure Boot, `iso-boot-smoke.sh`, all checks pass). To make
+the final release, on a machine with privileged Docker and about 35 GB free:
+
+```bash
+# 1. Wait until the "testing" channel has published 2.0.0~rc1 (APT repository workflow green),
+#    install the rc ISO in a VM or on a spare PC, and check it with docs/installation.md.
+# 2. Set the release version, commit, merge the release PR, and tag (signed) on main:
+python3 scripts/release/set-version.py 2.0.0
+python3 scripts/release/set-version.py 2.0.0 --check
+git commit -am "NexusOS Smart Edition 2.0.0"     # then PR -> main
+git tag -s v2.0.0 -m "NexusOS Smart Edition 2.0.0" && git push origin v2.0.0
+# 3. Approve the nexusos-stable deployment: the stable channel is published with 2.0.0.
+# 4. Build from the tag (a release build stops if the update repository is missing):
+git checkout v2.0.0
+scripts/package/build-in-container.sh
+scripts/package/build-calamares.sh
+iso/production/build.sh                       # build/iso/nexusos-2.0.0-amd64.iso
+scripts/validation/iso-boot-smoke.sh build/iso/nexusos-2.0.0-amd64.iso
+scripts/validation/iso-install-test.sh build/iso/nexusos-2.0.0-amd64.iso --scenario encrypted --uefi
+# 5. Checksums, signature and the draft GitHub release (checklist above, steps 7-8).
+```
+
+Build the ISO after step 3: a `2.0.0` system follows `stable`, and `apt update` reports a
+missing Release file until that channel exists. Installing on a PC: `docs/release-notes-2.0.md`.
+
 ## APT repository (updates)
 
 Installed NexusOS systems update the NexusOS packages from a signed APT repository on GitHub
