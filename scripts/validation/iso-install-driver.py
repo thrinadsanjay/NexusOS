@@ -612,10 +612,16 @@ def firstboot() -> None:
     img = screenshot()
     if not find(img, "System Resources"):
         move_click(1246, 521, img)  # the status rail's expand arrow
-        time.sleep(8)
-        img = screenshot()
-    screenshot("installed-status-panel")
-    if not check(find(img, "System Resources") is not None, f"{SCENARIO}: status panel opens on the installed system"):
+        # under software emulation the panel can take longer than one look to appear
+        deadline = time.time() + 60
+        while True:
+            time.sleep(8)
+            img = screenshot()
+            if find(img, "System Resources") or time.time() >= deadline:
+                break
+    final = screenshot("installed-status-panel")
+    opened = find(img, "System Resources") is not None or find(final, "System Resources") is not None
+    if not check(opened, f"{SCENARIO}: status panel opens on the installed system"):
         dump_journal()
         return
     key("esc")
