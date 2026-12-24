@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition -- base system manifest.
+# NexusOS Smart Edition -- base system manifest.
 # Mandatory packages for every NexusOS image (live and installed).
 # Every name below was checked against the Ubuntu 26.04 "resolute" amd64
 # main+universe Packages indices (scripts/validation/validate_manifests.py --check-archive).

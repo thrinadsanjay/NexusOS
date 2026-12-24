@@ -77,7 +77,7 @@ def lnf_metadata(v: Variant) -> str:
             "KPlugin": {
                 "Authors": AUTHORS,
                 "Category": "",
-                "Description": f"{v['name']}: the NexusOS Engineering Edition desktop ({v['description']}, {rail})",
+                "Description": f"{v['name']}: the NexusOS Smart Edition desktop ({v['description']}, {rail})",
                 "Id": lnf_id(v),
                 "License": "GPL-2.0-or-later",
                 "Name": v["name"],

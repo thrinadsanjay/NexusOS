@@ -1,3 +1,9 @@
+nexus-media (2.0.0~rc1) UNRELEASED; urgency=medium
+
+  * NexusOS 2.0.0-rc1 release candidate.
+
+ -- NexusOS Maintainers <maintainers@nexusos.invalid>  Thu, 24 Dec 2026 08:16:34 +0000
+
 nexus-media (1.0.0~rc2) UNRELEASED; urgency=medium
 
   * Initial release: Nexus Media video and music player (NexusOS 1.0.0-rc2).

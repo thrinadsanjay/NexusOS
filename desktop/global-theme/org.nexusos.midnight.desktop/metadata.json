@@ -7,7 +7,7 @@
             }
         ],
         "Category": "",
-        "Description": "Nexus Midnight: the NexusOS Engineering Edition desktop (navy blue with the teal accent, launcher rail on the left, System Status rail on the right)",
+        "Description": "Nexus Midnight: the NexusOS Smart Edition desktop (navy blue with the teal accent, launcher rail on the left, System Status rail on the right)",
         "Id": "org.nexusos.midnight.desktop",
         "License": "GPL-2.0-or-later",
         "Name": "Nexus Midnight",

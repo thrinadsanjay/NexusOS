@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=Install NexusOS
-GenericName=Install NexusOS Engineering Edition
+GenericName=Install NexusOS Smart Edition
 Comment=Install NexusOS on this computer
 Exec=/usr/bin/nexusos-install
 Icon=nexusos-installer

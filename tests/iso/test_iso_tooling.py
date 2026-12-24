@@ -46,14 +46,14 @@ def test_inspect_synthetic_iso(tmp_path):
     tree = tmp_path / "tree"
     (tree / ".disk").mkdir(parents=True)
     (tree / "casper").mkdir()
-    (tree / ".disk" / "info").write_text('NexusOS 1.0 "Engineering Edition" - Development amd64')
+    (tree / ".disk" / "info").write_text('NexusOS 2.0 "Smart Edition" - Development amd64')
     (tree / "casper" / "filesystem.manifest").write_text("nexusos-branding\t0.1.0~dev1\nnexus-cli\t0.1.0~dev1\n")
     iso = tmp_path / "test.iso"
     subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-V", "NEXUSOS_TEST", "-o", str(iso), str(tree)], check=True)
     proc = subprocess.run(["bash", str(INSPECT), str(iso)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "NEXUSOS_TEST" in proc.stdout
-    assert "Engineering Edition" in proc.stdout
+    assert "Smart Edition" in proc.stdout
     assert re.search(r"nexusos-branding\s+0.1.0~dev1", proc.stdout)
     assert re.search(r"nexusos-theme\s+MISSING", proc.stdout)
 

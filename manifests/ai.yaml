@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition -- local AI manifest.
+# NexusOS Smart Edition -- local AI manifest.
 # Nothing here is installed in the ISO. AI components are optional post-installation
 # steps, and no model is ever downloaded during the image build.
 schema_version: 1

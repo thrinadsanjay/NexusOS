@@ -34,7 +34,7 @@ def test_os_release_keeps_ubuntu_compatibility():
 def test_version_metadata_consistent():
     os_release = validate_branding.parse_os_release(REPO_ROOT / "configs/os-release/os-release")
     release = validate_branding.parse_os_release(REPO_ROOT / "configs/os-release/nexusos-release")
-    assert release["NEXUSOS_RELEASE"] == os_release["VERSION_ID"] == "1.0"
+    assert release["NEXUSOS_RELEASE"] == os_release["VERSION_ID"] == "2.0"
     assert release["NEXUSOS_BUILD"] == os_release["BUILD_ID"]
     assert release["NEXUSOS_BASE_CODENAME"] == "resolute"
     # every place carries the changelog version (scripts/release/set-version.py)
@@ -64,7 +64,7 @@ def test_design_tokens_exact_values():
     assert tokens["color"] == validate_branding.SPEC_COLORS
     assert tokens["brand"] == {
         "name": "NexusOS",
-        "edition": "Engineering Edition",
+        "edition": "Smart Edition",
         "tagline": "BUILD. AUTOMATE. DEPLOY.",
     }
 

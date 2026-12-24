@@ -45,17 +45,17 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
 
     . /etc/os-release
     [ "$ID" = nexusos ] && [ "$ID_LIKE" = "ubuntu debian" ] && [ "$VERSION_ID" = 1.0 ] || fail "os-release identity ($ID/$ID_LIKE/$VERSION_ID)"
-    [ "$PRETTY_NAME" = "NexusOS Engineering Edition 1.0" ] || fail "PRETTY_NAME=$PRETTY_NAME"
+    [ "$PRETTY_NAME" = "NexusOS Smart Edition 2.0" ] || fail "PRETTY_NAME=$PRETTY_NAME"
     [ "$UBUNTU_CODENAME" = resolute ] || fail "UBUNTU_CODENAME"
     pass "os-release: $PRETTY_NAME (ID=$ID, ID_LIKE=$ID_LIKE)"
     grep -q "^ID=ubuntu" /usr/lib/os-release.ubuntu || fail "Ubuntu os-release not preserved"
     divert=$(dpkg-divert --list /usr/lib/os-release)
     grep -q nexusos-branding <<<"$divert" || fail "diversion missing"
     pass "Ubuntu os-release preserved at /usr/lib/os-release.ubuntu (dpkg-divert)"
-    grep -q "^NexusOS Engineering Edition" /etc/issue && grep -q "^Ubuntu" /etc/issue.ubuntu || fail "console banner /etc/issue"
+    grep -q "^NexusOS Smart Edition" /etc/issue && grep -q "^Ubuntu" /etc/issue.ubuntu || fail "console banner /etc/issue"
     pass "console login banner: $(head -c 40 /etc/issue) (Ubuntu original kept as /etc/issue.ubuntu)"
     greet=$(/etc/update-motd.d/00-header; /etc/update-motd.d/10-help-text)
-    grep -q "^Welcome to NexusOS Engineering Edition 1.0 (" <<<"$greet" && ! grep -qi "ubuntu" <<<"$greet" \
+    grep -q "^Welcome to NexusOS Smart Edition 2.0 (" <<<"$greet" && ! grep -qi "ubuntu" <<<"$greet" \
         || fail "login greeting: $greet"
     [ -e /etc/update-motd.d/00-header.ubuntu ] && [ -z "$(run-parts --test --lsbsysinit /etc/update-motd.d | grep "\.ubuntu$")" ] \
         || fail "Ubuntu greeting not kept aside, or run by update-motd"
@@ -72,7 +72,7 @@ docker run --rm --security-opt label=disable "${proxy_args[@]}" "${ca_args[@]}" 
 
     # Capture first: "cmd | grep -q" races under pipefail (grep exits at the first match).
     ver=$(nexus version) || fail "nexus version exit status"
-    grep -q "NexusOS Engineering Edition 1.0" <<<"$ver" || fail "nexus version: $ver"
+    grep -q "NexusOS Smart Edition 2.0" <<<"$ver" || fail "nexus version: $ver"
     grep -q "Crafted by Sanjay" <<<"$ver" || fail "nexus version credit"
     pass "nexus version -> $(head -1 <<<"$ver")"
     nexus system info --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"os\"][\"id\"]==\"nexusos\"" || fail "system info json"

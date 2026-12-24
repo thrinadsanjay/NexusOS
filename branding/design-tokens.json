@@ -1,10 +1,10 @@
 {
   "$schema": "./design-tokens.schema.json",
-  "name": "NexusOS Engineering Edition design tokens",
+  "name": "NexusOS Smart Edition design tokens",
   "version": "0.1.0",
   "brand": {
     "name": "NexusOS",
-    "edition": "Engineering Edition",
+    "edition": "Smart Edition",
     "tagline": "BUILD. AUTOMATE. DEPLOY."
   },
   "color": {

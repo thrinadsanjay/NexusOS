@@ -280,7 +280,8 @@ echo "   kernel $kver"
 chroot "$ROOTFS" dpkg-query -W --showformat='${Package} ${Version}\n' > "$ISO/casper/filesystem.manifest"
 du -sx --block-size=1 "$ROOTFS" | cut -f1 > "$ISO/casper/filesystem.size"
 
-printf 'NexusOS Engineering Edition 1.0 (development) "Resolute" - amd64 (%s)\n' "$STAMP" > "$ISO/.disk/info"
+case "${BUILD_ID:-dev}" in *-*|dev) KIND=development ;; *) KIND=release ;; esac
+printf 'NexusOS Smart Edition 2.0 (%s) "Resolute" - amd64 (%s)\n' "$KIND" "$STAMP" > "$ISO/.disk/info"
 touch "$ISO/.disk/base_installable"
 echo "full_cd/single" > "$ISO/.disk/cd_type"
 

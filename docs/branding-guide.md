@@ -1,6 +1,6 @@
 # NexusOS branding guide
 
-**NexusOS — Engineering Edition — BUILD. AUTOMATE. DEPLOY.**
+**NexusOS — Smart Edition — BUILD. AUTOMATE. DEPLOY.**
 
 Design direction: a premium engineering workstation. Dark, geometric, precise;
 subtle glass, never neon. Professional rather than gaming.
@@ -77,7 +77,7 @@ All masters are 3840×2160 SVG; PNG sizes (3840×2160, 2560×1440, 1920×1080,
 |-----------|------|-----------|
 | NexusOS (default) | `nexusos-default.svg` | Layered glass hexagons over a faint hex grid, teal glow |
 | NexusOS Abstract | `nexusos-abstract.svg` | Circuit traces with 30° bends and nodes |
-| NexusOS Engineering Edition | `nexusos-engineering.svg` | Blueprint grid, dimension lines, edition lockup |
+| NexusOS Smart Edition | `nexusos-engineering.svg` | Blueprint grid, dimension lines, edition lockup |
 
 ## Derivatives
 

@@ -86,15 +86,15 @@ def test_runner_does_not_forward_secrets(monkeypatch):
 
 
 def test_parse_key_value_file_handles_quotes_and_comments():
-    text = '# comment\nNAME="NexusOS"\nID=nexusos\nPRETTY_NAME="NexusOS Engineering Edition 1.0"\nBAD LINE\n'
+    text = '# comment\nNAME="NexusOS"\nID=nexusos\nPRETTY_NAME="NexusOS Smart Edition 2.0"\nBAD LINE\n'
     data = parse_key_value_file(text)
-    assert data == {"NAME": "NexusOS", "ID": "nexusos", "PRETTY_NAME": "NexusOS Engineering Edition 1.0"}
+    assert data == {"NAME": "NexusOS", "ID": "nexusos", "PRETTY_NAME": "NexusOS Smart Edition 2.0"}
 
 
 def test_read_os_release_from_repo_file(repo_root):
     rel = read_os_release((repo_root / "configs/os-release/os-release",))
     assert rel.is_nexusos
-    assert rel.pretty_name == "NexusOS Engineering Edition 1.0"
+    assert rel.pretty_name == "NexusOS Smart Edition 2.0"
     assert rel.codename == "resolute"
 
 

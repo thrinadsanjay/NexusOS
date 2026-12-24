@@ -32,7 +32,7 @@ Depends: ${misc:Depends},
          nexusos-branding
 Conflicts: calamares-settings-kubuntu
 Description: NexusOS installer configuration (Calamares)
- Calamares settings and branding for installing NexusOS Engineering Edition
+ Calamares settings and branding for installing NexusOS Smart Edition
  from the live image: NexusOS slides and colours, erase-disk installs with
  optional LUKS2 encryption, a "Default layout" for manual partitioning
  (standard, or LVM prepared by nexusos-lvm-layout), the first account

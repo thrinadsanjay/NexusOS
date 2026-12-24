@@ -1,5 +1,5 @@
-# NexusOS Engineering Edition -- development tooling manifest.
-# Included in the Engineering Edition image; every package is optional for derived images.
+# NexusOS Smart Edition -- development tooling manifest.
+# Included in the Smart Edition image; every package is optional for derived images.
 schema_version: 1
 name: development
 description: Compilers, language runtimes, debuggers and terminal productivity tools.

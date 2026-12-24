@@ -219,7 +219,7 @@ def scene(seed: int, *, dawn: bool = False, branding: bool = False) -> str:
             f'  <text x="{W / 2}" y="470" text-anchor="middle" font-family="Inter, sans-serif" font-size="104" '
             f'font-weight="700" letter-spacing="1" fill="{TEXT}">Nexus<tspan fill="{TEAL_HI}">OS</tspan></text>',
             f'  <text x="{W / 2}" y="528" text-anchor="middle" font-family="Inter, sans-serif" font-size="25" '
-            f'font-weight="500" letter-spacing="13" fill="{TEXT2}">ENGINEERING EDITION</text>',
+            f'font-weight="500" letter-spacing="13" fill="{TEXT2}">SMART EDITION</text>',
             f'  <text x="{W / 2}" y="580" text-anchor="middle" font-family="Inter, sans-serif" font-size="20" '
             f'font-weight="600" letter-spacing="6" fill="{TEAL}">BUILD  •  AUTOMATE  •  DEPLOY  •  MANAGE</text>',
         ]

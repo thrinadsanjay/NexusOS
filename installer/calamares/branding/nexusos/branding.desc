@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition — Calamares branding.
+# NexusOS Smart Edition — Calamares branding.
 # Images are rendered from the SVG masters when the package is built.
 ---
 componentName: nexusos
@@ -11,12 +11,12 @@ sidebar: widget
 navigation: widget
 
 strings:
-    productName:         "NexusOS Engineering Edition"
+    productName:         "NexusOS Smart Edition"
     shortProductName:    NexusOS
-    version:             "1.0 (development)"
-    shortVersion:        "1.0"
-    versionedName:       "NexusOS Engineering Edition 1.0"
-    shortVersionedName:  "NexusOS 1.0"
+    version:             "2.0"
+    shortVersion:        "2.0"
+    versionedName:       "NexusOS Smart Edition 2.0"
+    shortVersionedName:  "NexusOS 2.0"
     bootloaderEntryName: Ubuntu        # keep the EFI directory /EFI/ubuntu: Ubuntu's signed GRUB looks there
     productUrl:          https://github.com/thrinadsanjay/NexusOS
     supportUrl:          https://github.com/thrinadsanjay/NexusOS/issues

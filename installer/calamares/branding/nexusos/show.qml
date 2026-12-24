@@ -53,13 +53,23 @@ Presentation {
 
     NexusSlide {
         kicker: "Welcome to NexusOS"
-        heading: "An engineering workstation built on Ubuntu 26.04 LTS"
+        heading: "Smart Edition 2.0, built on Ubuntu 26.04 LTS"
         points: ["KDE Plasma 6 on Wayland with the Nexus theme", "Ubuntu's packages, kernel and security updates, unchanged", "Everything here is open source — crafted by Sanjay"]
     }
     NexusSlide {
         kicker: "Command Center"
         heading: "One native place to run the machine"
         points: ["Operations dashboard: CPU, memory, GPU, drives, updates and security fixes", "Software, services, storage, network, containers and the gateway", "Press Ctrl+K anywhere to search settings, packages and actions"]
+    }
+    NexusSlide {
+        kicker: "Nexus apps"
+        heading: "Everyday apps, made for NexusOS"
+        points: ["Files, Software, Updates, Tasks, Media and Browser", "Ctrl+Shift+Esc opens Tasks: apps, performance, startup and services", "Software installs from Ubuntu, Flathub and Snap in one place"]
+    }
+    NexusSlide {
+        kicker: "Sign in your way"
+        heading: "Face, Phone Key, fingerprint or security key"
+        points: ["Set them up in Command Center → Users & Sign-in", "Your password always works, whatever else is on", "Security shows a score and what to improve"]
     }
     NexusSlide {
         kicker: "Your account, your rights"

@@ -67,7 +67,7 @@ fails=0
 pass() { printf "PASS  %s\n" "$*"; }
 fail() { printf "FAIL  %s\n" "$*"; fails=$((fails + 1)); }
 . /etc/os-release
-[ "$PRETTY_NAME" = "NexusOS Engineering Edition 1.0" ] && pass "os-release: $PRETTY_NAME" || fail "os-release: $PRETTY_NAME"
+[ "$PRETTY_NAME" = "NexusOS Smart Edition 2.0" ] && pass "os-release: $PRETTY_NAME" || fail "os-release: $PRETTY_NAME"
 systemctl is-active -q nexusos-agent.socket && pass "nexusos-agent.socket active" || fail "nexusos-agent.socket"
 perm=$(stat -c '%U:%G %a' /run/nexusos/agent.sock 2>/dev/null)
 [ "$perm" = "root:sudo 660" ] && pass "agent socket $perm" || fail "agent socket permissions: $perm"

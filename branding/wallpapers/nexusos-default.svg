@@ -322,6 +322,6 @@
     <circle cx="208" cy="60" r="4" fill="#0B171B"/>
   </g>
   <text x="960.0" y="470" text-anchor="middle" font-family="Inter, sans-serif" font-size="104" font-weight="700" letter-spacing="1" fill="#E8F1F2">Nexus<tspan fill="#4FD3CB">OS</tspan></text>
-  <text x="960.0" y="528" text-anchor="middle" font-family="Inter, sans-serif" font-size="25" font-weight="500" letter-spacing="13" fill="#9EB3B7">ENGINEERING EDITION</text>
+  <text x="960.0" y="528" text-anchor="middle" font-family="Inter, sans-serif" font-size="25" font-weight="500" letter-spacing="13" fill="#9EB3B7">SMART EDITION</text>
   <text x="960.0" y="580" text-anchor="middle" font-family="Inter, sans-serif" font-size="20" font-weight="600" letter-spacing="6" fill="#31C6BD">BUILD  •  AUTOMATE  •  DEPLOY  •  MANAGE</text>
 </svg>

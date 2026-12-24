@@ -590,7 +590,7 @@ def firstboot() -> None:
             time.sleep(after - (3 if after == 10 else 10 if after == 30 else 0))
             screenshot(f"login-after-{after}s-{attempt + 1}")
         try:
-            wait_for("ENGINEERING EDITION", 15 * 60, "desktop")  # wallpaper; no splash after login
+            wait_for("SMART EDITION", 15 * 60, "desktop")  # wallpaper; no splash after login
             check(True, f"{SCENARIO}: login with the new user reaches the desktop")
             break
         except TimeoutError:
@@ -646,7 +646,7 @@ def firstboot() -> None:
     time.sleep(5)
     type_text(PASSWORD + "\n")
     try:
-        wait_for("ENGINEERING EDITION", 120, "installed-unlocked")
+        wait_for("SMART EDITION", 120, "installed-unlocked")
         check(True, f"{SCENARIO}: the screen locks and unlocks with the password")
     except TimeoutError:
         check(False, f"{SCENARIO}: unlocking with the password did not return to the desktop")

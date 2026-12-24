@@ -1,6 +1,6 @@
 # NexusOS desktop: launcher rail and System Status panel
 
-The Engineering Edition desktop has two persistent elements and nothing else:
+The Smart Edition desktop has two persistent elements and nothing else:
 
 ```
  ┌──┐                                                                   ┌──┐

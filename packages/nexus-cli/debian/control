@@ -25,7 +25,7 @@ Depends: ${misc:Depends},
          python3-httpx
 Recommends: nexusos-management-agent
 Suggests: docker.io, nodejs, npm
-Description: NexusOS Engineering Edition command-line toolkit
+Description: NexusOS Smart Edition command-line toolkit
  The "nexus" command provides system information and read-only health
  checks, APT update and cleanup previews (privileged steps run only after
  explicit confirmation), FastAPI and React project scaffolding, cloud tool

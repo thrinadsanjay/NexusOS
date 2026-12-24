@@ -7,7 +7,7 @@
             }
         ],
         "Category": "",
-        "Description": "Nexus: the NexusOS Engineering Edition desktop (dark teal (default), launcher rail on the left, System Status rail on the right)",
+        "Description": "Nexus: the NexusOS Smart Edition desktop (dark teal (default), launcher rail on the left, System Status rail on the right)",
         "Id": "org.nexusos.nexus.desktop",
         "License": "GPL-2.0-or-later",
         "Name": "Nexus",

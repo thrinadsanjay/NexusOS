@@ -23,7 +23,7 @@ Depends: ${misc:Depends},
          plymouth-theme-ubuntu-text,
          fonts-inter
 Description: NexusOS boot splash (Plymouth)
- Plymouth theme for NexusOS Engineering Edition: the NexusOS mark on the brand
+ Plymouth theme for NexusOS Smart Edition: the NexusOS mark on the brand
  background with a teal hexagon animation. It uses Plymouth's two-step plugin,
  so disk-encryption password prompts, update progress and messages keep
  working. The dialog images are the spinner theme's (copied at build time so

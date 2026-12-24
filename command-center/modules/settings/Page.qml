@@ -117,7 +117,7 @@ Item {
                             spacing: 2
                             Layout.fillWidth: true
                             Text { text: "Nexus Command Center " + App.version; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
-                            Text { text: "NexusOS Engineering Edition  ·  BUILD. AUTOMATE. DEPLOY."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
+                            Text { text: "NexusOS Smart Edition  ·  BUILD. AUTOMATE. DEPLOY."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
                             Text { textFormat: Text.StyledText; text: "Crafted by <b><font color='" + Theme.c.accentSecondary + "'>" + App.creator + "</font></b>"; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody + 1; Layout.topMargin: Theme.s1 }
                             Text { text: "Built on Ubuntu 26.04 LTS and KDE Plasma 6 · open source (GPL-2.0-or-later) · not an official Ubuntu product"; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         }

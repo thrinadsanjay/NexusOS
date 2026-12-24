@@ -25,5 +25,5 @@
     <circle cx="208" cy="60" r="9" fill="#C47750"/>
   </g>
   <text x="200" y="320" text-anchor="middle" font-family="Inter, 'Noto Sans', sans-serif" font-weight="700" font-size="36" letter-spacing="1.5" fill="#E8F1F2">Install Nexus<tspan fill="#31C6BD">OS</tspan></text>
-  <text x="200" y="352" text-anchor="middle" font-family="Inter, 'Noto Sans', sans-serif" font-size="15" letter-spacing="4" fill="#9EB3B7">ENGINEERING EDITION</text>
+  <text x="200" y="352" text-anchor="middle" font-family="Inter, 'Noto Sans', sans-serif" font-size="15" letter-spacing="4" fill="#9EB3B7">SMART EDITION</text>
 </svg>

@@ -30,12 +30,19 @@ PY_FILES = [
     "command-center/frontend/nexus_center/__init__.py",
     "command-center/backend/nexus_core/__init__.py",
     "command-center/privileged-agent/nexus_agent/__init__.py",
+    "authentication/nexus_auth/__init__.py",
+    *(
+        f"desktop-apps/nexus-{a}/nexus_{a}/__init__.py"
+        for a in ("browser", "files", "media", "software", "tasks", "updates")
+    ),
 ]
 PYPROJECTS = [
     "packages/nexus-cli/pyproject.toml",
     "command-center/frontend/pyproject.toml",
     "command-center/backend/pyproject.toml",
     "command-center/privileged-agent/pyproject.toml",
+    "authentication/pyproject.toml",
+    *(f"desktop-apps/nexus-{a}/pyproject.toml" for a in ("browser", "files", "media", "software", "tasks", "updates")),
 ]
 SKIP_CHANGELOGS = {"calamares"}  # rebuilt Ubuntu package, versioned by build-calamares.sh
 MAINTAINER = "NexusOS Maintainers <maintainers@nexusos.invalid>"

@@ -38,10 +38,10 @@ Download `kubuntu-26.04-desktop-amd64.iso` and its `SHA256SUMS` from
 | Project directory | `~/nexusos-cubic/project` |
 | Original ISO | `kubuntu-26.04-desktop-amd64.iso` |
 | Custom ISO name | `nexusos-1.0-dev-engineering-amd64.iso` |
-| Volume ID | `NexusOS 1.0 Engineering` |
+| Volume ID | `NexusOS 2.0 Smart` |
 | Release | `1.0 dev` |
 | Release URL | `https://github.com/thrinadsanjay/NexusOS` |
-| Disk name | `NexusOS 1.0 "Engineering Edition" - Development amd64` |
+| Disk name | `NexusOS 2.0 "Smart Edition" - Development amd64` |
 
 ## 3. Customise in the Cubic chroot terminal
 
@@ -49,7 +49,7 @@ Use Cubic's **Copy** button to copy `~/nexusos-cubic/payload` into the chroot
 as `/root/nexusos`, then run:
 
 ```bash
-bash /root/nexusos/customize-chroot.sh /root/nexusos            # Engineering Edition
+bash /root/nexusos/customize-chroot.sh /root/nexusos            # Smart Edition
 bash /root/nexusos/customize-chroot.sh /root/nexusos --minimal  # base + desktop only
 ```
 

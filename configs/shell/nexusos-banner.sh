@@ -26,7 +26,7 @@ nexusos_banner() {
         printf '%s' "$_nx_reset"
     fi
 
-    _nx_edition="Engineering Edition"
+    _nx_edition="Smart Edition"
     _nx_build=""
     _nx_creator=""
     if [ -r "$_nx_release" ]; then

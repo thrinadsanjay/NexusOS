@@ -1,11 +1,11 @@
 # NexusOS release information (machine-readable, shell-sourceable KEY=VALUE).
 # Installed as /usr/lib/nexusos/release by nexusos-branding and read by `nexus version`.
 NEXUSOS_PRODUCT="NexusOS"
-NEXUSOS_EDITION="Engineering Edition"
+NEXUSOS_EDITION="Smart Edition"
 NEXUSOS_TAGLINE="BUILD. AUTOMATE. DEPLOY."
 NEXUSOS_CREATOR="Sanjay"
-NEXUSOS_RELEASE="1.0"
-NEXUSOS_BUILD="1.0.0-rc2"
+NEXUSOS_RELEASE="2.0"
+NEXUSOS_BUILD="2.0.0-rc1"
 NEXUSOS_CHANNEL="development"
 NEXUSOS_BASE="Ubuntu 26.04 LTS"
 NEXUSOS_BASE_CODENAME="resolute"

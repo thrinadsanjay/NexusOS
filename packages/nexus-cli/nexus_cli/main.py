@@ -33,7 +33,7 @@ from nexus_cli.core.output import console, err_console, print_json
 
 app = typer.Typer(
     name="nexus",
-    help="NexusOS Engineering Edition toolkit.  BUILD. AUTOMATE. DEPLOY.",
+    help="NexusOS Smart Edition toolkit.  BUILD. AUTOMATE. DEPLOY.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -58,7 +58,7 @@ def main(
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Enable debug logging on stderr."),
     log_file: Path | None = typer.Option(None, "--log-file", help="Also write debug logs to this file."),
 ) -> None:
-    """NexusOS Engineering Edition toolkit."""
+    """NexusOS Smart Edition toolkit."""
     configure_logging(verbose=verbose, log_file=log_file)
 
 

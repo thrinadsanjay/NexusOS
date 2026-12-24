@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition -- KDE Plasma 6 desktop manifest (Wayland default).
+# NexusOS Smart Edition -- KDE Plasma 6 desktop manifest (Wayland default).
 schema_version: 1
 name: desktop
 description: KDE Plasma 6 Wayland desktop, SDDM, core KDE applications, fonts and audio.

@@ -46,7 +46,7 @@ REQUIRED_SVGS = {
     "boot/nexusos-boot-logo.svg": "boot logo",
     "wallpapers/nexusos-default.svg": "default wallpaper",
     "wallpapers/nexusos-abstract.svg": "abstract technology wallpaper",
-    "wallpapers/nexusos-engineering.svg": "Engineering Edition wallpaper",
+    "wallpapers/nexusos-engineering.svg": "Smart Edition wallpaper",
     "icons/nexusos-command-center.svg": "Command Center application icon",
     "icons/nexus-dev.svg": "Nexus Dev launcher icon",
     "icons/nexus-infra.svg": "Nexus Infra launcher icon",
@@ -57,11 +57,11 @@ REQUIRED_SVGS = {
 
 REQUIRED_OS_RELEASE = {
     "NAME": "NexusOS",
-    "PRETTY_NAME": "NexusOS Engineering Edition 1.0",
+    "PRETTY_NAME": "NexusOS Smart Edition 2.0",
     "ID": "nexusos",
     "ID_LIKE": "ubuntu debian",  # tools (apport, installers) look for debian in ID_LIKE
-    "VERSION_ID": "1.0",
-    "VERSION": "1.0 LTS",
+    "VERSION_ID": "2.0",
+    "VERSION": "2.0 LTS",
     "UBUNTU_CODENAME": "resolute",
 }
 

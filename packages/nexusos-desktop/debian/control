@@ -50,7 +50,7 @@ Recommends: nexusos-archive-keyring,
             print-manager,
             xdg-desktop-portal-kde,
             zsh
-Description: NexusOS Engineering Edition KDE Plasma desktop
+Description: NexusOS Smart Edition KDE Plasma desktop
  Metapackage and session defaults for the NexusOS desktop:
  .
   * pulls in KDE Plasma 6 (Wayland session), SDDM and core applications

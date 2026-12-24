@@ -139,7 +139,7 @@ alternative for remastering the official Kubuntu image.
 ## VM test checklist
 
 - [ ] Boots in UEFI mode (and Secure Boot with OVMF `secboot` firmware)
-- [ ] `cat /etc/os-release` shows `NexusOS Engineering Edition 1.0`; `uname -r` is an Ubuntu kernel
+- [ ] `cat /etc/os-release` shows `NexusOS Smart Edition 2.0`; `uname -r` is an Ubuntu kernel
 - [ ] `apt update && apt policy` works; `add-apt-repository` still works
 - [ ] SDDM appears on Wayland; Plasma session starts
 - [ ] `echo $XDG_CONFIG_DIRS` starts with `/usr/share/nexusos/xdg`

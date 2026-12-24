@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition
+# NexusOS Smart Edition
 
 **BUILD. AUTOMATE. DEPLOY.** — crafted by **Sanjay** ([@thrinadsanjay](https://github.com/thrinadsanjay))
 
@@ -13,7 +13,7 @@ files and local AI from one place, with no browser or web stack involved.
 
 | | |
 |---|---|
-| Version | `1.0.0-rc2` (product identity `1.0`) |
+| Version | `2.0.0-rc1` (product identity `2.0`) |
 | Base | Ubuntu 26.04 LTS "resolute", amd64, Ubuntu kernel |
 | Desktop | KDE Plasma 6, Wayland, SDDM |
 | Management | Nexus Command Center (Qt 6/QML + Python), `nexus` CLI, polkit-authorized agent |
@@ -32,7 +32,7 @@ Layer 4  Runtime             APT/dpkg · systemd · Docker · NGINX · libvirt �
 A failure in Docker, Ollama or any application never takes the desktop or the Command
 Center down: each module degrades to a clear empty/error state.
 
-## Status (1.0 release candidate)
+## Status (2.0 release candidate)
 
 **Implemented** = code + automated tests · **Tested** = also verified end-to-end in a
 disposable Ubuntu 26.04 container with the built packages · **Experimental** = needs a
@@ -53,7 +53,8 @@ real Plasma session/hardware · **Planned** · **Unsupported**.
 | Files app (tabs, Quick access, details pane, trash, archives, network places, phones) and the Command Center's Files page (KIO, Baloo) | Implemented; app tested on 26.04 (unit, installed package, screenshots) |
 | Nexus Tasks (processes by app, performance graphs, app history, startup apps, users, systemd services; Ctrl+Shift+Esc) | Implemented; tested on 26.04 (unit, installed package, screenshots); polkit prompts need the VM |
 | Nexus AI (Ollama models, streaming native chat) | Implemented; real Ollama **Experimental** |
-| Notifications, security, logs and activity history | Implemented |
+| Notifications, logs and activity history | Implemented |
+| Security dashboard (score, firewall, open ports with programs, sign-in, confinement) | Implemented; tested headless |
 | Embedded terminal / Dolphin / web UIs inside the window | Planned |
 | Installer ISO (erase/LVM, LUKS2, custom, reinstall; BIOS, UEFI, Secure Boot) | **Tested** end-to-end in QEMU; release checklist: [docs/release-1.0.md](docs/release-1.0.md) |
 | Updates (signed APT repository, `stable` + `testing`) | Implemented; publishing needs the archive key ([release process](docs/release-process.md)) |
@@ -84,7 +85,7 @@ Release key fingerprint: *published with the first release.*
 
 Write the ISO to a USB stick (Ventoy, balenaEtcher, `dd`) or attach it to a VM, boot it and
 choose **Install NexusOS**. Release notes and known issues:
-[docs/release-notes-1.0.md](docs/release-notes-1.0.md). Step by step and VM settings:
+[docs/release-notes-2.0.md](docs/release-notes-2.0.md) (with steps for installing on a PC). Step by step and VM settings:
 [docs/installation.md](docs/installation.md). Security problems:
 [SECURITY.md](SECURITY.md).
 
@@ -142,7 +143,7 @@ nexus dev …  nexus cloud status  nexus infra …
 [Security](docs/security.md) · [Performance](docs/performance.md) ·
 [Branding](docs/branding-guide.md) · [Installation & VM testing](docs/installation.md) ·
 [Build](docs/build-guide.md) · [Release](docs/release-process.md) ·
-[Release notes 1.0](docs/release-notes-1.0.md) · [Security policy](SECURITY.md) ·
+[Release notes 2.0](docs/release-notes-2.0.md) · [1.0](docs/release-notes-1.0.md) · [Security policy](SECURITY.md) ·
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## License

@@ -5,7 +5,11 @@ All notable changes to NexusOS are documented here. The format follows
 [Semantic Versioning](https://semver.org/) for repository releases (see
 `docs/release-process.md` for how this maps to the product version `1.0`).
 
-## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
+## [Unreleased] — 2.0.0 Smart Edition (release candidates 2.0.0~rc1, …)
+
+NexusOS 1.0 was not released on its own: its release candidates and everything since ship as
+**NexusOS Smart Edition 2.0** (os-release `VERSION_ID="2.0"`, `VARIANT_ID=smart`). Release
+notes: `docs/release-notes-2.0.md`.
 
 ### Added
 - Command Center → Security: a **security score** (0–100) with the things to improve, a
@@ -93,6 +97,10 @@ All notable changes to NexusOS are documented here. The format follows
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
+- Renamed to **NexusOS Smart Edition 2.0**: os-release, `/usr/lib/nexusos/release`, console
+  banners, logos, wallpapers, the installer, the boot menu and package descriptions. Version
+  2.0.0~rc1 for every package; `scripts/release/set-version.py` now also covers the desktop apps
+  and `nexus-auth`. The installer slideshow shows the Nexus apps and sign-in methods.
 - Bundled KDE applications have plain names and NexusOS icons in menus, the launcher and
   KRunner: Files (Dolphin), Terminal (Konsole), Disk Usage (Filelight), System Information
   (KInfoCenter), System Monitor and Partitions (Partition Manager). `app-names.conf` takes an

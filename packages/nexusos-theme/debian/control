@@ -38,7 +38,7 @@ Depends: ${misc:Depends},
          qt6-svg-plugins
 Recommends: fonts-inter, fonts-jetbrains-mono, konsole, bluedevil, powerdevil, ksystemstats, nexus-cli
 Description: Nexus global theme for KDE Plasma 6
- The NexusOS Engineering Edition look-and-feel package "Nexus":
+ The NexusOS Smart Edition look-and-feel package "Nexus":
  .
   * Nexus colour scheme (dark, teal accent) generated from design tokens
   * global theme with a floating launcher rail (left) and a System Status

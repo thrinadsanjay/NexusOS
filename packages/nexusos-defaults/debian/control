@@ -15,7 +15,7 @@ Multi-Arch: foreign
 Depends: ${misc:Depends}
 Recommends: zsh
 Suggests: zsh-autosuggestions, zsh-syntax-highlighting
-Description: NexusOS Engineering Edition shell defaults
+Description: NexusOS Smart Edition shell defaults
  Default shell environment for NexusOS:
  .
   * a default ~/.zshrc template in /usr/share/nexusos/skel (the NexusOS

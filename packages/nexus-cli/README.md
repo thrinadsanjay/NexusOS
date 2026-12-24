@@ -1,6 +1,6 @@
 # nexus-cli
 
-`nexus` is the NexusOS Engineering Edition command-line toolkit.
+`nexus` is the NexusOS Smart Edition command-line toolkit.
 
 ```text
 nexus version                  CLI, OS and Python versions

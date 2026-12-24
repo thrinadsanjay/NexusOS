@@ -1,4 +1,4 @@
-# NexusOS Engineering Edition -- infrastructure manifest (virtualisation, containers, automation).
+# NexusOS Smart Edition -- infrastructure manifest (virtualisation, containers, automation).
 schema_version: 1
 name: infrastructure
 description: KVM/QEMU/libvirt virtualisation, Docker Engine and infrastructure automation tools.

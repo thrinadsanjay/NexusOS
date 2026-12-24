@@ -18,7 +18,7 @@ Architecture: all
 Multi-Arch: foreign
 Depends: ${misc:Depends}
 Recommends: fastfetch
-Description: NexusOS Engineering Edition identity and artwork
+Description: NexusOS Smart Edition identity and artwork
  Provides the NexusOS operating system identity and brand assets:
  .
   * /usr/lib/os-release identifying NexusOS (ID_LIKE=ubuntu); the Ubuntu
