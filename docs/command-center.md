@@ -302,19 +302,34 @@ operation panel appears only while an operation runs or after one failed.
 
 ## Security
 
-Tabs: **Overview** (tiles for the firewall, open ports, app protection, SSH, updates, disk and
-boot; a tile opens its tab), **Firewall**, **Open ports**, **App protection** (AppArmor,
-SELinux, Secure Boot, disk encryption), **SSH** (server, port, root and password sign-in, read
+Tabs: **Overview** (a security score and tiles for the firewall, open ports, app protection,
+SSH, updates, sign-in, disk and boot; a tile opens its tab), **Firewall**, **Open ports**,
+**App protection** (AppArmor, SELinux, Secure Boot, disk encryption, and Nexus applications
+whose confinement is off), **Sign-in** (lockout, password rules, fingerprint, security key,
+face, Phone Key), **SSH** (server, port, root and password sign-in, read
 from `sshd_config` with the first-value-wins rule), **Updates** (automatic security updates,
 waiting updates from `apt-check`, restart needed) and **Privileges** (admin helper, polkit,
 docker group, Secret Service, administrators).
 
+* **Score:** 0–100 from weighted checks: firewall on (20), disk encryption (15), no waiting
+  security updates (10), Secure Boot (10), AppArmor or SELinux (10), open ports not reachable
+  from anywhere (10), lockout after wrong passwords (6), automatic security updates (5), every
+  Nexus application confined (5), password rules (4), SSH keys only and no root login (5, only
+  if SSH runs) and no pending restart (3, only when one is needed). A check that can't be read
+  here (a locked firewall, Secure Boot without `mokutil`) is left out, not counted against the
+  computer, and is named under the score. *Good* is 80 or more, *Fair* 60 or more, otherwise
+  *At risk*. The things to improve are listed with what each adds; one opens its tab.
+* **Confinement:** a Nexus application whose AppArmor/SELinux confinement was turned off (its
+  ⋮ menu in Applications) is listed under App protection with **Turn back on**, which recreates
+  its containers (data volumes are kept).
 * **Firewall:** on/off, default policies, the numbered ufw rules (IPv4; delete per rule) and an
   *Add rule* form. `ufw status` needs root: the page asks to unlock. Every change goes through
   the admin helper (`firewall.set`, polkit, audited). A rule is deleted only if it still reads
   as shown (numbers shift when rules change).
 * **Open ports:** each listening port with its service, where it listens and whether other
-  machines get through the firewall: *This computer only*, *Allowed · local network*, *Allowed ·
+  machines get through the firewall, and the program listening on it (program names only; for
+  other users' programs after the firewall is unlocked, read by the admin helper with
+  `ss -tulnp`): *This computer only*, *Allowed · local network*, *Allowed ·
   anywhere*, *Blocked* (default policy), *Blocked by a rule* or *Firewall off* (ufw takes the
   first matching rule). A blocked port has **Allow ▾** → *From the local network* (rules for
   10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16) or *From anywhere* (confirmed).

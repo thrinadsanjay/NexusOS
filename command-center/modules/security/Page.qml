@@ -5,14 +5,16 @@ import Nexus.Design
 
 Item {
     id: page
+    objectName: "securityPage"
     property var controller
     property var confirm
     property string intent: ""
     readonly property var d: controller ? controller.data : ({})
     readonly property var fw: d.firewall || ({})
     readonly property bool fwKnown: fw.active !== undefined
-    readonly property var tabIds: ["overview", "firewall", "ports", "protection", "ssh", "updates", "privileges"]
-    readonly property var smokeStates: ["firewall", "ports"]
+    readonly property var tabIds: ["overview", "firewall", "ports", "protection", "signin", "ssh", "updates", "privileges"]
+    readonly property var smokeStates: ["firewall", "ports", "protection", "signin"]
+    readonly property var sc: d.score || ({})
     function applySmokeState(name) { tabs.currentIndex = Math.max(0, tabIds.indexOf(name)) }
     Component.onCompleted: {
         if (intent && tabIds.indexOf(intent) >= 0) tabs.currentIndex = tabIds.indexOf(intent)
@@ -58,7 +60,7 @@ Item {
                 id: rowCol
                 Layout.fillWidth: true
                 spacing: 1
-                Text { text: title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                Text { text: title; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
                 Text { visible: detail !== ""; text: detail; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
             }
             Pill { label: value; level: parent.parent.level; visible: value !== "" }
@@ -89,7 +91,7 @@ Item {
             id: tabs
             objectName: "securityTabs"
             Layout.fillWidth: true
-            tabs: ["Overview", "Firewall", "Open ports", "App protection", "SSH", "Updates", "Privileges"]
+            tabs: ["Overview", "Firewall", "Open ports", "App protection", "Sign-in", "SSH", "Updates", "Privileges"]
         }
         StackLayout {
             currentIndex: tabs.currentIndex
@@ -99,8 +101,87 @@ Item {
             // ---------------------------------------------------------------- overview
             ScrollView {
                 contentWidth: availableWidth
+                ColumnLayout {
+                width: parent.width
+                spacing: Theme.s3
+                Rectangle {
+                    objectName: "securityScore"
+                    visible: page.sc.score !== undefined
+                    Layout.fillWidth: true
+                    implicitHeight: Math.max(132, todoCol.implicitHeight + Theme.s4 * 2)
+                    radius: Theme.radius
+                    color: Theme.c.surface
+                    border.color: Theme.c.border
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: Theme.s4
+                        spacing: Theme.s5
+                        Item {
+                            implicitWidth: 100; implicitHeight: 100
+                            readonly property color c: page.tone(page.sc.level || "info")
+                            Canvas {
+                                id: ring
+                                anchors.fill: parent
+                                readonly property real value: (page.sc.score || 0) / 100
+                                readonly property color c: parent.c
+                                onValueChanged: requestPaint()
+                                onCChanged: requestPaint()
+                                onPaint: {
+                                    const ctx = getContext("2d"); ctx.reset()
+                                    const r = width / 2 - 6
+                                    ctx.lineWidth = 9; ctx.lineCap = "round"
+                                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.16)
+                                    ctx.beginPath(); ctx.arc(width / 2, height / 2, r, 0, 2 * Math.PI); ctx.stroke()
+                                    ctx.strokeStyle = c
+                                    ctx.beginPath(); ctx.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * value); ctx.stroke()
+                                }
+                            }
+                            Column {
+                                anchors.centerIn: parent
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: page.sc.score !== undefined ? String(page.sc.score) : ""; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: 30; font.weight: Font.DemiBold }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "of 100"; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                            }
+                        }
+                        ColumnLayout {
+                            id: todoCol
+                            Layout.fillWidth: true
+                            spacing: Theme.s1
+                            Text { text: page.sc.label || ""; color: page.tone(page.sc.level || "info"); font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
+                            Text {
+                                text: (page.sc.todo || []).length === 0 ? "Nothing to improve." : (page.sc.todo || []).length === 1 ? "1 thing to improve:" : (page.sc.todo || []).length + " things to improve:"
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily
+                            }
+                            Repeater {
+                                model: (page.sc.todo || []).slice(0, 5)
+                                Rectangle {
+                                    id: todo
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    radius: Theme.radiusSmall
+                                    color: todoHover.hovered ? Theme.c.surfaceElevated : "transparent"
+                                    HoverHandler { id: todoHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: tabs.currentIndex = Math.max(0, page.tabIds.indexOf(todo.modelData.tab)) }
+                                    RowLayout {
+                                        anchors.fill: parent; anchors.leftMargin: Theme.s2; anchors.rightMargin: Theme.s2
+                                        spacing: Theme.s2
+                                        Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: page.tone(todo.modelData.state) }
+                                        Text { Layout.fillWidth: true; text: todo.modelData.advice; color: Theme.c.text; font.family: Theme.fontFamily; elide: Text.ElideRight }
+                                        Text { text: "+" + Math.round(todo.modelData.max - todo.modelData.earned); color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                                        NxIcon { name: "chevron"; size: 12 }
+                                    }
+                                }
+                            }
+                            Text {
+                                visible: (page.sc.unknown || []).length > 0
+                                Layout.fillWidth: true
+                                text: "Not counted (can't be read here): " + (page.sc.unknown || []).join(", ")
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                }
                 GridLayout {
-                    width: parent.width
+                    Layout.fillWidth: true
                     columns: width > 900 ? 3 : 2
                     columnSpacing: Theme.s3; rowSpacing: Theme.s3
                     Repeater {
@@ -125,7 +206,7 @@ Item {
                                     color: Qt.rgba(c.r, c.g, c.b, 0.14)
                                     NxIcon {
                                         anchors.centerIn: parent; size: 20; color: parent.c
-                                        name: ({ firewall: "shield", ports: "network", protection: "lock", ssh: "terminal", updates: "update", privileges: "disk" })[tile.modelData.id] || "info"
+                                        name: ({ firewall: "shield", ports: "network", protection: "lock", signin: "key", ssh: "terminal", updates: "update", privileges: "disk" })[tile.modelData.id] || "info"
                                     }
                                 }
                                 ColumnLayout {
@@ -138,6 +219,7 @@ Item {
                             }
                         }
                     }
+                }
                 }
             }
 
@@ -238,7 +320,7 @@ Item {
                     Layout.leftMargin: Theme.s4; Layout.rightMargin: Theme.s4
                     spacing: Theme.s3
                     Repeater {
-                        model: [["Port", 90], ["Service", 170], ["Listens on", 160], ["Firewall", 0]]
+                        model: [["Port", 90], ["Service", 150], ["Program", 150], ["Listens on", 150], ["Firewall", 0]]
                         Text {
                             required property var modelData
                             text: modelData[0]; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold
@@ -266,8 +348,14 @@ Item {
                             anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3
                             spacing: Theme.s3
                             Text { text: portRow.modelData.port + "/" + portRow.modelData.proto; color: Theme.c.text; font.family: Theme.monoFamily; Layout.preferredWidth: 90 }
-                            Text { text: portRow.modelData.service || "—"; color: portRow.modelData.service ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 170; elide: Text.ElideRight }
-                            Text { text: portRow.modelData.scope; color: portRow.modelData.exposed ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 160; elide: Text.ElideRight }
+                            Text { text: portRow.modelData.service || "—"; color: portRow.modelData.service ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 150; elide: Text.ElideRight }
+                            Text {
+                                text: (portRow.modelData.processes || []).join(", ") || (page.fwKnown ? "—" : "Unlock to see")
+                                color: (portRow.modelData.processes || []).length ? Theme.c.text : Theme.c.textSecondary
+                                font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall
+                                Layout.preferredWidth: 150; elide: Text.ElideRight
+                            }
+                            Text { text: portRow.modelData.scope; color: portRow.modelData.exposed ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 150; elide: Text.ElideRight }
                             Pill { label: portRow.fwl[0]; level: portRow.fwl[1] }
                             Item { Layout.fillWidth: true }
                             NxButton {
@@ -307,15 +395,79 @@ Item {
                     }
                     SettingRow {
                         title: "Secure Boot"
-                        value: !d.boot || d.boot.secure_boot === null ? "Unknown" : d.boot.secure_boot ? "On" : "Off"
-                        level: !d.boot || d.boot.secure_boot === null ? "unknown" : d.boot.secure_boot ? "ok" : "warning"
+                        value: !d.boot || d.boot.secure_boot == null ? "Unknown" : d.boot.secure_boot ? "On" : "Off"
+                        level: !d.boot || d.boot.secure_boot == null ? "unknown" : d.boot.secure_boot ? "ok" : "warning"
                     }
                     SettingRow {
                         title: "Disk encryption"
                         detail: "The system disk"
-                        value: !d.boot || d.boot.root_encrypted === null ? "Unknown" : d.boot.root_encrypted ? "Encrypted" : "Not encrypted"
-                        level: !d.boot || d.boot.root_encrypted === null ? "unknown" : d.boot.root_encrypted ? "ok" : "warning"
+                        value: !d.boot || d.boot.root_encrypted == null ? "Unknown" : d.boot.root_encrypted ? "Encrypted" : "Not encrypted"
+                        level: !d.boot || d.boot.root_encrypted == null ? "unknown" : d.boot.root_encrypted ? "ok" : "warning"
                     }
+                    NxSectionTitle { text: "Nexus applications"; Layout.topMargin: Theme.s3 }
+                    SettingRow {
+                        visible: (d.unconfined || []).length === 0
+                        title: "Every application is confined"
+                        detail: "AppArmor and SELinux apply to every Nexus application's containers"
+                        value: "On"; level: "ok"
+                    }
+                    Repeater {
+                        model: d.unconfined || []
+                        Rectangle {
+                            id: unc
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 52
+                            radius: Theme.radiusSmall
+                            color: Theme.c.surface
+                            border.color: Theme.c.border
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3
+                                spacing: Theme.s3
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Text { text: unc.modelData.name; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                    Text { text: "Confinement turned off for its containers"; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                                }
+                                Pill { label: "Off"; level: "warning" }
+                                NxButton {
+                                    text: "Turn back on"
+                                    enabled: !(controller && controller.busy)
+                                    onClicked: confirm.ask("Turn confinement back on for " + unc.modelData.name, "Its containers are recreated (data is kept). If it was turned off because the application needs it, the application may stop working.", [], "Turn on", false, () => controller.confineApp(unc.modelData.id))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------------- sign-in
+            ScrollView {
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: parent.width
+                    spacing: Theme.s2
+                    readonly property var si: d.signin || ({})
+                    readonly property var na: si.nexus_auth || ({})
+                    SettingRow {
+                        title: "Lockout after wrong passwords"
+                        detail: parent.si.lockout_attempts ? "Sign-in, sudo and the lock screen wait " + parent.si.lockout_minutes + " min after " + parent.si.lockout_attempts + " wrong tries" : ""
+                        value: parent.si.lockout_attempts ? "On" : "Off"; level: parent.si.lockout_attempts ? "ok" : "warning"
+                    }
+                    SettingRow {
+                        title: "Password rules"
+                        detail: parent.si.rules_available === false ? "libpam-pwquality is not installed" : "At least " + (parent.si.min_length || 8) + " characters, " + (parent.si.min_classes || 1) + (parent.si.min_classes === 1 ? " kind" : " kinds") + " of character"
+                        value: (parent.si.min_length || 8) >= 10 || (parent.si.min_classes || 1) >= 3 ? "Strong" : "Basic"
+                        level: (parent.si.min_length || 8) >= 10 || (parent.si.min_classes || 1) >= 3 ? "ok" : "warning"
+                    }
+                    SettingRow { title: "Fingerprint"; value: parent.si.fingerprint ? "On" : "Off"; level: "info" }
+                    SettingRow { title: "Security key"; value: parent.si.security_key ? "On" : "Off"; level: "info" }
+                    SettingRow { visible: !!parent.si.nexus_auth; title: "Face"; value: parent.na.face ? "On" : "Off"; level: "info" }
+                    SettingRow { visible: !!parent.si.nexus_auth; title: "Phone Key"; detail: parent.na.remote_unlock ? "Remote approval on" : ""; value: parent.na.phone_key ? "On" : "Off"; level: "info" }
+                    SettingRow { visible: !!parent.si.nexus_auth; title: "Lock when the phone leaves"; value: parent.na.proximity_lock ? "On" : "Off"; level: "info" }
+                    Text { Layout.topMargin: Theme.s1; text: "The password always works, whatever else is on."; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
+                    NxButton { text: "Open Users & Sign-in"; iconName: "user"; onClicked: App.navigate("users", "") }
                 }
             }
 
@@ -360,8 +512,8 @@ Item {
                     }
                     SettingRow {
                         title: "Waiting updates"
-                        value: parent.u.pending === null || parent.u.pending === undefined ? "Unknown" : parent.u.pending + (parent.u.security ? " (" + parent.u.security + " security)" : "")
-                        level: parent.u.security ? "warning" : parent.u.pending === null || parent.u.pending === undefined ? "unknown" : "ok"
+                        value: parent.u.pending == null ? "Unknown" : parent.u.pending + (parent.u.security ? " (" + parent.u.security + " security)" : "")
+                        level: parent.u.security ? "warning" : parent.u.pending == null ? "unknown" : "ok"
                     }
                     SettingRow { title: "Restart needed"; value: parent.u.reboot ? "Yes" : "No"; level: parent.u.reboot ? "warning" : "ok" }
                     SettingRow { title: "Package lists refreshed"; value: page.ago(parent.u.last_refresh); level: "info" }

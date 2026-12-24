@@ -461,7 +461,14 @@ def _fw_status(_: NoParams, ctx: Context) -> dict[str, Any]:
     if not result.found:
         return {"installed": False, "output": ""}
     numbered = runner.run(["ufw", "status", "numbered"], timeout=20)
-    return {"installed": True, "output": result.stdout.strip(), "numbered": numbered.stdout.strip()}
+    # which program listens on each port (only root sees every socket's owner); names, no command lines
+    listeners = runner.run(["ss", "-H", "-tulnp"], timeout=10)
+    return {
+        "installed": True,
+        "output": result.stdout.strip(),
+        "numbered": numbered.stdout.strip(),
+        "listeners": listeners.stdout.strip() if listeners.ok else "",
+    }
 
 
 # Private IPv4 ranges: "from the local network" rules cover all three.

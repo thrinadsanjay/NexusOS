@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from nexus_core import agent_client, runner
+from nexus_core.errors import NexusError
 
 
 class Check(BaseModel):
@@ -25,9 +26,13 @@ def _group_members(name: str) -> list[str]:
         return []
 
 
+SS_PROCESS = re.compile(r'\("([^"]{1,64})",pid=(\d+)')
+
+
 def listening_ports() -> list[dict]:
-    """TCP/UDP listeners (no process names: that would need root)."""
-    result = runner.run(["ss", "-H", "-tuln"], timeout=10)
+    """TCP/UDP listeners. ``ss -p`` names the program for your own sockets only; the admin
+    helper's read (``firewall.status``) adds the others once the firewall is unlocked."""
+    result = runner.run(["ss", "-H", "-tulnp"], timeout=10)
     out = []
     for line in result.stdout.splitlines():
         p = line.split()
@@ -40,9 +45,24 @@ def listening_ports() -> list[dict]:
                     "address": addr.strip("[]"),
                     "port": port,
                     "exposed": addr.strip("[]") not in ("127.0.0.1", "::1", "127.0.0.53%lo", "127.0.0.54"),
+                    "processes": sorted({m.group(1) for m in SS_PROCESS.finditer(line)}),
                 }
             )
     return out
+
+
+def parse_listeners(text: str) -> dict[str, list[str]]:
+    """``ss -H -tulnp`` (as root) -> {"tcp/22": ["sshd"], ...}: program names only, no PIDs."""
+    out: dict[str, set[str]] = {}
+    for line in text.splitlines():
+        p = line.split()
+        if len(p) < 5:
+            continue
+        port = p[4].rpartition(":")[2]
+        names = {m.group(1) for m in SS_PROCESS.finditer(line)}
+        if port.isdigit() and names:
+            out.setdefault(f"{p[0].replace('6', '')}/{port}", set()).update(names)
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def secret_service_available() -> bool:
@@ -226,12 +246,15 @@ def ports_with_firewall(fw: dict | None) -> list[dict]:
         key = (proto, p["port"])
         row = rows.setdefault(
             key,
-            {"proto": proto, "port": int(p["port"]), "addresses": [], "exposed": False},
+            {"proto": proto, "port": int(p["port"]), "addresses": [], "exposed": False, "processes": []},
         )
         row["addresses"].append(p["address"])
         row["exposed"] = row["exposed"] or p["exposed"]
+        row["processes"] = sorted({*row["processes"], *p.get("processes", [])})
+    known = (fw or {}).get("processes") or {}
     out = []
     for row in rows.values():
+        row["processes"] = sorted({*row["processes"], *known.get(f"{row['proto']}/{row['port']}", [])})
         addr = next((a for a in row["addresses"] if not a.startswith(LOOPBACK)), row["addresses"][0])
         row["service"] = SERVICES.get(row["port"], "")
         row["scope"] = (
@@ -254,6 +277,8 @@ def firewall(prompt: bool = False) -> dict:
     out = {k: raw.get(k) for k in ("installed", "locked", "denied") if k in raw}
     if raw.get("installed") and not raw.get("locked") and not raw.get("denied") and raw.get("output"):
         out.update(parse_ufw(raw.get("output", ""), raw.get("numbered", "")))
+    if raw.get("listeners"):
+        out["processes"] = parse_listeners(raw["listeners"])
     return out
 
 
@@ -443,3 +468,224 @@ def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, bo
         }
     )
     return tiles
+
+
+# ------------------------------------------------------------------ sign-in and confinement
+def signin_status() -> dict:
+    """Password rules, lockout and the extra sign-in methods that are on (no secrets read)."""
+    from nexus_core import accounts, auth_client
+
+    pol = accounts.read_policy()
+    out = {
+        "min_length": pol["min_length"],
+        "min_classes": pol["min_classes"],
+        "lockout_attempts": pol["lockout_attempts"],
+        "lockout_minutes": pol["lockout_minutes"],
+        "rules_available": pol["rules_available"],
+        "fingerprint": pol["fingerprint"],
+        "security_key": pol["security_key"],
+        "nexus_auth": None,  # None: the sign-in service isn't installed or didn't answer
+    }
+    if auth_client.installed():
+        try:
+            st = auth_client.call("status", timeout=5)
+            login, lock = st["effective"]["login"], st["effective"]["lock"]
+            out["nexus_auth"] = {
+                "face": bool(login["face"] or lock["face"]),
+                "phone_key": bool(login["phone_key"] or lock["phone_key"]),
+                "remote_unlock": bool(login["remote_unlock"] or lock["remote_unlock"]),
+                "proximity_lock": bool(lock["proximity_wake"]),
+            }
+        except (NexusError, KeyError, TypeError):
+            pass
+    return out
+
+
+def unconfined_apps() -> list[dict]:
+    """Nexus applications whose AppArmor/SELinux confinement the user turned off."""
+    from nexus_core.apps import confinement, lifecycle
+
+    out = []
+    for app_id in lifecycle.installed_ids():
+        if confinement.enabled(lifecycle.app_dir(app_id)):
+            try:
+                name = lifecycle.get(app_id).name
+            except Exception:  # registry entry gone: show the id
+                name = app_id
+            out.append({"id": app_id, "name": name})
+    return out
+
+
+# ------------------------------------------------------------------ the score
+def _item(id_: str, title: str, earned: float | None, most: int, advice: str = "", tab: str = "") -> dict:
+    """earned None: not known here, so it doesn't count either way."""
+    state = "unknown" if earned is None else "ok" if earned >= most else "warning" if earned > 0 else "failed"
+    return {
+        "id": id_,
+        "title": title,
+        "earned": earned,
+        "max": most,
+        "state": state,
+        "advice": "" if state in ("ok", "unknown") else advice,
+        "tab": tab or id_,
+    }
+
+
+def score(
+    fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, boot: dict, signin: dict, unconfined: list[dict]
+) -> dict:
+    """0-100 from what is known. Each check has a weight; checks that can't be read here (a
+    locked firewall, Secure Boot on a machine without mokutil) are left out rather than
+    counted against the computer."""
+    items = []
+    if fw.get("installed") is False:
+        items.append(_item("firewall", "Firewall", 0, 20, "Install ufw and turn the firewall on"))
+    elif "active" not in fw:
+        items.append(_item("firewall", "Firewall", None, 20))
+    else:
+        items.append(_item("firewall", "Firewall", 20 if fw["active"] else 0, 20, "Turn the firewall on"))
+
+    sec, pending = updates.get("security"), updates.get("pending")
+    if sec is None and pending is None:
+        items.append(_item("updates", "Security updates", None, 10))
+    else:
+        items.append(
+            _item(
+                "updates",
+                "Security updates",
+                0 if sec else 10,
+                10,
+                f"Install {sec} security update{'s' if sec != 1 else ''}",
+            )
+        )
+    items.append(
+        _item(
+            "auto-updates",
+            "Automatic security updates",
+            5 if updates.get("unattended") else 0,
+            5,
+            "Turn on automatic security updates",
+            "updates",
+        )
+    )
+    if updates.get("reboot"):
+        items.append(_item("reboot", "Restart for updates", 0, 3, "Restart to finish installing updates", "updates"))
+
+    enc = boot.get("root_encrypted")
+    items.append(
+        _item(
+            "encryption",
+            "Disk encryption",
+            None if enc is None else 15 if enc else 0,
+            15,
+            "The system disk isn't encrypted (choose encryption when installing)",
+            "protection",
+        )
+    )
+    sb = boot.get("secure_boot")
+    items.append(
+        _item(
+            "secure-boot",
+            "Secure Boot",
+            None if sb is None else 10 if sb else 0,
+            10,
+            "Turn Secure Boot on in the firmware settings",
+            "protection",
+        )
+    )
+
+    aa = mac.get("apparmor", {})
+    on = aa.get("enabled") or mac.get("selinux") == "enforcing"
+    items.append(_item("mac", "AppArmor / SELinux", 10 if on else 0, 10, "Turn AppArmor on", "protection"))
+    names = ", ".join(a["name"] for a in unconfined[:3]) + ("…" if len(unconfined) > 3 else "")
+    items.append(
+        _item(
+            "confinement",
+            "App confinement",
+            0 if unconfined else 5,
+            5,
+            f"Turn confinement back on for {names}",
+            "protection",
+        )
+    )
+
+    exposed = [p for p in ports if p.get("exposed")]
+    if any(p["firewall"] == "unknown" for p in exposed):
+        items.append(_item("ports", "Open ports", None, 10))
+    else:
+        wide = [p for p in exposed if p["firewall"] in ("allowed", "off")]
+        items.append(
+            _item(
+                "ports",
+                "Open ports",
+                10 if not wide else 5 if len(wide) <= 2 else 0,
+                10,
+                f"{len(wide)} port{'s' if len(wide) != 1 else ''} reachable from anywhere",
+            )
+        )
+
+    if ssh.get("active"):
+        weak = (ssh.get("root_login") == "yes") + (ssh.get("passwords") == "yes")
+        items.append(
+            _item(
+                "ssh",
+                "SSH server",
+                5 - 2.5 * weak,
+                5,
+                "Allow SSH sign-in with keys only"
+                if ssh.get("passwords") == "yes"
+                else "Don't allow root to sign in over SSH",
+            )
+        )
+
+    items.append(
+        _item(
+            "lockout",
+            "Lockout after wrong passwords",
+            6 if signin.get("lockout_attempts") else 0,
+            6,
+            "Turn on lockout after wrong passwords",
+            "signin",
+        )
+    )
+    strong = signin.get("min_length", 8) >= 10 or signin.get("min_classes", 1) >= 3
+    items.append(
+        _item(
+            "password-rules",
+            "Password rules",
+            4 if strong else 0,
+            4,
+            "Require longer passwords (10+ characters or 3 kinds of character)",
+            "signin",
+        )
+    )
+
+    known = [i for i in items if i["earned"] is not None]
+    most = sum(i["max"] for i in known)
+    value = round(100 * sum(i["earned"] for i in known) / most) if most else 0
+    level, label = ("ok", "Good") if value >= 80 else ("warning", "Fair") if value >= 60 else ("failed", "At risk")
+    todo = sorted((i for i in items if i["advice"]), key=lambda i: i["earned"] - i["max"])
+    return {
+        "score": value,
+        "level": level,
+        "label": label,
+        "items": items,
+        "todo": todo,
+        "unknown": [i["title"] for i in items if i["earned"] is None],
+    }
+
+
+def signin_tile(signin: dict) -> dict:
+    methods = ["Password"]
+    na = signin.get("nexus_auth") or {}
+    if signin.get("fingerprint"):
+        methods.append("fingerprint")
+    if signin.get("security_key"):
+        methods.append("security key")
+    if na.get("face"):
+        methods.append("face")
+    if na.get("phone_key"):
+        methods.append("Phone Key")
+    lock = signin.get("lockout_attempts")
+    detail = ", ".join(methods) + (f" · lockout after {lock} tries" if lock else " · no lockout")
+    return {"id": "signin", "title": "Sign-in", "state": "ok" if lock else "warning", "detail": detail}

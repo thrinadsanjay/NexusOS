@@ -14,6 +14,10 @@ def _load(prompt: bool = False) -> dict:
     ssh = security.ssh_status()
     updates = security.updates_status()
     boot = security.boot_and_disk()
+    signin = security.signin_status()
+    unconfined = security.unconfined_apps()
+    tiles = security.posture(fw, ports, mac, ssh, updates, boot)
+    tiles.insert(len(tiles) - 1, security.signin_tile(signin))
     return {
         "firewall": fw,
         "ports": ports,
@@ -21,7 +25,10 @@ def _load(prompt: bool = False) -> dict:
         "ssh": ssh,
         "updates": updates,
         "boot": boot,
-        "tiles": security.posture(fw, ports, mac, ssh, updates, boot),
+        "tiles": tiles,
+        "signin": signin,
+        "unconfined": unconfined,
+        "score": security.score(fw, ports, mac, ssh, updates, boot, signin, unconfined),
         "checks": [c.model_dump() for c in security.overview()],
         "sudoers": security.sudo_members(),
         "helper": agent_client.available(),
@@ -68,3 +75,19 @@ class Controller(ModuleController):
     @Slot(bool)
     def setFirewall(self, on: bool) -> None:
         self._firewall({"action": "enable" if on else "disable"}, "Turn the firewall " + ("on" if on else "off"))
+
+    @Slot(str)
+    def confineApp(self, app_id: str) -> None:
+        """Turn AppArmor/SELinux confinement back on for a Nexus application."""
+        from nexus_core.apps import lifecycle
+
+        def work() -> dict:
+            lifecycle.set_confinement(app_id, False)
+            return _load()
+
+        self.run(
+            work,
+            lambda d: (self.set(**d), self.toast.emit("success", "Confinement is back on")),
+            record=("security.confinement", f"Confine {app_id}"),
+            label="Turning confinement back on",
+        )

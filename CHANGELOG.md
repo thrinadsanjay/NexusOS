@@ -8,6 +8,10 @@ All notable changes to NexusOS are documented here. The format follows
 ## [Unreleased] — 1.0.0 (release candidates 1.0.0~rc1, …)
 
 ### Added
+- Command Center → Security: a **security score** (0–100) with the things to improve, a
+  **Sign-in** tab (lockout, password rules, fingerprint, security key, face, Phone Key), the
+  **program** listening on each open port, and Nexus applications whose confinement is off,
+  with **Turn back on**. Checks that can't be read here are left out of the score.
 - Sign-in methods (`nexus-auth`), per account, under Command Center → Users & Sign-in →
   Security & Authentication:
   - **Face unlock**: OpenCV YuNet and SFace, with models checksum-verified. Templates are
