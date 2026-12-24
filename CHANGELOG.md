@@ -12,6 +12,10 @@ NexusOS 1.0 was not released on its own: its release candidates and everything s
 notes: `docs/release-notes-2.0.md`.
 
 ### Added
+- Applications: a **Sign-in details** card on installed apps that declare `contract.signin`
+  (Cloud Desktop, Ansible UI, NexusOps, Private Cloud): username and generated passwords,
+  hidden until Show, with Copy (kept out of the clipboard history) and a note where the
+  password only applies on the app's first start.
 - Command Center → Security: a **security score** (0–100) with the things to improve, a
   **Sign-in** tab (lockout, password rules, fingerprint, security key, face, Phone Key), the
   **program** listening on each open port, and Nexus applications whose confinement is off,

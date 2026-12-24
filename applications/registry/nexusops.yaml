@@ -46,6 +46,7 @@ contract:
   api_endpoint: http://127.0.0.1:8000
   health_endpoint: http://127.0.0.1:8000/health
   authentication: local
+  signin: {username: admin, password_key: DEFAULT_ADMIN_PASSWORD, first_run_only: true}
   embed: window
   navigation:
     - {title: Dashboard, path: /}

@@ -99,6 +99,16 @@ permissions and capabilities. The Command Center owns navigation, status and lif
 each application owns its business logic and data. All current apps use `window`;
 QtWebEngine is not loaded. Keycloak is optional and not required by the core OS.
 
+`contract.signin` names the account to sign in with: `username` (or `username_key`, a
+configuration key), `password_key` and optional `extra` passwords, all secret configuration
+keys (checked when the registry loads). An installed application's page then shows
+**Sign-in details**: the values stay hidden until **Show**, are read from the app's `.env` at
+that moment and are not kept in the page's data, logs or activity. **Copy** puts a password on
+the clipboard with KDE's `x-kde-passwordManagerHint: secret`, so the clipboard history does not
+keep it. `first_run_only: true` marks applications that create the account on their first start
+only (Cloud Desktop, NexusOps, Private Cloud): the page says that changing the value under
+Settings later does not change the account.
+
 ## Status
 
 | Feature | Status |

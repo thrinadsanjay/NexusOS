@@ -911,3 +911,80 @@ def test_nexusops_publishes_ldap_above_1024():
     assert {p.name: p.host_port for p in app.ports}["ldap"] == 1389
     overlay = (registry.files_dir(app) / "compose.nexusos.yaml").read_text()
     assert "${LDAP_PORT:-1389}:389" in overlay
+
+
+# ---------------------------------------------------------------- sign-in details (contract.signin)
+def _with_signin(root, signin, extra_config=()):
+    path = root / "registry" / "hello.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["config"] += list(extra_config)
+    data.setdefault("contract", {})["signin"] = signin
+    path.write_text(yaml.safe_dump(data))
+
+
+def test_signin_reads_the_generated_values(mini_registry, monkeypatch):
+    _with_signin(
+        mini_registry,
+        {
+            "username": "admin",
+            "password_key": "SECRET_KEY",
+            "first_run_only": True,
+            "extra": [{"label": "Gateway password", "key": "GATE"}],
+        },
+        [{"key": "GATE", "secret": True, "generate": "password"}],
+    )
+    _fake_compose(monkeypatch, [])
+    lifecycle.install("hello", root=mini_registry)
+    env = lifecycle._read_env(lifecycle.app_dir("hello") / ".env")
+
+    details = lifecycle.signin("hello", root=mini_registry)
+    assert details == {
+        "username": "admin",
+        "password": env["SECRET_KEY"],
+        "first_run_only": True,
+        "extra": [{"label": "Gateway password", "value": env["GATE"]}],
+    }
+    # the settings list still never carries secret values
+    rows = {r["key"]: r for r in lifecycle.settings("hello", root=mini_registry)}
+    assert rows["SECRET_KEY"]["value"] is None and rows["GATE"]["value"] is None
+
+
+def test_signin_username_from_settings(mini_registry, monkeypatch):
+    _with_signin(mini_registry, {"username_key": "MODE", "password_key": "SECRET_KEY"})
+    _fake_compose(monkeypatch, [])
+    lifecycle.install("hello", root=mini_registry)
+    assert lifecycle.signin("hello", root=mini_registry)["username"] == "prod"
+
+
+def test_no_signin_declared(mini_registry, monkeypatch):
+    _fake_compose(monkeypatch, [])
+    lifecycle.install("hello", root=mini_registry)
+    assert lifecycle.signin("hello", root=mini_registry) is None
+
+
+def test_signin_needs_an_installed_app(mini_registry):
+    _with_signin(mini_registry, {"username": "admin", "password_key": "SECRET_KEY"})
+    with pytest.raises(NexusError):
+        lifecycle.signin("hello", root=mini_registry)
+
+
+@pytest.mark.parametrize(
+    "signin",
+    [
+        {"username": "admin", "password_key": "MODE"},  # not a secret
+        {"username": "admin", "password_key": "NOPE"},  # not a key
+        {"password_key": "SECRET_KEY"},  # no username
+        {"username_key": "NOPE", "password_key": "SECRET_KEY"},
+        {"username": "a", "password_key": "SECRET_KEY", "extra": [{"label": "x", "key": "MODE"}]},
+    ],
+)
+def test_signin_declaration_is_checked(mini_registry, signin):
+    _with_signin(mini_registry, signin)
+    with pytest.raises(NexusError):
+        registry.get("hello", mini_registry)
+
+
+def test_shipped_signins_are_valid():
+    declared = {a.id: a.contract.signin for a in registry.load_registry().values() if a.contract.signin}
+    assert {"cloud-desktop", "ansible-ui", "nexusops", "private-cloud"} <= set(declared)
+    assert declared["cloud-desktop"].first_run_only and declared["cloud-desktop"].extra

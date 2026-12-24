@@ -41,6 +41,7 @@ dependencies:
 contract:
   health_endpoint: http://127.0.0.1:8088/health
   authentication: local
+  signin: {username_key: ADMIN_USERNAME, password_key: ADMIN_PASSWORD}
   embed: window
   capabilities: [inventories, playbooks, jobs, scheduling, rbac]
 resources:

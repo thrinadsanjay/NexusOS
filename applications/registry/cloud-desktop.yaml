@@ -46,6 +46,7 @@ dependencies:
 contract:
   health_endpoint: http://127.0.0.1:9080/api/health
   authentication: local
+  signin: {username: admin, password_key: ADMIN_PASSWORD, first_run_only: true, extra: [{label: Gateway password (before a desktop opens), key: GATE_PASSWORD}]}
   embed: window
   capabilities: [remote-desktop, rdp]
 resources:

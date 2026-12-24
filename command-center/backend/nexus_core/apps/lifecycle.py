@@ -966,6 +966,23 @@ def settings(app_id: str, root: Path | None = None) -> list[dict]:
     return _settings(app, _read_env(app_dir(app.id) / ".env"), root)
 
 
+def signin(app_id: str, root: Path | None = None) -> dict | None:
+    """The username and password(s) to sign in to the application with (contract.signin), read
+    from its .env when the user asks for them; None when the application declares none. The
+    caller shows or copies them and keeps nothing (never in page data, logs or the activity)."""
+    app = _require_installed(app_id, root)
+    s = app.contract.signin
+    if s is None:
+        return None
+    env = _read_env(app_dir(app.id) / ".env")
+    return {
+        "username": (env.get(s.username_key, "") if s.username_key else "") or s.username,
+        "password": env.get(s.password_key, ""),
+        "first_run_only": s.first_run_only,
+        "extra": [{"label": e.label, "value": env.get(e.key, "")} for e in s.extra],
+    }
+
+
 def install_settings(app: AppDefinition, root: Path | None = None) -> list[dict]:
     """The settings an install would write (defaults; secrets are generated unless typed)."""
     return _settings(app, {}, root)

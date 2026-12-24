@@ -155,6 +155,24 @@ class Models(BaseModel):
         return v
 
 
+class SignInExtra(BaseModel):
+    label: str  # e.g. "Desktop password"
+    key: str  # a secret configuration key
+
+
+class SignIn(BaseModel):
+    """The account to sign in to the application with, from its own generated settings: shown
+    on the application's page on request (the values are read from its .env then, never kept)."""
+
+    username: str = ""  # a fixed name ("admin")
+    username_key: str | None = None  # or the configuration key holding it
+    password_key: str
+    # the application creates the account on its first start only: changing the value in
+    # Settings later does not change the account's password
+    first_run_only: bool = False
+    extra: list[SignInExtra] = Field(default_factory=list)
+
+
 class Contract(BaseModel):
     """What an application declares to integrate with the Command Center."""
 
@@ -165,6 +183,7 @@ class Contract(BaseModel):
     embed: Literal["none", "window", "webview"] = "window"
     permissions: list[str] = Field(default_factory=list)
     capabilities: list[str] = Field(default_factory=list)
+    signin: SignIn | None = None
 
 
 class Component(BaseModel):
@@ -239,6 +258,22 @@ class AppDefinition(BaseModel):
         names = [p.env for p in self.ports if p.env]
         if len(names) != len(set(names)) or set(names) & {f.key for f in self.config}:
             raise ValueError(f"{self.id}: port variables must be unique and not configuration keys")
+        return self
+
+    @model_validator(mode="after")
+    def _signin_keys(self) -> AppDefinition:
+        s = self.contract.signin
+        if s is None:
+            return self
+        fields = {f.key: f for f in self.config}
+        if not (s.username or s.username_key):
+            raise ValueError(f"{self.id}: contract.signin needs a username or username_key")
+        for key in [k for k in (s.username_key,) if k]:
+            if key not in fields:
+                raise ValueError(f"{self.id}: contract.signin key {key} is not a configuration key")
+        for key in [s.password_key, *(e.key for e in s.extra)]:
+            if key not in fields or not fields[key].secret:
+                raise ValueError(f"{self.id}: contract.signin key {key} must be a secret configuration key")
         return self
 
     @property

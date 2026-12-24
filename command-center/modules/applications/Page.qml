@@ -64,7 +64,7 @@ Item {
             Rectangle { width: parent.width * Math.min(1, Math.max(0.02, parent.parent.fraction)); height: parent.height; radius: 2; color: Theme.c.accent }
         }
     }
-    readonly property var smokeStates: ["ollama"]   // screenshot of the model checkboxes
+    readonly property var smokeStates: ["ollama", "cloud-desktop"]   // model checkboxes; sign-in details when installed
     function applySmokeState(name) { if (name) controller.select(name) }
 
     // model checkboxes (applications with a model API, e.g. Ollama)
@@ -1102,6 +1102,83 @@ Item {
                     }
                     // ports and settings: the variables the app's Compose files read, stored in its
                     // private .env. Before install they are tabs of the install dialog.
+                    // sign-in details (contract.signin): read from the app's .env only when shown or copied
+                    Rectangle {
+                        id: signinCard
+                        objectName: "appSignIn"
+                        readonly property var spec: page.app && page.app.contract ? page.app.contract.signin : null
+                        property var details: null  // set by Show; cleared by Hide and when another app is selected
+                        readonly property var rows: {
+                            if (!spec) return []
+                            const shown = !!details && !details.error
+                            const out = [
+                                { label: "Username", field: "username", secret: false,
+                                  value: shown ? details.username : (spec.username || "") },
+                                { label: "Password", field: "password", secret: true, value: shown ? details.password : "" }
+                            ]
+                            const extra = spec.extra || []
+                            for (let i = 0; i < extra.length; i++)
+                                out.push({ label: extra[i].label, field: "extra:" + i, secret: true,
+                                           value: shown ? details.extra[i].value : "" })
+                            return out
+                        }
+                        visible: page.installed && !!spec
+                        Layout.fillWidth: true
+                        implicitHeight: signinCol.implicitHeight + Theme.s4 * 2
+                        radius: Theme.radius
+                        color: Theme.c.surface
+                        border.color: Theme.c.border
+                        Connections { target: page; function onAppChanged() { signinCard.details = null } }
+                        ColumnLayout {
+                            id: signinCol
+                            anchors.fill: parent; anchors.margins: Theme.s4
+                            spacing: Theme.s2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s3
+                                NxIcon { name: "key"; size: 16; color: Theme.c.textSecondary }
+                                Text { text: "Sign-in details"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                NxButton {
+                                    objectName: "signinShow"
+                                    text: signinCard.details ? "Hide" : "Show"
+                                    iconName: "eye"
+                                    onClicked: signinCard.details = signinCard.details ? null : controller.signIn(page.app.id)
+                                }
+                            }
+                            Repeater {
+                                model: signinCard.rows
+                                RowLayout {
+                                    id: signinRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: Theme.s3
+                                    Text { text: signinRow.modelData.label; color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 260; elide: Text.ElideRight }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: signinRow.modelData.value !== "" ? signinRow.modelData.value : (signinRow.modelData.secret || !signinCard.spec.username ? "••••••••••" : "")
+                                        color: Theme.c.text; font.family: Theme.monoFamily; elide: Text.ElideRight
+                                    }
+                                    NxIconButton {
+                                        iconName: "copy"; iconSize: 15; implicitWidth: 30; implicitHeight: 30
+                                        tip: "Copy " + signinRow.modelData.label.toLowerCase()
+                                        onClicked: controller.copySignIn(page.app.id, signinRow.modelData.field)
+                                    }
+                                }
+                            }
+                            Text {
+                                visible: !!signinCard.details && !!signinCard.details.error
+                                text: signinCard.details && signinCard.details.error ? signinCard.details.error : ""
+                                color: Theme.c.negative; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap; Layout.fillWidth: true
+                            }
+                            Text {
+                                visible: !!signinCard.spec && !!signinCard.spec.first_run_only
+                                text: "Set when the app first started. Changing this password under Settings does not change the account: change it in the app."
+                                color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap; Layout.fillWidth: true
+                            }
+                        }
+                    }
                     ColumnLayout {
                         id: portsSlot
                         visible: page.installed

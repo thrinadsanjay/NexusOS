@@ -8,7 +8,9 @@ from pathlib import Path
 from nexus_center.base import ModuleController
 from nexus_core import agent_client
 from nexus_core.apps import custom, health, lifecycle, overview, readme, registry
-from PySide6.QtCore import QTimer, QUrl, Slot
+from nexus_core.errors import NexusError
+from PySide6.QtCore import QMimeData, QTimer, QUrl, Slot
+from PySide6.QtGui import QGuiApplication
 
 # Operation titles while running, and the step names lifecycle reports, as the UI shows them.
 TITLES = {
@@ -790,6 +792,42 @@ class Controller(ModuleController):
                 self.deselect()
 
         self.run(lambda: custom.remove(app_id), done)
+
+    # ---------------------------------------------------------------- sign-in details
+    @Slot(str, result="QVariant")
+    def signIn(self, app_id: str) -> dict:
+        """The application's sign-in details, read now from its .env (for Show; not kept)."""
+        try:
+            return lifecycle.signin(app_id) or {}
+        except (NexusError, OSError) as exc:
+            return {"error": str(exc)}
+
+    @Slot(str, str)
+    def copySignIn(self, app_id: str, field: str) -> None:
+        """Copy "username", "password" or "extra:N" to the clipboard. Passwords carry KDE's
+        password-manager hint, so the clipboard history (Klipper) does not keep them."""
+        details = self.signIn(app_id)
+        if not details or details.get("error"):
+            self.toast.emit("error", details.get("error") or "No sign-in details for this application")
+            return
+        if field == "username":
+            value, label = details["username"], "Username"
+        elif field == "password":
+            value, label = details["password"], "Password"
+        elif field.startswith("extra:") and field[6:].isdigit() and int(field[6:]) < len(details["extra"]):
+            extra = details["extra"][int(field[6:])]
+            value, label = extra["value"], extra["label"]
+        else:
+            return
+        if not value:
+            self.toast.emit("error", f"{label} is not set in the app's settings")
+            return
+        mime = QMimeData()
+        mime.setText(value)
+        if field != "username":
+            mime.setData("x-kde-passwordManagerHint", b"secret")
+        QGuiApplication.clipboard().setMimeData(mime)
+        self.toast.emit("success", f"{label} copied")
 
 
 def _plain(value):
