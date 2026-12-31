@@ -258,8 +258,10 @@ B.ApplicationWindow {
             target: win.tabMap[uid] || null
             ignoreUnknownSignals: true
             function onOpenRequested(request, background) { if (uid !== win.currentUid) win.openFromRequest(request, background) }
+            function onPasskeyRequested(request, site) { passkeyDialog.show(request, site) }
         }
     }
+    PasskeyDialog { id: passkeyDialog }
 
     Rectangle {
         id: toastItem

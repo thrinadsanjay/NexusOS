@@ -458,3 +458,71 @@ def test_opens_a_page_and_blocks_its_tracker(tmp_path, local_site):
     assert [w for w in report["warnings"] if "WebEngineProfilePrototype" not in w] == []
     assert shot.stat().st_size > 10000
     assert out.returncode == 0, out.stderr[-2000:]
+
+
+@pytest.mark.gui
+def test_passkey_request_shows_the_dialog_and_cancel_ends_it(tmp_path):
+    """Qt WebEngine leaves WebAuthn prompts to the browser: without the dialog a site's passkey
+    request waited forever (GitHub's "Waiting for input from browser interaction")."""
+    pytest.importorskip("PySide6.QtWebEngineQuick")
+    runner: list[str] = []
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        if not shutil.which("xvfb-run"):
+            pytest.skip("needs a display or xvfb-run")
+        runner = ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24"]
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text(
+        "<!doctype html><meta charset=utf-8><title>Passkey test</title><script>"
+        "navigator.credentials.create({publicKey: {challenge: new Uint8Array(32), rp: {name: 'Test'},"
+        " user: {id: new Uint8Array(16), name: 'test-user', displayName: 'Test'},"
+        " pubKeyCredParams: [{type: 'public-key', alg: -7}], timeout: 60000}})"
+        ".then(() => document.title = 'created', e => document.title = 'rejected: ' + e.name);</script>"
+    )
+    handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(site), **k)  # noqa: E731
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.RequestHandlerClass.log_message = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    harness = tmp_path / "harness.py"
+    harness.write_text(
+        "import json\n"
+        "from PySide6.QtCore import QMetaObject, QObject, QTimer\n"
+        "held = []\n"
+        "def find():\n"
+        "    for w in app.topLevelWindows():\n"
+        "        d = w.findChild(QObject, 'passkeyDialog')\n"
+        "        if d is not None:\n"
+        "            held[:] = [w, d]\n"
+        "            return d\n"
+        "def cancel():\n"
+        "    d = find()\n"
+        "    print('BEFORE ' + json.dumps({'visible': bool(d.property('visible'))}), flush=True)\n"
+        "    QMetaObject.invokeMethod(d, 'cancelRequest')\n"
+        "def after():\n"
+        "    d = find()\n"
+        "    print('AFTER ' + json.dumps({'visible': bool(d.property('visible'))}), flush=True)\n"
+        "QTimer.singleShot(5000, cancel)\n"
+        "QTimer.singleShot(8000, after)\n"
+    )
+    env = dict(os.environ, PYTHONPATH=str(HERE))
+    env.pop("QT_QPA_PLATFORM", None)
+    if os.geteuid() == 0:
+        env["QTWEBENGINE_CHROMIUM_FLAGS"] = "--no-sandbox"
+    url = f"http://localhost:{server.server_address[1]}/"  # WebAuthn refuses IP addresses as the site
+    try:
+        out = subprocess.run(
+            [*runner, sys.executable, "-m", "nexus_browser", "--smoke", "--smoke-seconds", "10", "--harness", str(harness), url],
+            capture_output=True, text=True, timeout=120, env=env, cwd=HERE, check=False,
+        )  # fmt: skip
+    finally:
+        server.shutdown()
+    lines = {
+        line.split(" ", 1)[0]: json.loads(line.split(" ", 1)[1])
+        for line in out.stdout.splitlines()
+        if line.startswith(("BEFORE ", "AFTER "))
+    }
+    assert lines.get("BEFORE") == {"visible": True}, out.stdout[-2000:] + out.stderr[-2000:]
+    assert lines.get("AFTER") == {"visible": False}
+    report = json.loads(out.stdout[out.stdout.index('{"windows"') :])
+    assert report["title"].startswith("rejected: NotAllowedError"), report  # the site hears "cancelled"
+    assert [w for w in report["warnings"] if "WebEngineProfilePrototype" not in w] == [], report

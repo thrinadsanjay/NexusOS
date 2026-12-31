@@ -76,6 +76,10 @@ notes: `docs/release-notes-2.0.md`.
   (`scripts/validation/accounts-container.sh`).
 
 ### Fixed
+- Nexus Browser: passkeys and security keys (WebAuthn) work. Qt WebEngine leaves the prompts to
+  the browser and there were none, so sites such as GitHub waited forever ("Waiting for input
+  from browser interaction"). A dialog now guides through the FIDO2 key: account choice, PIN
+  (or setting one), touch, errors with Try again, and Cancel, which tells the site.
 - Cloud Desktop: xrdp sessions now start KDE Plasma on X11. Install (and Update, for existing
   installations) writes a NexusOS `/etc/xrdp/startwm.sh` running `startplasma-x11`; the original
   is kept as `startwm.sh.nexusos-orig` and used if Plasma X11 is missing.

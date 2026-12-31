@@ -35,6 +35,7 @@ Item {
     signal loginOffered()
     signal fullScreen(bool on)
     signal visited()
+    signal passkeyRequested(var request, string site)
 
     function navigate(url) {
         if (!url) return
@@ -142,6 +143,7 @@ Item {
                 else tab.permissionAsked(permission, key)
             }
             onCertificateError: error => { error.defer(); tab.certError = error }
+            onWebAuthUxRequested: request => tab.passkeyRequested(request, Browser.hostOf(tab.address))
             onFullScreenRequested: request => { request.accept(); tab.fullScreen(request.toggleOn) }
             onJavaScriptConsoleMessage: (level, message, line, source) => {
                 if (message.startsWith("nexus-login:") && Browser.loginSubmitted(tab.address, message)) tab.loginOffered()
