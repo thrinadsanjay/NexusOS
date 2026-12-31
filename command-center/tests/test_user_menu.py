@@ -43,3 +43,25 @@ def test_user_menu_entries():
     for action in ("lock", "switch-user", "suspend", "logout", "restart", "shutdown"):
         assert f'App.sessionAction("{action}")' in menu
     assert 'window.navigate("profile")' in menu and 'window.navigate("users")' in menu
+
+
+def test_security_signin_tiles_open_where_they_are_changed():
+    import re
+
+    qml = (ROOT / "modules/security/Page.qml").read_text()
+    tab = qml[
+        qml.index("readonly property var si: d.signin") : qml.index(
+            "// ---------------------------------------------------------------- SSH"
+        )
+    ]
+    rows = re.findall(r'target: "(\w+)";? ?(?:\n\s*)?title: "([^"]+)"', tab)
+    assert {t for t, _ in rows} == {"users", "profile"}
+    assert {name for _, name in rows} >= {
+        "Lockout after wrong passwords",
+        "Password rules",
+        "Fingerprint",
+        "Security key",
+        "Face unlock",
+        "Phone Key",
+    }
+    assert "TapHandler { enabled: tileRow.target" in qml  # the tile itself is the button
