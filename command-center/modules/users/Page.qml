@@ -343,6 +343,25 @@ Item {
                             Label2 { visible: (enr.proximity_phones || 0) === 0; text: "Needs a paired phone with Bluetooth sharing on." }
                         }
                         Method {
+                            objectName: "phoneCamera"
+                            iconName: "camera"; iconColor: "#E6A35A"; switchName: "cameraSwitch"
+                            title: "Phone camera"
+                            visible: page.installed
+                            detail: "A paired phone as the webcam for every app on this computer. Never used for face unlock."
+                            readonly property var cam: d.camera || null
+                            on: !!cam && !!cam.available
+                            canTurnOn: App.canAdmin && page.activeDevices.length > 0
+                            onToggled: v => controller.setPhoneCamera(v)
+                            Label2 {
+                                Layout.fillWidth: true
+                                text: !parent.cam ? "Needs nexus-auth 2.0 or later."
+                                    : parent.cam.streaming ? "● Streaming from " + parent.cam.streaming.name + " (" + parent.cam.streaming.user + ")"
+                                    : parent.cam.available ? "On · open Nexus Phone Key on the phone and tap Use as camera"
+                                    : page.activeDevices.length === 0 ? "Needs a paired phone." : "Off for all users"
+                                color: parent.cam && parent.cam.streaming ? Theme.c.positive : Theme.c.textSecondary
+                            }
+                        }
+                        Method {
                             iconName: "send"; iconColor: Theme.c.accent; switchName: "remoteSwitch"
                             title: "Remote unlock"
                             visible: page.installed
@@ -401,11 +420,26 @@ Item {
                     }
 
                     Panel {
+                        objectName: "authInstall"
                         visible: !page.installed
                         RowLayout {
                             spacing: Theme.s3
-                            NxIcon { name: "info"; size: 18 }
-                            Label2 { Layout.fillWidth: true; text: "Face unlock, Phone Key, Bluetooth proximity and remote unlock come with the nexus-auth package (sudo apt install nexus-auth)." }
+                            Layout.fillWidth: true
+                            NxIcon { name: "phone"; size: 22; color: Theme.c.accent }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: "Link a phone · Face unlock"; color: Theme.c.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
+                                Label2 { Layout.fillWidth: true; text: "Phone Key, Bluetooth proximity, remote unlock, phone camera and face unlock. Not installed on this computer." }
+                            }
+                            NxButton {
+                                objectName: "installAuth"
+                                text: "Install"; iconName: "update"; variant: "primary"
+                                enabled: App.canAdmin && !page.busy
+                                onClicked: confirm.ask("Install phone linking and face unlock",
+                                    "Installs the nexus-auth package. The password stays the way to sign in; each method is turned on separately afterwards.",
+                                    ["apt install nexus-auth"], "Install", false, () => controller.installAuth())
+                            }
                         }
                     }
 

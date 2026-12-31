@@ -18,8 +18,15 @@ from nexus_core.errors import NexusError
 SOCKET = os.environ.get("NEXUS_AUTHD_SOCKET", "/run/nexus-auth/authd.sock")
 PAM_MARKER = "# BEGIN nexus-auth:"
 PAM_FILES = {"sddm": Path("/etc/pam.d/sddm"), "kde-fingerprint": Path("/etc/pam.d/kde-fingerprint")}
-UNITS = ("nexus-authd.service", "nexus-phone-key.service", "nexus-face-auth.service", "nexus-proximity.service")
+UNITS = (
+    "nexus-authd.service",
+    "nexus-phone-key.service",
+    "nexus-face-auth.service",
+    "nexus-proximity.service",
+    "nexus-phone-camera.service",
+)
 PHONE_KEY_PORT = 47820
+PHONE_CAMERA_PORT = 47821
 
 
 def installed() -> bool:

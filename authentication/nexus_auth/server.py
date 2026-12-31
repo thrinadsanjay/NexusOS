@@ -36,7 +36,7 @@ ACTION_SELF = "org.nexusos.auth.manage-self"
 ACTION_OTHERS = "org.nexusos.auth.manage-others"
 
 # op -> (roles allowed, needs polkit for a user caller)
-READ_OPS = {"status", "history", "pair_status", "ping", "services", "cameras"}
+READ_OPS = {"status", "history", "pair_status", "ping", "services", "cameras", "camera_status"}
 WRITE_OPS = {
     "set_policy",
     "revoke",
@@ -50,7 +50,9 @@ WRITE_OPS = {
     "face_download",
     "face_preview",
 }
-SERVICE_OPS = {"register_pc", "phone", "proximity_seen", "proximity_wanted"}
+SERVICE_OPS = {
+    "register_pc", "phone", "proximity_seen", "proximity_wanted", "camera_register", "camera_claim", "camera_event",
+}  # fmt: skip
 
 
 def peer_creds(conn: socket.socket) -> tuple[int, int, int]:
@@ -206,6 +208,8 @@ class Server:
             return s.pair_cancel(caller, str(a.get("session", "")))
         if op == "services":
             return service_health()
+        if op == "camera_status":
+            return s.camera_status()
         return s.face_manage(caller, op, a, uid)
 
     def _phone_key_endpoint(self) -> tuple[list[str], int]:
@@ -221,6 +225,13 @@ class Server:
             return {"pc_name": s.pc_name}
         if op == "proximity_wanted":
             return {"wanted": s.proximity_wanted()}
+        if op == "camera_register":
+            s.camera_register(caller, a.get("port"))
+            return {}
+        if op == "camera_claim":
+            return s.camera_claim(caller, str(a.get("token", "")))
+        if op == "camera_event":
+            return s.camera_event(caller, str(a.get("device", "")), a.get("streaming") is True)
         if op == "proximity_seen":
             return {"device": s.proximity_seen(caller, str(a.get("token", "")), a.get("rssi"))}
         # op == "phone": an HTTPS request relayed by nexus-phone-key
@@ -246,6 +257,8 @@ class Server:
             return s.phone_approve(device, str(data.get("challenge", "")), str(data.get("signature", "")))
         if (method, path) == ("POST", "/v1/deny"):
             return s.phone_deny(device, str(data.get("challenge", "")))
+        if (method, path) == ("POST", "/v1/camera/start"):
+            return s.camera_start(device)
         raise KeyError("not found")
 
     # ------------------------------------------------------------------ streaming ops
@@ -307,17 +320,18 @@ class Server:
 
 
 def service_health() -> list[dict[str, Any]]:
-    """Health of the four units, for the Security & Authentication page."""
+    """Health of the services, for the Security & Authentication page."""
     out = []
     for unit in (
         "nexus-authd.service",
         "nexus-phone-key.service",
         "nexus-face-auth.service",
         "nexus-proximity.service",
+        "nexus-phone-camera.service",
     ):
         state = {"unit": unit, "active": "unknown", "sub": "", "result": ""}
         try:
-            props = subprocess.run(  # noqa: S603 — systemctl show for four fixed unit names
+            props = subprocess.run(  # noqa: S603 — systemctl show for fixed unit names
                 [
                     "/usr/bin/systemctl",
                     "show",

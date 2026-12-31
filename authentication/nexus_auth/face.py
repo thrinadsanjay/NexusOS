@@ -79,9 +79,26 @@ def cameras(sysfs: Path = Path("/sys/class/video4linux")) -> list[dict[str, Any]
             continue
         if index != 0:  # metadata nodes of the same camera
             continue
+        if is_virtual(node):  # the phone camera, OBS and other software cameras: never for face unlock
+            continue
         ir = bool(re.search(r"\b(IR|infrared)\b", name, re.I))
         out.append({"path": f"/dev/{node.name}", "name": name, "ir": ir})
     return out
+
+
+def is_virtual(node: Path) -> bool:
+    """A software camera (v4l2loopback and the like: the Nexus phone camera, OBS). Anyone who can
+    write to one decides its picture, so face unlock never reads from it."""
+    return "/devices/virtual/" in os.path.realpath(node)
+
+
+def _open_physical(cv2: Any, camera: str, sysfs: Path = Path("/sys/class/video4linux")) -> Any:
+    m = CAMERA_RE.match(camera or "")
+    if not m:
+        raise ValueError("choose a camera first")
+    if is_virtual(sysfs / f"video{m.group(1)}"):
+        raise ValueError("software cameras can't be used for face unlock")
+    return cv2.VideoCapture(int(m.group(1)), cv2.CAP_V4L2)
 
 
 # ---------------------------------------------------------------- template store
@@ -263,10 +280,7 @@ class Vision:
         }
 
     def raw_frames(self, camera: str, seconds: float):
-        m = CAMERA_RE.match(camera or "")
-        if not m:
-            raise ValueError("choose a camera first")
-        cap = self.cv2.VideoCapture(int(m.group(1)), self.cv2.CAP_V4L2)
+        cap = _open_physical(self.cv2, camera)
         if not cap.isOpened():
             raise ValueError("camera not available")
         try:
@@ -280,10 +294,7 @@ class Vision:
             cap.release()
 
     def frames(self, camera: str, seconds: float, stop: threading.Event | None = None):
-        m = CAMERA_RE.match(camera or "")
-        if not m:
-            raise ValueError("choose a camera first")
-        cap = self.cv2.VideoCapture(int(m.group(1)), self.cv2.CAP_V4L2)
+        cap = _open_physical(self.cv2, camera)
         if not cap.isOpened():
             raise ValueError("camera not available")
         try:

@@ -1,0 +1,44 @@
+[Unit]
+Description=NexusOS phone camera (a paired phone as this computer's webcam)
+Documentation=file:///usr/share/doc/nexus-auth/README.md
+Wants=nexus-authd.service nexus-phone-key.service
+After=nexus-authd.service nexus-phone-key.service network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=nexus-auth
+Group=nexus-auth
+SupplementaryGroups=video
+# The loopback camera device every application sees ("Nexus Phone Camera"). exclusive_caps:
+# programs see a camera, not an output. Loaded as root ("+"), the service itself is not.
+ExecStartPre=+/usr/sbin/modprobe v4l2loopback devices=1 video_nr=42 card_label="Nexus Phone Camera" exclusive_caps=1
+ExecStart=/usr/libexec/nexus-auth/nexus-phone-camera
+Restart=on-failure
+RestartSec=5
+# shares Phone Key's certificate (the one the phone pinned when pairing)
+StateDirectory=nexus-phone-key
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

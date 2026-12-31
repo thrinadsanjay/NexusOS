@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 FIELDS = ("ts", "user", "uid", "method", "device", "result", "reason", "service")
-METHODS = {"password", "face", "phone_key", "remote_unlock", "proximity", "pairing", "policy", "pam", "admin"}
+METHODS = {"password", "face", "phone_key", "remote_unlock", "proximity", "pairing", "policy", "pam", "admin", "camera"}
 RESULTS = {"allowed", "denied", "unavailable", "error", "changed", "paired", "revoked", "info"}
 MAX_TEXT = 120
 ROTATE_BYTES = 4 * 1024 * 1024

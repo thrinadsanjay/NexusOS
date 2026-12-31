@@ -162,3 +162,26 @@ def test_service_control_only_for_the_four_units(ctl):
     assert ctl.agent_calls == []
     ctl.controlService("nexus-face-auth.service", "restart")
     assert ctl.agent_calls == [("service.control", {"unit": "nexus-face-auth.service", "action": "restart"})]
+
+
+def test_phone_camera_switch_for_the_whole_computer(ctl):
+    ctl.refresh()
+    assert ctl.data["camera"] == {"available": False, "port": 0, "streaming": None}
+    ctl.setPhoneCamera(True)
+    assert not ctl.error, ctl.error
+    rule = {"port": 47821, "proto": "tcp", "from_lan_only": True}
+    assert ("service.control", {"unit": "nexus-phone-camera.service", "action": "enable"}) in ctl.agent_calls
+    assert ("service.control", {"unit": "nexus-phone-camera.service", "action": "start"}) in ctl.agent_calls
+    assert ("firewall.set", {"action": "allow", **rule}) in ctl.agent_calls  # local network only
+    ctl.agent_calls.clear()
+    ctl.setPhoneCamera(False)
+    assert ctl.agent_calls == [
+        ("service.control", {"unit": "nexus-phone-camera.service", "action": "stop"}),
+        ("service.control", {"unit": "nexus-phone-camera.service", "action": "disable"}),
+        ("firewall.set", {"action": "delete-allow", **rule}),
+    ]
+
+
+def test_install_button_installs_only_nexus_auth(ctl):
+    ctl.installAuth()
+    assert ctl.agent_calls == [("apt.install", {"packages": ["nexus-auth"]})]

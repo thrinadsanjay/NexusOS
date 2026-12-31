@@ -37,7 +37,10 @@ Description: NexusOS sign-in methods (face unlock, Phone Key, proximity)
     leaves its keystore;
   * Bluetooth proximity: wakes the screen when your phone is near (it never
     unlocks on its own);
-  * remote tap-to-unlock from the phone, through PAM.
+  * remote tap-to-unlock from the phone, through PAM;
+  * phone camera: a paired phone as a webcam for every application (the
+    v4l2loopback module of Ubuntu's generic kernel; never used for face
+    unlock).
  .
  Every decision goes through PAM (SDDM and the Plasma lock screen) and the
  password always works. PAM files are backed up, validated and can be

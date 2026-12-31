@@ -23,10 +23,10 @@ override_dh_auto_install:
 	dh_auto_install
 	install -D -m 0644 pam/pam_nexus.so $(P)/usr/lib/$(DEB_HOST_MULTIARCH)/security/pam_nexus.so
 	install -d $(LIBEXEC)
-	for f in nexus-authd nexus-phone-key nexus-face-auth nexus-proximity nexus-auth-agent; do \
+	for f in nexus-authd nexus-phone-key nexus-phone-camera nexus-face-auth nexus-proximity nexus-auth-agent; do \
 		install -m 0755 bin/$$f $(LIBEXEC)/$$f; done
 	install -D -m 0755 bin/nexus-auth-pam $(P)/usr/sbin/nexus-auth-pam
-	for u in nexus-authd nexus-phone-key nexus-face-auth nexus-proximity; do \
+	for u in nexus-authd nexus-phone-key nexus-phone-camera nexus-face-auth nexus-proximity; do \
 		install -D -m 0644 systemd/$$u.service $(P)/usr/lib/systemd/system/$$u.service; done
 	install -D -m 0644 systemd/nexus-auth-agent.service $(P)/usr/lib/systemd/user/nexus-auth-agent.service
 	install -d $(P)/usr/lib/systemd/user/graphical-session.target.wants
@@ -37,9 +37,10 @@ override_dh_auto_install:
 	install -D -m 0644 README.md $(P)/usr/share/doc/nexus-auth/README.md
 
 # Only the core daemon starts by default (it listens on a local socket only). Phone Key
-# (a LAN port), the camera service and Bluetooth scanning start when a user sets them up.
+# (a LAN port), the phone camera (a LAN port), the face camera service and Bluetooth scanning start when a user sets them up.
 override_dh_installsystemd:
 	dh_installsystemd --name=nexus-authd
 	dh_installsystemd --no-enable --no-start --name=nexus-phone-key
 	dh_installsystemd --no-enable --no-start --name=nexus-face-auth
 	dh_installsystemd --no-enable --no-start --name=nexus-proximity
+	dh_installsystemd --no-enable --no-start --name=nexus-phone-camera

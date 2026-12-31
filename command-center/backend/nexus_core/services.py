@@ -36,6 +36,7 @@ APPROVED_UNITS = {
     "nexus-phone-key.service",
     "nexus-face-auth.service",
     "nexus-proximity.service",
+    "nexus-phone-camera.service",
     "nexusos-agent.socket",
     "fwupd.service",
     "power-profiles-daemon.service",

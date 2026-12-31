@@ -8,6 +8,7 @@ the admin helper with fixed operations. Nothing here runs as root or edits PAM f
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from typing import Any
@@ -16,6 +17,9 @@ from nexus_center.base import ModuleController
 from nexus_core import accounts, agent_client, auth_client, logs, settings
 from nexus_core.errors import NexusError
 from PySide6.QtCore import Slot
+
+# installed by "Install" on the Users page when missing (systems installed before 2.0)
+AUTH_PACKAGES = ("nexus-auth",)
 
 UNIT_FOR = {
     "face": "nexus-face-auth.service",
@@ -86,6 +90,10 @@ class Controller(ModuleController):
         out["status"] = auth_client.call("status", self._args())
         out["history"] = auth_client.call("history", {**self._args(), "limit": 40})
         out["services"] = auth_client.call("services")
+        try:
+            out["camera"] = auth_client.call("camera_status")
+        except NexusError:  # an older nexus-authd
+            out["camera"] = None
         return out
 
     @Slot()
@@ -162,6 +170,40 @@ class Controller(ModuleController):
         self._change(
             lambda: auth_client.call("rename", {**self._args(), "device": device, "name": name.strip()}), "Renamed"
         )
+
+    @Slot(bool)
+    def setPhoneCamera(self, on: bool) -> None:
+        """The phone camera for the whole computer (administrator): the service with its
+        v4l2loopback device, and its port open to the local network only; or both closed."""
+        unit = "nexus-phone-camera.service"
+        rule = {"port": auth_client.PHONE_CAMERA_PORT, "proto": "tcp", "from_lan_only": True}
+
+        def work() -> None:
+            if on:
+                self._ensure_unit(UNIT_FOR["phone"])  # the phone asks Phone Key for a camera session
+                for action in ("enable", "start"):
+                    agent_client.call("service.control", {"unit": unit, "action": action}, label=f"{action} {unit}")
+                with contextlib.suppress(NexusError):  # no firewall on: nothing to open
+                    agent_client.call(
+                        "firewall.set",
+                        {"action": "allow", **rule},
+                        label="Allow the phone camera from the local network",
+                    )
+            else:
+                for action in ("stop", "disable"):
+                    agent_client.call("service.control", {"unit": unit, "action": action}, label=f"{action} {unit}")
+                with contextlib.suppress(NexusError):
+                    agent_client.call(
+                        "firewall.set", {"action": "delete-allow", **rule}, label="Close the phone camera port"
+                    )
+
+        self._change(work, "Phone camera on" if on else "Phone camera off")
+
+    @Slot()
+    def installAuth(self) -> None:
+        """Install nexus-auth (fixed package names through the agent's apt.install; administrator
+        password), then reload: the phone, face and proximity sections appear."""
+        self._admin("apt.install", {"packages": list(AUTH_PACKAGES)}, "Phone linking and face unlock installed")
 
     # ------------------------------------------------------------ helpers needing an administrator
     def _ensure_unit(self, unit: str) -> None:

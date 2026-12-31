@@ -38,7 +38,7 @@ DEFAULT_PORT = 47820
 MAX_BODY = 16 * 1024
 ROUTES = {
     ("POST", "/v1/pair"), ("POST", "/v1/pair/status"), ("GET", "/v1/status"),
-    ("POST", "/v1/unlock"), ("POST", "/v1/approve"), ("POST", "/v1/deny"),
+    ("POST", "/v1/unlock"), ("POST", "/v1/approve"), ("POST", "/v1/deny"), ("POST", "/v1/camera/start"),
 }  # fmt: skip
 FORWARD_HEADERS = ("x-nexus-device", "x-nexus-time", "x-nexus-nonce", "x-nexus-signature")
 

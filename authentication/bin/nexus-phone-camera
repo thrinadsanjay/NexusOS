@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+"""nexus-phone-camera: see nexus_auth.phonecam."""
+
+from nexus_auth.phonecam import main
+
+raise SystemExit(main())

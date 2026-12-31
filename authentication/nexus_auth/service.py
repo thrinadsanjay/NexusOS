@@ -13,6 +13,7 @@ import hmac
 import logging
 import pwd
 import queue
+import secrets
 import socket
 import struct
 import threading
@@ -116,6 +117,10 @@ def human_account(entry: pwd.struct_passwd) -> bool:
     return entry.pw_uid == 0 or 1000 <= entry.pw_uid < 60000
 
 
+CAMERA_TOKEN_TTL = 30  # seconds a phone has to open the camera stream
+CAMERA_ALIVE = 90  # the camera service re-registers every 30 s
+
+
 class AuthService:
     def __init__(
         self, state: Path | None = None, audit: AuditLog | None = None, face: FaceEngine | None = None, clock=time.time
@@ -140,6 +145,12 @@ class AuthService:
         self.pair_limit = RateLimiter(limit=5, window=300, lockout=600)
         self.request_nonces: dict[str, float] = {}
         self.is_locked = _logind_locked
+        # phone camera (nexus-phone-camera): its port while it runs, one-time tokens, the stream
+        self.camera_port = 0
+        self.camera_seen = 0.0
+        self.camera_tokens: dict[str, tuple[str, float]] = {}  # sha256(token) -> (device id, expiry)
+        self.camera_stream: dict[str, Any] | None = None
+        self.camera_limit = RateLimiter(limit=10, window=60, lockout=60)
 
     # ------------------------------------------------------------------ policy
     def _policy_path(self, uid: int) -> Path:
@@ -417,6 +428,7 @@ class AuthService:
         return {
             "pc_name": self.pc_name,
             "pc_id": self.pc_id,
+            "camera": self.camera_available(),
             "user": device.user,
             "device": device.name,
             "locked": locked,
@@ -494,6 +506,77 @@ class AuthService:
             )
             wait.messages.put("Declined on " + device.name)
         return {"ok": True}
+
+    # ------------------------------------------------------------------ phone camera
+    def camera_available(self) -> bool:
+        return bool(self.camera_port) and self.clock() - self.camera_seen < CAMERA_ALIVE
+
+    def camera_register(self, caller: Caller, port: int) -> None:
+        if caller.role not in ("service", "root"):
+            raise Denied("only the phone camera service can do this")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535:
+            raise ValueError("bad port")
+        self.camera_port, self.camera_seen = port, self.clock()
+
+    def camera_start(self, device: Device) -> dict[str, Any]:
+        """A paired phone asks to stream its camera: a one-time token for the camera service."""
+        if not self.camera_available():
+            raise Denied("the phone camera is off on this computer; turn it on in the Command Center")
+        if not self.camera_limit.allow(f"dev:{device.id}"):
+            raise Denied("too many requests; wait a minute")
+        token = secrets.token_urlsafe(32)
+        now = self.clock()
+        with self.lock:
+            for k in [k for k, (_d, exp) in self.camera_tokens.items() if exp < now]:
+                del self.camera_tokens[k]
+            self.camera_tokens[hashlib.sha256(token.encode()).hexdigest()] = (device.id, now + CAMERA_TOKEN_TTL)
+        return {"token": token, "port": self.camera_port, "expires_in": CAMERA_TOKEN_TTL}
+
+    def camera_claim(self, caller: Caller, token: str) -> dict[str, Any]:
+        """The camera service presents a token (once); who is streaming."""
+        if caller.role not in ("service", "root"):
+            raise Denied("only the phone camera service can do this")
+        with self.lock:
+            entry = self.camera_tokens.pop(hashlib.sha256(str(token).encode()).hexdigest(), None)
+        if entry is None or entry[1] < self.clock():
+            raise Denied("this camera request has expired; try again on the phone")
+        device = self.devices.get(entry[0])
+        if device is None or not device.active:
+            raise Denied("unknown or revoked phone")
+        self.audit.record(
+            user=device.user, uid=device.uid, method="camera", result="allowed", device=device.name,
+            reason="phone camera stream started",
+        )  # fmt: skip
+        return {"device": device.id, "name": device.name, "user": device.user}
+
+    def camera_event(self, caller: Caller, device_id: str, streaming: bool) -> dict[str, Any]:
+        """The camera service reports the stream (and asks whether it may go on)."""
+        if caller.role not in ("service", "root"):
+            raise Denied("only the phone camera service can do this")
+        self.camera_seen = self.clock()
+        device = self.devices.get(device_id)
+        allowed = device is not None and device.active
+        with self.lock:
+            if streaming and allowed:
+                since = (
+                    (self.camera_stream or {}).get("since")
+                    if (self.camera_stream or {}).get("device") == device_id
+                    else None
+                )
+                self.camera_stream = {
+                    "device": device_id, "name": device.name, "user": device.user, "since": since or self.clock()
+                }  # fmt: skip
+            else:
+                self.camera_stream = None
+        return {"continue": bool(streaming and allowed)}
+
+    def camera_status(self) -> dict[str, Any]:
+        stream = self.camera_stream if self.camera_available() else None
+        return {
+            "available": self.camera_available(),
+            "port": self.camera_port,
+            "streaming": {k: stream[k] for k in ("name", "user", "since")} if stream else None,
+        }
 
     # ------------------------------------------------------------------ proximity
     def proximity_seen(self, caller: Caller, token_hex: str, rssi: int) -> str | None:
