@@ -68,10 +68,22 @@ The sidebar shows the signed-in user and their role. Administrative actions (mar
 user's sudo password, a floating password box appears (`NxPasswordPrompt`); passwordless
 sudo runs immediately; no sudo means "access denied". Details: `docs/security.md`.
 
-## Users & Sign-in
+## Users & Sign-in and Profile
 
 People's accounts (UID 1000–59999) and how they sign in. System accounts are never shown or
-changed.
+changed. Two pages share one controller:
+
+- **Profile** (the user menu's Edit profile; not in the navigation): your picture, password,
+  fingerprints, security keys, face unlock, Phone Key, proximity, remote unlock, paired phones
+  and sign-in history.
+- **Users & Sign-in** (administration): accounts, who is signed in, password rules and
+  automatic sign-in, the sign-in services, recovery and the phone camera. **Sign-in methods…**
+  opens the Profile page for another account (an administrator only).
+
+The **user menu** (your picture at the bottom of the navigation) has Edit profile, Change
+password, Users & Sign-in, Settings, Lock screen, Switch user, Sleep, Log out, Restart and
+Shut down. They go to Plasma's own D-Bus services as you (log out, restart and shut down show
+Plasma's confirmation) and to logind for sleep; nothing runs as root.
 
 | What | Who | How |
 |---|---|---|

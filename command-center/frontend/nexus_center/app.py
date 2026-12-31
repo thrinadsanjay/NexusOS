@@ -790,6 +790,17 @@ class AppController(QObject):
 
         self.tasks.submit(slow, done)
 
+    @Slot(str)
+    def sessionAction(self, action: str) -> None:
+        """User menu: lock, switch-user, suspend, logout, restart or shutdown (Plasma confirms the last three)."""
+        from . import session
+
+        if self.smoke:
+            return
+        error = session.run(action)
+        if error:
+            self.toastRequested.emit("error", f"Couldn't {action.replace('-', ' ')}: {error}")
+
     @Slot(str, str)
     def navigate(self, page: str, intent: str = "") -> None:
         self.navigateRequested.emit(page, intent)
@@ -1048,13 +1059,13 @@ def main(argv: list[str] | None = None) -> int:
                 QTimer.singleShot(0, go)
             elif shots:
                 window.setProperty("currentPage", "containers")
-                nav_states(["", "hidden", "flyout"])
+                nav_states(["", "user-menu", "hidden", "flyout"])
             else:
                 window.setProperty("currentPage", "overview")
                 QTimer.singleShot(1000, measure_idle)
 
         def nav_states(names: list[str]) -> None:
-            """Navigation captures: docked panel, panel hidden, favourites flyout."""
+            """Navigation captures: docked panel, user menu, panel hidden, favourites flyout."""
             if not names:
                 QMetaObject.invokeMethod(window, "applyNavState", Q_ARG("QVariant", ""))
                 window.setProperty("currentPage", "overview")

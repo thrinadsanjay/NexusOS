@@ -29,6 +29,7 @@ SIDEBAR = [
     "ai",
     "notifications",
     "users",
+    "profile",
     "security",
     "activity",
 ]
@@ -46,6 +47,7 @@ TITLES = [
     "Nexus AI",
     "Notifications",
     "Users & Sign-in",
+    "Profile",
     "Security",
     "Logs",
 ]
@@ -74,7 +76,7 @@ def test_modules_match_navigation_spec():
     assert [m["title"] for m in manifests] == TITLES
     for m in manifests:
         d = MODULES / m["id"]
-        assert (d / "Page.qml").is_file() and (d / "controller.py").is_file()
+        assert (d / m.get("page", "Page.qml")).is_file() and (d / m.get("controller", "controller.py")).is_file()
 
 
 def test_modules_have_a_navigation_category_and_blurb():

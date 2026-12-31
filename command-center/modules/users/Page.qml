@@ -14,6 +14,17 @@ Item {
     property var controller
     property var confirm
     property string intent: ""
+    // "admin": Users & Sign-in (accounts, services, rules, system camera); "profile": one person's
+    // own sign-in methods, phones and history (the user menu's Edit profile).
+    property string mode: "admin"
+    readonly property bool admin: mode === "admin"
+    Component.onCompleted: {
+        if (!controller) return
+        const m = /^user:(\d+)$/.exec(intent)
+        if (m && App.canAdmin) controller.selectUser(Number(m[1]))
+        else if (!page.admin && d.uid !== d.me) controller.selectUser(d.me)
+        if (intent === "password") passwordDialog.show()
+    }
     readonly property var smokeStates: ["add-phone", "face", "add-user", "edit-user"]   // screenshots: open the wizards without side effects
     function applySmokeState(name) {
         phoneWizard.close(); faceWizard.close(); addUserDialog.close(); editDialog.close()
@@ -110,16 +121,16 @@ Item {
         anchors.margins: Theme.s5
         spacing: Theme.s3
         NxPageHeader {
-            breadcrumb: ["Users & Sign-in", page.user.full_name || page.user.name || ""]
-            title: "Security & Authentication"
+            breadcrumb: page.admin ? ["Users & Sign-in"] : page.self ? ["Profile"] : ["Users & Sign-in", page.user.full_name || page.user.name || ""]
+            title: page.admin ? "Users & Sign-in" : page.self ? "My profile" : "Sign-in methods"
             ComboBox {
                 objectName: "userPicker"
-                visible: (d.users || []).length > 1
+                visible: page.admin && (d.users || []).length > 1
                 model: (d.users || []).map(u => (u.full_name || u.name) + (u.uid === d.me ? " (you)" : ""))
                 currentIndex: (d.users || []).findIndex(u => u.uid === d.uid)
                 onActivated: i => controller.selectUser(d.users[i].uid)
             }
-            NxButton { objectName: "addUser"; text: "Add user"; iconName: "plus"; enabled: App.canAdmin && !page.busy; onClicked: addUserDialog.show() }
+            NxButton { objectName: "addUser"; visible: page.admin; text: "Add user"; iconName: "plus"; enabled: App.canAdmin && !page.busy; onClicked: addUserDialog.show() }
             NxButton { text: "Refresh"; iconName: "refresh"; enabled: !page.busy; onClicked: controller.refresh() }
         }
         NxErrorState { message: controller ? controller.error : ""; onRetry: controller.refresh() }
@@ -168,9 +179,16 @@ Item {
                             Label2 { Layout.alignment: Qt.AlignHCenter; text: "Last sign-in " + page.ago(page.user.last_login) + (d.autologin === page.user.name ? " · signs in automatically" : "") }
                             Flow {
                                 Layout.alignment: Qt.AlignHCenter; spacing: Theme.s2
-                                NxButton { text: "Picture…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: avatarFile.open() }
+                                NxButton { visible: !page.admin; text: "Picture…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: avatarFile.open() }
                                 NxButton { objectName: "changePassword"; text: "Password…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: passwordDialog.show() }
                                 NxButton { objectName: "editUser"; text: "Edit…"; enabled: (page.self || App.canAdmin) && !page.busy; onClicked: editDialog.show() }
+                                NxButton {
+                                    objectName: "manageMethods"
+                                    visible: page.admin && page.installed
+                                    text: page.self ? "Edit profile" : "Sign-in methods…"
+                                    enabled: (page.self || App.canAdmin) && !page.busy
+                                    onClicked: App.navigate("profile", page.self ? "" : "user:" + d.uid)
+                                }
                             }
                             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.c.border; Layout.topMargin: Theme.s2 }
                             Repeater {
@@ -195,6 +213,7 @@ Item {
                     }
                     Panel {
                         objectName: "sessionsPanel"
+                        visible: page.admin
                         Title { text: "Signed in now" }
                         Label2 { visible: (d.sessions || []).length === 0; text: "No sessions." }
                         Repeater {
@@ -218,7 +237,7 @@ Item {
                         }
                     }
                     Panel {
-                        visible: page.installed
+                        visible: page.installed && page.admin
                         RowLayout {
                             Layout.fillWidth: true
                             Title { text: "Services"; Layout.fillWidth: true }
@@ -251,7 +270,7 @@ Item {
                         }
                     }
                     Panel {
-                        visible: page.installed
+                        visible: page.installed && page.admin
                         Title { text: "Recovery" }
                         Label2 {
                             Layout.fillWidth: true
@@ -282,13 +301,14 @@ Item {
                     spacing: Theme.s4
                     GridLayout {
                         Layout.fillWidth: true
-                        columns: width > 760 ? 2 : 1
+                        visible: page.installed
+                        columns: width > 760 && !page.admin ? 2 : 1
                         columnSpacing: Theme.s4; rowSpacing: Theme.s4
 
                         Method {
                             iconName: "face"; iconColor: Theme.c.warning; switchName: "faceSwitch"
                             title: "Face unlock"
-                            visible: page.installed
+                            visible: page.installed && !page.admin
                             detail: enr.face_samples ? [(page.camera ? page.camera.name : pol.camera || "camera"), page.camera ? (page.camera.ir ? "IR" : "RGB") : "", enr.face_samples + " samples", "match " + Number(pol.face_threshold || 0.42).toFixed(2)].filter(x => x).join(" · ") : "Not set up yet"
                             on: !!pol.face
                             canTurnOn: (enr.face_samples || 0) > 0
@@ -313,7 +333,7 @@ Item {
                         Method {
                             iconName: "phone"; iconColor: "#5AA9E6"; switchName: "phoneSwitch"
                             title: "Phone Key"
-                            visible: page.installed
+                            visible: page.installed && !page.admin
                             detail: "Approve on your phone with fingerprint or PIN"
                             on: !!pol.phone_key
                             onToggled: v => controller.setMethod("phone_key", v)
@@ -326,7 +346,7 @@ Item {
                         Method {
                             iconName: "bluetooth"; iconColor: "#A38BF5"; switchName: "proximitySwitch"
                             title: "Bluetooth proximity"
-                            visible: page.installed
+                            visible: page.installed && !page.admin
                             detail: "Wakes the screen when your phone is near. Never unlocks."
                             on: !!pol.proximity
                             canTurnOn: (enr.proximity_phones || 0) > 0
@@ -344,9 +364,10 @@ Item {
                         }
                         Method {
                             objectName: "phoneCamera"
+                            Layout.fillHeight: false
                             iconName: "camera"; iconColor: "#E6A35A"; switchName: "cameraSwitch"
                             title: "Phone camera"
-                            visible: page.installed
+                            visible: page.installed && page.admin
                             detail: "A paired phone as the webcam for every app on this computer. Never used for face unlock."
                             readonly property var cam: d.camera || null
                             on: !!cam && !!cam.available
@@ -364,7 +385,7 @@ Item {
                         Method {
                             iconName: "send"; iconColor: Theme.c.accent; switchName: "remoteSwitch"
                             title: "Remote unlock"
-                            visible: page.installed
+                            visible: page.installed && !page.admin
                             detail: "Tap Unlock in Nexus Phone Key. Each request is a fresh signed challenge."
                             on: !!pol.remote_unlock
                             canTurnOn: (enr.phones || 0) > 0
@@ -372,6 +393,7 @@ Item {
                         }
                         Method {
                             iconName: "fingerprint"; iconColor: Theme.c.positive; switchName: "fingerprintSwitch"
+                            visible: !page.admin
                             title: "Fingerprint"
                             detail: !page.signin.fingerprint_available ? "Needs fprintd and libpam-fprintd" : page.self ? (page.fp.reader ? ((page.fp.fingers || []).length ? page.fp.fingers.length + " enrolled" : "Reader found · no fingers yet") : "No fingerprint reader found") : "Sign-in, lock screen and administrator prompts"
                             on: !!page.signin.fingerprint
@@ -395,6 +417,7 @@ Item {
                         }
                         Method {
                             iconName: "usb"; iconColor: "#E6A35A"; switchName: "securityKeySwitch"
+                            visible: !page.admin
                             title: "Security key"
                             detail: !page.signin.security_key_available ? "Needs libpam-u2f and pamu2fcfg" : "FIDO2 key with PIN or touch. Accounts without a key keep using the password."
                             on: !!page.signin.security_key
@@ -445,6 +468,7 @@ Item {
 
                     Panel {
                         objectName: "rulesPanel"
+                        visible: page.admin
                         Title { text: "Password rules and sign-in" }
                         GridLayout {
                             Layout.fillWidth: true; columns: width > 640 ? 4 : 2; columnSpacing: Theme.s4; rowSpacing: Theme.s2
@@ -482,7 +506,7 @@ Item {
                     }
 
                     Panel {
-                        visible: page.installed
+                        visible: page.installed && !page.admin
                         Title { text: "Authorized devices" }
                         Label2 { visible: page.devices.length === 0; text: "No phones paired." }
                         Repeater {

@@ -257,3 +257,52 @@ def test_real_jpeg_becomes_an_i420_frame():
     assert pictures.frame(b"not a jpeg") is None
     assert len(pictures.idle("waiting")) == len(frame)
     assert hashlib.sha256(frame).hexdigest()  # deterministic bytes, nothing else kept
+
+
+class _Run:
+    def __init__(self, code=0, err="", make=None):
+        self.calls, self.code, self.err, self.make = [], code, err, make
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv)
+        if self.make:
+            self.make()
+        return type("R", (), {"returncode": self.code, "stderr": self.err, "stdout": ""})()
+
+
+def _device(sysfs):
+    (sysfs / "video42").mkdir(parents=True)
+    (sysfs / "video42" / "name").write_text("Nexus Phone Camera\n")
+
+
+def test_load_module_passes_the_label_as_one_argument(tmp_path):
+    sysfs, modules = tmp_path / "v4l", tmp_path / "mod"
+    sysfs.mkdir()
+    modules.mkdir()
+    run = _Run(make=lambda: _device(sysfs))
+    assert phonecam.load_module(run, sysfs, modules) == (0, "phone camera device created")
+    assert run.calls == [
+        [
+            "/usr/sbin/modprobe",
+            "v4l2loopback",
+            "devices=1",
+            "video_nr=42",
+            "card_label=Nexus Phone Camera",
+            "exclusive_caps=1",
+        ]
+    ]
+    assert phonecam.load_module(_Run(), sysfs, modules) == (0, "phone camera device present")
+
+
+def test_load_module_explains_failures(tmp_path):
+    sysfs, modules = tmp_path / "v4l", tmp_path / "mod"
+    sysfs.mkdir()
+    modules.mkdir()
+    code, msg = phonecam.load_module(
+        _Run(1, "modprobe: FATAL: Module v4l2loopback not found in directory"), sysfs, modules
+    )
+    assert code == 1 and "apt install linux-modules-v4l2loopback-generic" in msg
+    (modules / "v4l2loopback").mkdir()  # loaded by OBS with other devices
+    run = _Run()
+    code, msg = phonecam.load_module(run, sysfs, modules)
+    assert code == 1 and "another program" in msg and run.calls == []

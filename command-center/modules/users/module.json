@@ -5,8 +5,8 @@
   "icon": "system-users",
   "glyph": "user",
   "category": "system",
-  "description": "Accounts and how each one signs in: password, face unlock, Phone Key, Bluetooth proximity and remote unlock",
-  "blurb": "Face unlock, Phone Key and sign-in history",
+  "description": "Accounts, who is signed in, password rules, sign-in services and recovery, and the phone camera",
+  "blurb": "Accounts, password rules and sign-in services",
   "page": "Page.qml",
   "controller": "controller.py",
   "class": "Controller"

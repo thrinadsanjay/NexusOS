@@ -74,6 +74,8 @@ ApplicationWindow {
         sideSlot.previewHidden = name === "hidden" || name === "flyout"
         sideSlot.flyout = name === "flyout"
         if (name === "flyout") sideSlot.browse = "favourites"
+        if (name === "user-menu") userMenu.openFrom(userChip)
+        else userMenu.close()
     }
 
     // A later `nexus-center [--page X]` start (single instance): show this window, maybe on page X.
@@ -359,8 +361,9 @@ ApplicationWindow {
                             color: acc.admin === "none" ? Theme.c.border : Theme.c.accent
                             Accessible.name: "Signed in as " + (acc.user || "")
                             Text { anchors.centerIn: parent; text: (railUser.acc.user || "?").charAt(0).toUpperCase(); color: Theme.c.textOnAccent; font.family: Theme.fontFamily; font.weight: Font.Bold }
-                            HoverHandler { id: railUserHover }
-                            ToolTip.visible: railUserHover.hovered
+                            HoverHandler { id: railUserHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: userMenu.openFrom(railUser) }
+                            ToolTip.visible: railUserHover.hovered && !userMenu.visible
                             ToolTip.text: window.accessText(acc)
                         }
                     }
@@ -514,6 +517,7 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.c.border }
                         RowLayout {
                             id: userChip
+                            objectName: "userChip"
                             readonly property var acc: App.access || ({})
                             Layout.fillWidth: true
                             Layout.margins: Theme.s3
@@ -532,10 +536,11 @@ ApplicationWindow {
                                     text: userChip.acc.admin === "root" ? "root" : userChip.acc.admin === "sudo" ? "Administrator" : "Standard user"
                                     color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true
                                 }
-                                HoverHandler { id: chipHover }
-                                ToolTip.visible: chipHover.hovered
+                                HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+                                ToolTip.visible: chipHover.hovered && !userMenu.visible
                                 ToolTip.text: window.accessText(userChip.acc)
                             }
+                            TapHandler { onTapped: userMenu.openFrom(userChip) }
                             NxIconButton {
                                 visible: sideSlot.docked
                                 iconName: "sidebar"; iconSize: 17; implicitWidth: 32; implicitHeight: 32
@@ -544,6 +549,35 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+                // The user menu: profile, administration, session and power (Plasma confirms log out,
+                // restart and shut down with its own dialog).
+                Menu {
+                    id: userMenu
+                    objectName: "userMenu"
+                    readonly property var acc: App.access || ({})
+                    function openFrom(item) { popup(item, 0, -implicitHeight - 6) }
+                    onClosed: if (!sideSlot.docked && !sideHover.hovered) flyoutClose.restart()
+                    MenuItem {
+                        enabled: false
+                        text: (userMenu.acc.full_name || userMenu.acc.user || "") + "  ·  " + (userMenu.acc.admin === "none" ? "Standard user" : "Administrator")
+                    }
+                    MenuSeparator {}
+                    MenuItem { objectName: "menuProfile"; text: "Edit profile"; onTriggered: window.navigate("profile") }
+                    MenuItem { text: "Change password…"; onTriggered: window.navigate("profile", "password") }
+                    MenuItem {
+                        visible: App.canAdmin; height: visible ? implicitHeight : 0
+                        text: "Users && Sign-in"; onTriggered: window.navigate("users")
+                    }
+                    MenuItem { text: "Settings"; onTriggered: window.navigate("settings") }
+                    MenuSeparator {}
+                    MenuItem { text: "Lock screen"; onTriggered: App.sessionAction("lock") }
+                    MenuItem { text: "Switch user"; onTriggered: App.sessionAction("switch-user") }
+                    MenuItem { text: "Sleep"; onTriggered: App.sessionAction("suspend") }
+                    MenuSeparator {}
+                    MenuItem { text: "Log out…"; onTriggered: App.sessionAction("logout") }
+                    MenuItem { text: "Restart…"; onTriggered: App.sessionAction("restart") }
+                    MenuItem { text: "Shut down…"; onTriggered: App.sessionAction("shutdown") }
                 }
                 Menu {
                     id: navMenu

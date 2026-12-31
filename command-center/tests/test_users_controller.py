@@ -185,3 +185,28 @@ def test_phone_camera_switch_for_the_whole_computer(ctl):
 def test_install_button_installs_only_nexus_auth(ctl):
     ctl.installAuth()
     assert ctl.agent_calls == [("apt.install", {"packages": ["nexus-auth"]})]
+
+
+def test_phone_camera_start_failure_shows_the_services_reason(ctl, monkeypatch):
+    from nexus_core.errors import NexusError
+
+    def call(op, params=None, **kw):
+        ctl.agent_calls.append((op, params))
+        if params and params.get("action") == "start" and params.get("unit") == "nexus-phone-camera.service":
+            raise NexusError("Job for nexus-phone-camera.service failed because the control process exited")
+        return {}
+
+    from nexus_core import agent_client, logs
+
+    monkeypatch.setattr(agent_client, "call", call)
+    monkeypatch.setattr(
+        logs,
+        "journal",
+        lambda *a, **k: (
+            "Dec 31 nexus-phone-camera[9]: nexus.phone-camera: the v4l2loopback kernel module is missing: "
+            "sudo apt install linux-modules-v4l2loopback-generic\n"
+        ),
+    )
+    ctl.setPhoneCamera(True)
+    assert "v4l2loopback kernel module is missing" in ctl.error
+    assert ("service.control", {"unit": "nexus-phone-camera.service", "action": "disable"}) in ctl.agent_calls

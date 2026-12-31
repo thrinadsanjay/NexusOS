@@ -12,6 +12,11 @@ NexusOS 1.0 was not released on its own: its release candidates and everything s
 notes: `docs/release-notes-2.0.md`.
 
 ### Added
+- Command Center user menu (your picture, bottom left): Edit profile, Change password, Users &
+  Sign-in, Settings, Lock screen, Switch user, Sleep, Log out, Restart, Shut down (through
+  Plasma's own confirmation).
+- **Profile** page for your own sign-in methods, phones and history; Users & Sign-in keeps
+  the administration (accounts, sessions, password rules, services, recovery, phone camera).
 - Phone camera: a paired Android phone as the webcam for every app (v4l2loopback device
   "Nexus Phone Camera"); administrator switch under Users & Sign-in, **Use as camera** in
   Nexus Phone Key. One-time tokens from signed requests, pinned TLS, local network only;
@@ -76,6 +81,10 @@ notes: `docs/release-notes-2.0.md`.
   (`scripts/validation/accounts-container.sh`).
 
 ### Fixed
+- Phone camera: the service failed to start with only "control process exited". The module
+  is now loaded by `nexus-phone-camera --load-module`, which explains a missing
+  `linux-modules-v4l2loopback-generic` (now recommended) or a `v4l2loopback` already loaded by
+  another program; the Command Center shows that reason and turns the switch back off.
 - Nexus Browser: passkeys and security keys (WebAuthn) work. Qt WebEngine leaves the prompts to
   the browser and there were none, so sites such as GitHub waited forever ("Waiting for input
   from browser interaction"). A dialog now guides through the FIDO2 key: account choice, PIN

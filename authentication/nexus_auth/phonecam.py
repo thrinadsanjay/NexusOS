@@ -26,6 +26,7 @@ import os
 import socket
 import ssl
 import struct
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -287,12 +288,45 @@ def serve(port: int, ctx: ssl.SSLContext, camera: Camera, authd: Authd, stop: th
             threading.Thread(target=one, daemon=True).start()
 
 
+VIDEO_NR = 42
+MODULE_ARGS = ["v4l2loopback", "devices=1", f"video_nr={VIDEO_NR}", f"card_label={CARD_LABEL}", "exclusive_caps=1"]
+
+
+def load_module(
+    run=subprocess.run, sysfs: Path = Path("/sys/class/video4linux"), modules: Path = Path("/sys/module")
+) -> tuple[int, str]:
+    """Run as root before the service (ExecStartPre=+): create the loopback camera. Returns
+    (exit code, message for the journal and the Command Center)."""
+    if find_device(sysfs):
+        return 0, "phone camera device present"
+    if (modules / "v4l2loopback").exists():
+        # loaded by another program (OBS…) with its own devices: ours can't be added that way
+        return 1, (
+            "v4l2loopback is already loaded by another program without the Nexus Phone Camera device; "
+            "close it and run: sudo modprobe -r v4l2loopback"
+        )
+    out = run(["/usr/sbin/modprobe", *MODULE_ARGS], capture_output=True, text=True, timeout=30, check=False)
+    if out.returncode != 0:
+        detail = (out.stderr or out.stdout or "").strip()[:300]
+        if "not found" in detail.lower():
+            return 1, "the v4l2loopback kernel module is missing: sudo apt install linux-modules-v4l2loopback-generic"
+        return 1, "loading v4l2loopback failed: " + detail
+    return (
+        (0, "phone camera device created") if find_device(sysfs) else (1, "v4l2loopback loaded but no device appeared")
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nexus-phone-camera", description=__doc__)
     parser.add_argument("--port", type=int, default=int(os.environ.get("NEXUS_PHONE_CAMERA_PORT", DEFAULT_PORT)))
     parser.add_argument("--state", default=str(paths.phone_key_dir()))
+    parser.add_argument("--load-module", action="store_true", help="create the camera device (root, before start)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
+    if args.load_module:
+        code, message = load_module()
+        (log.info if code == 0 else log.error)("%s", message)
+        return code
     device = find_device()
     if device is None:
         log.error("no v4l2loopback device labelled %r (is v4l2loopback installed?)", CARD_LABEL)

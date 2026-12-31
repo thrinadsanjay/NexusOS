@@ -1,0 +1,14 @@
+{
+  "id": "profile",
+  "title": "Profile",
+  "order": 126,
+  "icon": "user-identity",
+  "glyph": "user",
+  "category": "system",
+  "sidebar": false,
+  "description": "Your picture, password and sign-in methods: face unlock, fingerprint, security keys, Phone Key and proximity",
+  "blurb": "Your sign-in methods",
+  "page": "Page.qml",
+  "controller": "../users/controller.py",
+  "class": "Controller"
+}

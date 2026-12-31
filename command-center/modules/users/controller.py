@@ -33,6 +33,18 @@ def _users() -> list[dict[str, Any]]:
     return [{**u.model_dump(), **accounts.details(u.uid)} for u in settings.users()]
 
 
+def _camera_reason(unit: str) -> str:
+    """The last error the phone camera service logged (module missing, OBS holds v4l2loopback...)."""
+    try:
+        text = logs.journal("info", 30, unit)
+    except Exception:  # the reason is a nicety; the error itself is still shown
+        return "see its log under Services"
+    for line in reversed(text.splitlines()):
+        if "nexus.phone-camera:" in line:
+            return line.split("nexus.phone-camera:", 1)[1].strip()
+    return "see its log under Services"
+
+
 class Controller(ModuleController):
     def __init__(self, tasks, app=None) -> None:
         super().__init__(tasks, app)
@@ -181,8 +193,18 @@ class Controller(ModuleController):
         def work() -> None:
             if on:
                 self._ensure_unit(UNIT_FOR["phone"])  # the phone asks Phone Key for a camera session
-                for action in ("enable", "start"):
-                    agent_client.call("service.control", {"unit": unit, "action": action}, label=f"{action} {unit}")
+                agent_client.call("service.control", {"unit": unit, "action": "enable"}, label=f"enable {unit}")
+                try:
+                    agent_client.call("service.control", {"unit": unit, "action": "start"}, label=f"start {unit}")
+                except NexusError as exc:
+                    # systemd only says "control process exited": the service's own line says why
+                    with contextlib.suppress(NexusError, OSError):
+                        agent_client.call(
+                            "service.control", {"unit": unit, "action": "disable"}, label=f"disable {unit}"
+                        )
+                    raise NexusError(
+                        "The phone camera couldn't start: " + _camera_reason(unit), hint=str(exc)
+                    ) from None
                 with contextlib.suppress(NexusError):  # no firewall on: nothing to open
                     agent_client.call(
                         "firewall.set",

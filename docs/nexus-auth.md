@@ -1,8 +1,10 @@
 # NexusOS sign-in methods (nexus-auth)
 
 Face unlock, Nexus Phone Key, Bluetooth proximity and remote tap-to-unlock for the sign-in
-screen (SDDM) and the Plasma lock screen. Every user sets up their own methods in
-**Command Center → Users & Sign-in → (user) → Security & Authentication**.
+screen (SDDM) and the Plasma lock screen. Every user sets up their own methods under
+**Command Center → (your picture, bottom left) → Edit profile**. Administrators find the
+services, recovery, password rules and the phone camera under **Users & Sign-in**, and another
+person's methods under Users & Sign-in → (user) → **Sign-in methods…**.
 
 The rules everything follows:
 
@@ -127,6 +129,12 @@ computer:
    `{"token", "rotation", "mirror"}` and then JPEG pictures, each with a 4-byte length (0 ends);
 3. the service claims the token from authd (once), rotates and letterboxes each picture to
    1280x720 and writes it to the device; with no phone streaming it shows a waiting picture.
+
+The kernel module comes from `linux-modules-v4l2loopback-generic` (Ubuntu's generic kernel;
+recommended by `nexus-auth`). Before the service starts, `nexus-phone-camera --load-module`
+(as root) creates the device and logs why it couldn't: the module is missing, or another
+program (OBS) already loaded `v4l2loopback` with its own devices. The Command Center shows
+that reason when the switch can't start the service.
 
 One phone at a time. Every 5 s the service asks authd whether the phone is still paired: a
 revoked phone's stream ends. Pictures are not stored. The phone shows a notification with

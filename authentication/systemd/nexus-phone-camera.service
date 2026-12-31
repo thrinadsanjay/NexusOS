@@ -10,9 +10,9 @@ NotifyAccess=main
 User=nexus-auth
 Group=nexus-auth
 SupplementaryGroups=video
-# The loopback camera device every application sees ("Nexus Phone Camera"). exclusive_caps:
-# programs see a camera, not an output. Loaded as root ("+"), the service itself is not.
-ExecStartPre=+/usr/sbin/modprobe v4l2loopback devices=1 video_nr=42 card_label="Nexus Phone Camera" exclusive_caps=1
+# The loopback camera device every application sees ("Nexus Phone Camera"): modprobe with
+# exact arguments and clear errors in the journal. Runs as root ("+"); the service does not.
+ExecStartPre=+/usr/libexec/nexus-auth/nexus-phone-camera --load-module
 ExecStart=/usr/libexec/nexus-auth/nexus-phone-camera
 Restart=on-failure
 RestartSec=5
