@@ -43,7 +43,7 @@ MAX_FPS = 30
 IDLE_FPS = 2  # the "waiting for a phone" picture, so applications always see a working camera
 MAX_FRAME = 1024 * 1024
 MAX_HELLO = 1024
-READ_TIMEOUT = 5.0
+READ_TIMEOUT = 10.0
 CHECK_EVERY = 5.0  # seconds between authd checks while streaming
 
 # linux/videodev2.h (64-bit): struct v4l2_format is 208 bytes, the union starts at offset 8

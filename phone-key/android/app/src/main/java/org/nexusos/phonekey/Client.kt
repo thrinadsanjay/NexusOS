@@ -5,11 +5,13 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.URL
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 /**
@@ -87,6 +89,26 @@ class Client(private val fingerprint: String, private val hosts: List<String>, p
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** TLS to another port of the computer (the phone camera), checked against the same pinned certificate. */
+    fun socket(port: Int): SSLSocket {
+        var last: Exception = IOException("computer not reachable")
+        for (host in listOfNotNull(lastGood) + hosts.filter { it != lastGood }) {
+            if (!privateAddress(host)) continue
+            val s = context.socketFactory.createSocket() as SSLSocket
+            try {
+                s.connect(InetSocketAddress(host, port), 4000)
+                s.soTimeout = 10000
+                s.startHandshake() // PinnedTrust refuses any other certificate here
+                lastGood = host
+                return s
+            } catch (e: IOException) {
+                runCatching { s.close() }
+                last = e
+            }
+        }
+        throw last
     }
 
     /** A request signed with this phone's device key for [pc]. */

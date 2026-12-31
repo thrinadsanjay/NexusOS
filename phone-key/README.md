@@ -21,6 +21,9 @@ PIN, unlock remotely, and let your computer notice the phone nearby. See
 - Nothing is backed up or transferred to another phone. A new phone is paired again.
 - Bluetooth proximity only advertises a 12-byte identifier that changes every 30 seconds.
   The app never scans, connects or uses location.
+- **Use as camera** streams the back or front camera to a paired computer whose administrator
+  turned the phone camera on. It uses the camera permission only while streaming, keeps a
+  notification with Stop up, and saves nothing.
 
 ## Build
 

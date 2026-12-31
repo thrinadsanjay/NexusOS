@@ -118,10 +118,42 @@ class MainActivity : Activity() {
             if (st != null && st.optBoolean("remote_unlock") && st.optBoolean("locked")) {
                 buttons.addView(Ui.button(this, "Unlock", primary = true) { unlock(pc) })
             }
+            if (CameraService.running == pc.pairingId) {
+                card.addView(Ui.text(this, "Camera: ${CameraService.status}", 14f, Ui.POSITIVE))
+                buttons.addView(Ui.button(this, "Stop camera", primary = true) { CameraService.stop(this); main.postDelayed({ render(store.all()) }, 300) })
+            } else if (st != null && st.optBoolean("camera") && CameraService.running == null) {
+                buttons.addView(Ui.button(this, "Use as camera") { useAsCamera(pc) })
+            }
+            if (CameraService.running == null && CameraService.lastError.isNotEmpty() && cameraTried == pc.pairingId) {
+                card.addView(Ui.text(this, "Camera: ${CameraService.lastError}", 13f, Ui.NEGATIVE))
+            }
             buttons.addView(Ui.button(this, "Remove", danger = true) { remove(pc) })
             card.addView(buttons)
             list.addView(card)
         }
+    }
+
+    // ------------------------------------------------------------ phone camera
+    private var cameraTried: String? = null
+
+    private fun useAsCamera(pc: PairedPc) {
+        if (!Ui.granted(this, Manifest.permission.CAMERA)) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 2)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Camera for ${pc.pcName}")
+            .setMessage("Every app on ${pc.pcName} can use this phone's camera until you tap Stop. Nothing is recorded.")
+            .setPositiveButton("Back camera") { _, _ -> startCamera(pc, front = false) }
+            .setNeutralButton("Front camera") { _, _ -> startCamera(pc, front = true) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startCamera(pc: PairedPc, front: Boolean) {
+        cameraTried = pc.pairingId
+        CameraService.start(this, pc.pairingId, front)
+        main.postDelayed({ render(store.all()) }, 300)
     }
 
     private fun approve(pc: PairedPc, challenge: JSONObject) {

@@ -89,4 +89,40 @@ class ProtocolTest {
         assertEquals(0x30, sig[0].toInt() and 0xff) // DER SEQUENCE, as authd's cryptography verify expects
         assertEquals(91, kp.public.encoded.size) // X.509 SubjectPublicKeyInfo for P-256
     }
+
+    @Test
+    fun cameraHelloAndFrames() {
+        val hello = String(Protocol.cameraHello("tok", 90, false))
+        assertEquals('\n', hello.last())
+        val json = JSONObject(hello.trim())
+        assertEquals("tok", json.getString("token"))
+        assertEquals(90, json.getInt("rotation"))
+        assertEquals(false, json.getBoolean("mirror"))
+        assertEquals(listOf(0, 1, 2, 3), Protocol.frameHeader(0x00010203).map { it.toInt() })
+        assertEquals(listOf(0, 0, 0, 0), Protocol.frameHeader(0).map { it.toInt() })
+        assertThrows(IllegalArgumentException::class.java) { Protocol.frameHeader(Protocol.MAX_FRAME + 1) }
+    }
+
+    @Test
+    fun cameraRotationKeepsPicturesUpright() {
+        // typical phones: back sensor mounted at 90°, front at 270°
+        assertEquals(90, Protocol.cameraRotation(90, 0, front = false)) // portrait
+        assertEquals(0, Protocol.cameraRotation(90, 90, front = false)) // landscape, top to the left
+        assertEquals(180, Protocol.cameraRotation(90, 270, front = false))
+        assertEquals(270, Protocol.cameraRotation(270, 0, front = true))
+        assertEquals(0, Protocol.cameraRotation(270, 90, front = true))
+    }
+
+    @Test
+    fun nv21FromPaddedSemiPlanarPlanes() {
+        // 4x2 picture, Y rows padded to 6; U/V interleaved (pixel stride 2) as most phones deliver
+        val y = byteArrayOf(1, 2, 3, 4, 0, 0, 5, 6, 7, 8, 0, 0)
+        val u = byteArrayOf(10, 20, 11, 21)
+        val v = byteArrayOf(20, 11, 21, 0)
+        val out = Protocol.nv21(4, 2, y, 6, u, v, 4, 2)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 20, 10, 21, 11), out.map { it.toInt() })
+        // planar chroma (pixel stride 1)
+        val planar = Protocol.nv21(4, 2, y, 6, byteArrayOf(10, 11), byteArrayOf(20, 21), 2, 1)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 20, 10, 21, 11), planar.map { it.toInt() })
+    }
 }

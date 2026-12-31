@@ -199,7 +199,10 @@ def test_idle_picture_until_a_phone_streams():
     stop.wait(0.7)
     camera.claim({"device": "d", "name": "p", "user": "u"})
     camera.put(b"live")
-    stop.wait(0.3)
+    for _ in range(300):  # the writer may still be in its 0.5 s idle pause
+        if out.frames[-1] == b"live":
+            break
+        stop.wait(0.01)
     stop.set()
     t.join()
     assert out.frames[0] == b"idle" and out.frames[-1] == b"live"

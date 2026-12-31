@@ -25,11 +25,13 @@ The rules everything follows:
 | `nexus-phone-key.service` | `nexus-auth` | HTTPS (port 47820, local network only) for the Android app. Relays to authd; decides nothing. |
 | `nexus-face-auth.service` | `nexus-auth` (+`video`) | Camera, face detection (YuNet) and recognition (SFace). |
 | `nexus-proximity.service` | `nexus-auth` (+`bluetooth`) | BLE scanning for paired phones; reports to authd. |
+| `nexus-phone-camera.service` | `nexus-auth` (+`video`) | A paired phone as the webcam of the whole computer: TLS port 47821 (local network only), writes to the v4l2loopback device "Nexus Phone Camera". Off until an administrator turns it on. |
 | `nexus-auth-agent.service` | the user (systemd `--user`) | Wakes the lock screen for proximity and remote unlock. |
 | `nexus-auth-pam` | root (via the admin helper) | Adds/removes the PAM lines with backup, validation and restore. |
 
-Only `nexus-authd` starts at install. The Command Center starts the Phone Key, face and
-proximity services when someone sets them up.
+Only `nexus-authd` starts at install. The Command Center starts the Phone Key, face,
+proximity and phone camera services when someone sets them up. On systems installed before
+2.0 without `nexus-auth`, Users & Sign-in offers **Install**.
 
 ## Defaults (per user)
 
@@ -110,6 +112,27 @@ The app advertises 12 bytes of BLE service data (in the scan response; the adver
 an HMAC of the current 30-second window, keyed with a secret shared during pairing and kept
 encrypted by authd. The MAC address is ignored. A matching phone is shown as *near* with
 its signal strength and can wake the screen. Proximity alone never unlocks or signs in.
+
+### Phone camera
+
+For every application on the computer (video calls, OBS, the browser), not a sign-in method.
+An administrator turns it on under Users & Sign-in → **Phone camera**; that starts
+`nexus-phone-camera` (which loads `v4l2loopback` with the label "Nexus Phone Camera") and
+opens port 47821 to the local network only. In the app, **Use as camera** on a paired
+computer:
+
+1. the phone sends a signed `POST /v1/camera/start` to Phone Key; authd checks the pairing and
+   that the camera service runs, and returns a one-time token (30 s, kept hashed);
+2. the phone opens TLS to port 47821 (the certificate pinned at pairing), sends
+   `{"token", "rotation", "mirror"}` and then JPEG pictures, each with a 4-byte length (0 ends);
+3. the service claims the token from authd (once), rotates and letterboxes each picture to
+   1280x720 and writes it to the device; with no phone streaming it shows a waiting picture.
+
+One phone at a time. Every 5 s the service asks authd whether the phone is still paired: a
+revoked phone's stream ends. Pictures are not stored. The phone shows a notification with
+**Stop** for as long as it streams; the Command Center shows who is streaming. Face unlock
+never reads from software cameras (`/sys/devices/virtual/video4linux`), so a picture sent
+from a phone can't be used to sign in.
 
 ## PAM integration
 
@@ -195,4 +218,6 @@ These can't run in CI containers:
 - that the Plasma 6.6 lock screen starts its non-interactive PAM stack when
   `SimulateUserActivity` wakes it (remote unlock depends on this; otherwise the grant expires
   unused after 30 s and nothing unlocks);
-- the Android app on a phone.
+- the Android app on a phone;
+- the phone camera into a real `v4l2loopback` device and video-call apps (CI covers the
+  protocol, the token checks, JPEG conversion and the device format, not the kernel module).

@@ -23,6 +23,8 @@ Everything in [1.0](release-notes-1.0.md), plus:
   phone), fingerprint and FIDO2 security keys, set up under Command Center → Users & Sign-in.
   Every method goes through PAM and the password always works. Bluetooth proximity can wake
   the screen and lock it, never unlock it.
+- **Phone camera**: a paired Android phone as the webcam for every app on the computer
+  (Users & Sign-in → Phone camera; in the app, Use as camera).
 - **Users & Sign-in**: add, edit and delete accounts, passwords, sessions, automatic sign-in,
   password rules and lockout after wrong passwords.
 - **Security**: a 0–100 score with the things to improve, the firewall (ufw) with rules, open

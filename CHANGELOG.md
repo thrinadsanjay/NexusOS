@@ -12,6 +12,11 @@ NexusOS 1.0 was not released on its own: its release candidates and everything s
 notes: `docs/release-notes-2.0.md`.
 
 ### Added
+- Phone camera: a paired Android phone as the webcam for every app (v4l2loopback device
+  "Nexus Phone Camera"); administrator switch under Users & Sign-in, **Use as camera** in
+  Nexus Phone Key. One-time tokens from signed requests, pinned TLS, local network only;
+  face unlock never reads from software cameras.
+- Users & Sign-in: **Install** when `nexus-auth` is missing, instead of a hint.
 - Applications: a **Sign-in details** card on installed apps that declare `contract.signin`
   (Cloud Desktop, Ansible UI, NexusOps, Private Cloud): username and generated passwords,
   hidden until Show, with Copy (kept out of the clipboard history) and a note where the

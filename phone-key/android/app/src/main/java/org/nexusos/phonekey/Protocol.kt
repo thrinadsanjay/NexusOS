@@ -211,6 +211,51 @@ object Protocol {
         val w = ByteArray(8) { i -> (window ushr (56 - 8 * i)).toByte() }
         return hmac(secret, "nexus-proximity".toByteArray() + w).copyOf(12)
     }
+
+    // ------------------------------------------------------------------ phone camera
+    const val CAMERA_START = "/v1/camera/start"
+    const val MAX_FRAME = 1024 * 1024
+
+    /** First line on the camera connection: the one-time token from [CAMERA_START]. */
+    fun cameraHello(token: String, rotation: Int, mirror: Boolean): ByteArray =
+        (JSONObject().put("token", token).put("rotation", rotation).put("mirror", mirror).toString() + "\n").toByteArray()
+
+    /** Each picture: 4-byte big-endian length, then the JPEG. Length 0 ends the stream. */
+    fun frameHeader(length: Int): ByteArray {
+        require(length in 0..MAX_FRAME) { "frame too large" }
+        return byteArrayOf((length ushr 24).toByte(), (length ushr 16).toByte(), (length ushr 8).toByte(), length.toByte())
+    }
+
+    /**
+     * Clockwise degrees the computer turns each picture so it is upright: the sensor's mounting
+     * ([sensorDegrees]) against how the phone is held ([deviceDegrees], 0 = portrait).
+     */
+    fun cameraRotation(sensorDegrees: Int, deviceDegrees: Int, front: Boolean): Int =
+        if (front) (sensorDegrees + deviceDegrees) % 360 else (sensorDegrees - deviceDegrees + 360) % 360
+
+    /**
+     * YUV_420_888 planes → NV21 (Y, then interleaved V/U), whatever the row and pixel strides.
+     */
+    fun nv21(
+        width: Int, height: Int,
+        y: ByteArray, yRowStride: Int,
+        u: ByteArray, v: ByteArray, uvRowStride: Int, uvPixelStride: Int,
+    ): ByteArray {
+        val out = ByteArray(width * height * 3 / 2)
+        var o = 0
+        for (row in 0 until height) {
+            System.arraycopy(y, row * yRowStride, out, o, width)
+            o += width
+        }
+        for (row in 0 until height / 2) {
+            for (col in 0 until width / 2) {
+                val i = row * uvRowStride + col * uvPixelStride
+                out[o++] = v[i]
+                out[o++] = u[i]
+            }
+        }
+        return out
+    }
 }
 
 /** A computer this phone is paired with (one Linux account on it). */
