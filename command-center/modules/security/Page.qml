@@ -53,9 +53,14 @@ Item {
         property string icon: "info"
         property string target: ""
         property string intent: ""
+        property bool mono: false  // title in the monospace font (ports, addresses)
+        default property alias actions: actionRow.data  // buttons at the bottom of the tile
         readonly property color c: page.tone(level)
         Layout.fillWidth: true
-        Layout.preferredWidth: 1
+        // equal columns: a share of the grid's row, whatever the tile holds
+        readonly property real share: parent && parent.columns ? (parent.width - (parent.columns - 1) * Theme.s3) / parent.columns : 300
+        Layout.preferredWidth: share
+        Layout.maximumWidth: share
         Layout.fillHeight: true
         implicitHeight: Math.max(108, tileCol.implicitHeight + Theme.s4 * 2)
         radius: Theme.radius
@@ -77,7 +82,7 @@ Item {
                     color: Qt.rgba(tileRow.c.r, tileRow.c.g, tileRow.c.b, 0.14)
                     NxIcon { anchors.centerIn: parent; name: tileRow.icon; size: 18; color: tileRow.c }
                 }
-                Text { text: tileRow.title; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                Text { text: tileRow.title; color: Theme.c.text; font.family: tileRow.mono ? Theme.monoFamily : Theme.fontFamily; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
                 NxIcon { visible: tileRow.target !== ""; name: "chevron"; size: 14 }
             }
             Text {
@@ -88,6 +93,8 @@ Item {
                 Layout.fillWidth: true; elide: Text.ElideRight
             }
             Text { visible: tileRow.detail !== ""; text: tileRow.detail; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            Item { Layout.fillHeight: true }
+            RowLayout { id: actionRow; visible: children.length > 0; Layout.fillWidth: true; spacing: Theme.s2 }
         }
     }
     // the tiles of one tab: as many columns as fit; notes and headings span the row
@@ -256,138 +263,110 @@ Item {
             // ---------------------------------------------------------------- firewall
             ScrollView {
                 contentWidth: availableWidth
-                ColumnLayout {
-                    width: parent.width
-                    spacing: Theme.s3
-                    Text { visible: page.fw.installed === false; text: "ufw is not installed."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
-                    Locked {}
-                    Rectangle {
+                Tiles {
+                    Text { Layout.columnSpan: parent.columns; visible: page.fw.installed === false; text: "ufw is not installed."; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
+                    Locked { Layout.columnSpan: parent.columns; Layout.fillWidth: true }
+                    SettingRow {
                         visible: page.fwKnown
-                        Layout.fillWidth: true
-                        implicitHeight: 72
-                        radius: Theme.radius
-                        color: Theme.c.surface
-                        border.color: page.fw.active ? Theme.c.border : Theme.c.negative
-                        RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s4
-                            spacing: Theme.s3
-                            NxIcon { name: "shield"; size: 24; color: page.fw.active ? Theme.c.positive : Theme.c.negative }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Text { text: page.fw.active ? "Firewall is on" : "Firewall is off"; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold }
-                                Text {
-                                    text: page.fw.defaults ? "Incoming: " + (page.fw.defaults.incoming || "?") + "  ·  Outgoing: " + (page.fw.defaults.outgoing || "?") + "  ·  Logging: " + (page.fw.logging || "?") : ""
-                                    color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall
-                                }
-                            }
-                            NxButton {
-                                objectName: "firewallToggle"
-                                text: page.fw.active ? "Turn off" : "Turn on"
-                                variant: page.fw.active ? "danger" : "primary"
-                                enabled: !(controller && controller.busy) && App.access.admin !== "none"
-                                onClicked: {
-                                    const on = !page.fw.active
-                                    confirm.ask(on ? "Turn the firewall on" : "Turn the firewall off",
-                                        on ? "Incoming connections are blocked except the rules below. Check that SSH is allowed if you manage this computer remotely."
-                                           : "Every listening port becomes reachable from the network.",
-                                        [], on ? "Turn on" : "Turn off", !on, () => controller.setFirewall(on))
-                                }
+                        icon: "shield"; title: "Firewall"
+                        value: page.fw.active ? "On" : "Off"; level: page.fw.active ? "ok" : "failed"
+                        detail: page.fw.active ? "Incoming connections need a rule" : "Every listening port is reachable"
+                        NxButton {
+                            objectName: "firewallToggle"
+                            text: page.fw.active ? "Turn off" : "Turn on"
+                            variant: page.fw.active ? "danger" : "primary"
+                            enabled: !(controller && controller.busy) && App.access.admin !== "none"
+                            onClicked: {
+                                const on = !page.fw.active
+                                confirm.ask(on ? "Turn the firewall on" : "Turn the firewall off",
+                                    on ? "Incoming connections are blocked except the rules below. Check that SSH is allowed if you manage this computer remotely."
+                                       : "Every listening port becomes reachable from the network.",
+                                    [], on ? "Turn on" : "Turn off", !on, () => controller.setFirewall(on))
                             }
                         }
                     }
-                    NxSectionTitle { visible: page.fwKnown; text: "Rules" }
-                    Text { visible: page.fwKnown && (page.fw.rules || []).length === 0; text: "No rules"; color: Theme.c.textSecondary; font.family: Theme.fontFamily }
+                    SettingRow {
+                        visible: page.fwKnown
+                        readonly property string v: (page.fw.defaults || {}).incoming || "?"
+                        icon: "download"; title: "Incoming"; detail: "When no rule matches"
+                        value: v.charAt(0).toUpperCase() + v.slice(1); level: v === "deny" || v === "reject" ? "ok" : v === "allow" ? "warning" : "info"
+                    }
+                    SettingRow {
+                        visible: page.fwKnown
+                        readonly property string v: (page.fw.defaults || {}).outgoing || "?"
+                        icon: "up"; title: "Outgoing"; detail: "When no rule matches"
+                        value: v.charAt(0).toUpperCase() + v.slice(1); level: "info"
+                    }
+                    SettingRow {
+                        visible: page.fwKnown
+                        icon: "doc"; title: "Logging"; target: "activity"; intent: "system"
+                        value: page.fw.logging ? page.fw.logging.charAt(0).toUpperCase() + page.fw.logging.slice(1) : "?"; level: "info"
+                    }
+
+                    NxSectionTitle { visible: page.fwKnown; text: "Rules"; Layout.columnSpan: parent.columns; Layout.fillWidth: true; Layout.topMargin: Theme.s3 }
                     Repeater {
                         model: page.fwKnown ? page.fw.rules.filter(r => !r.v6) : []
-                        Rectangle {
+                        SettingRow {
                             id: rule
                             required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 46
-                            radius: Theme.radiusSmall
-                            color: Theme.c.surface
-                            border.color: Theme.c.border
-                            RowLayout {
-                                anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s2
-                                spacing: Theme.s3
-                                Pill { label: rule.modelData.action.toUpperCase() + (rule.modelData.direction === "out" ? " OUT" : ""); level: rule.modelData.action === "allow" || rule.modelData.action === "limit" ? "ok" : "failed"; Layout.preferredWidth: 86 }
-                                Text { text: rule.modelData.to; color: Theme.c.text; font.family: Theme.monoFamily; Layout.preferredWidth: 200; elide: Text.ElideRight }
-                                Text { text: "from " + (rule.modelData.lan ? rule.modelData.from + " (local network)" : rule.modelData.from); color: Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.fillWidth: true; elide: Text.ElideRight }
-                                Text { visible: rule.modelData.comment !== ""; text: rule.modelData.comment; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall }
-                                NxIconButton {
-                                    iconName: "trash"; iconSize: 15; implicitWidth: 30; implicitHeight: 30
-                                    tip: "Delete rule"
-                                    enabled: !(controller && controller.busy) && App.access.admin !== "none"
-                                    onClicked: confirm.ask("Delete firewall rule", rule.modelData.text, [], "Delete", true, () => controller.deleteRule(rule.modelData.number, rule.modelData.text))
-                                }
+                            readonly property bool allows: modelData.action === "allow" || modelData.action === "limit"
+                            mono: true
+                            icon: allows ? "check" : "cross"
+                            title: modelData.to
+                            value: modelData.action.charAt(0).toUpperCase() + modelData.action.slice(1) + (modelData.direction === "out" ? " outgoing" : "")
+                            level: allows ? "ok" : "failed"
+                            detail: "From " + (modelData.lan ? "the local network (" + modelData.from + ")" : modelData.from === "Anywhere" ? "anywhere" : modelData.from) + (modelData.comment ? " · " + modelData.comment : "")
+                            NxButton {
+                                text: "Delete"; iconName: "trash"; variant: "danger"
+                                enabled: !(controller && controller.busy) && App.access.admin !== "none"
+                                onClicked: confirm.ask("Delete firewall rule", rule.modelData.text, [], "Delete", true, () => controller.deleteRule(rule.modelData.number, rule.modelData.text))
                             }
                         }
                     }
                     // add a rule
-                    RowLayout {
+                    SettingRow {
                         visible: page.fwKnown
-                        Layout.topMargin: Theme.s2
-                        spacing: Theme.s2
-                        NxTextField { id: newPort; placeholderText: "Port"; Layout.preferredWidth: 110; validator: IntValidator { bottom: 1; top: 65535 } }
-                        ComboBox { id: newProto; model: ["tcp", "udp"]; Layout.preferredWidth: 90 }
-                        ComboBox { id: newFrom; model: ["From the local network", "From anywhere"]; Layout.preferredWidth: 230 }
-                        NxButton {
-                            text: "Add rule"; iconName: "plus"
-                            enabled: newPort.acceptableInput && !(controller && controller.busy) && App.access.admin !== "none"
-                            onClicked: controller.allowPort(parseInt(newPort.text), newProto.currentText, newFrom.currentIndex === 0)
+                        icon: "plus"; title: "Add a rule"; level: "info"
+                        detail: (page.fw.rules || []).length === 0 ? "No rules yet: only outgoing connections and replies get through." : "Allow a port"
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.s2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.s2
+                                NxTextField { id: newPort; placeholderText: "Port"; Layout.fillWidth: true; validator: IntValidator { bottom: 1; top: 65535 } }
+                                ComboBox { id: newProto; model: ["tcp", "udp"]; Layout.preferredWidth: 84 }
+                            }
+                            ComboBox { id: newFrom; model: ["From the local network", "From anywhere"]; Layout.fillWidth: true }
+                            NxButton {
+                                text: "Add rule"; iconName: "plus"; variant: "primary"
+                                enabled: newPort.acceptableInput && !(controller && controller.busy) && App.access.admin !== "none"
+                                onClicked: controller.allowPort(parseInt(newPort.text), newProto.currentText, newFrom.currentIndex === 0)
+                            }
                         }
                     }
                 }
             }
 
             // ---------------------------------------------------------------- open ports
-            ColumnLayout {
-                spacing: Theme.s2
-                Locked {}
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Theme.s4; Layout.rightMargin: Theme.s4
-                    spacing: Theme.s3
-                    Repeater {
-                        model: [["Port", 90], ["Service", 150], ["Program", 150], ["Listens on", 150], ["Firewall", 0]]
-                        Text {
-                            required property var modelData
-                            text: modelData[0]; color: Theme.c.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold
-                            Layout.preferredWidth: modelData[1]; Layout.fillWidth: modelData[1] === 0
-                        }
-                    }
-                }
-                ListView {
+            ScrollView {
+                contentWidth: availableWidth
+                Tiles {
                     objectName: "portList"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 4
-                    model: d.ports || []
-                    delegate: Rectangle {
-                        id: portRow
-                        required property var modelData
-                        readonly property var fwl: page.fwLabels[modelData.firewall] || ["", "info"]
-                        width: ListView.view.width
-                        height: 48
-                        radius: Theme.radiusSmall
-                        color: Theme.c.surface
-                        border.color: Theme.c.border
-                        RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: Theme.s4; anchors.rightMargin: Theme.s3
-                            spacing: Theme.s3
-                            Text { text: portRow.modelData.port + "/" + portRow.modelData.proto; color: Theme.c.text; font.family: Theme.monoFamily; Layout.preferredWidth: 90 }
-                            Text { text: portRow.modelData.service || "—"; color: portRow.modelData.service ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 150; elide: Text.ElideRight }
-                            Text {
-                                text: (portRow.modelData.processes || []).join(", ") || (page.fwKnown ? "—" : "Unlock to see")
-                                color: (portRow.modelData.processes || []).length ? Theme.c.text : Theme.c.textSecondary
-                                font.family: Theme.monoFamily; font.pixelSize: Theme.fontSmall
-                                Layout.preferredWidth: 150; elide: Text.ElideRight
-                            }
-                            Text { text: portRow.modelData.scope; color: portRow.modelData.exposed ? Theme.c.text : Theme.c.textSecondary; font.family: Theme.fontFamily; Layout.preferredWidth: 150; elide: Text.ElideRight }
-                            Pill { label: portRow.fwl[0]; level: portRow.fwl[1] }
-                            Item { Layout.fillWidth: true }
+                    Locked { Layout.columnSpan: parent.columns; Layout.fillWidth: true }
+                    NxEmptyState { Layout.columnSpan: parent.columns; Layout.fillWidth: true; visible: (d.ports || []).length === 0; title: "No listening ports" }
+                    Repeater {
+                        model: d.ports || []
+                        SettingRow {
+                            id: portRow
+                            required property var modelData
+                            readonly property var fwl: page.fwLabels[modelData.firewall] || ["", "info"]
+                            readonly property string program: (modelData.processes || []).join(", ") || (page.fwKnown ? "" : "unlock to see the program")
+                            mono: true
+                            icon: modelData.exposed ? "network" : "lock"
+                            title: modelData.port + "/" + modelData.proto + (modelData.service ? "  " + modelData.service : "")
+                            value: fwl[0]; level: fwl[1]
+                            detail: [program, (modelData.exposed ? "listens on " : "") + modelData.scope].filter(x => x).join(" · ")
                             NxButton {
                                 objectName: "allowPort"
                                 visible: portRow.modelData.exposed && portRow.modelData.firewall === "blocked"
@@ -402,7 +381,6 @@ Item {
                             }
                         }
                     }
-                    NxEmptyState { anchors.centerIn: parent; visible: (d.ports || []).length === 0; title: "No listening ports" }
                 }
             }
 

@@ -122,7 +122,9 @@ notes: `docs/release-notes-2.0.md`.
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
-- Security page: App protection, Sign-in, SSH, Updates and Privileges show tiles (icon, status,
+- Security page: Firewall (status, defaults, logging, one tile per rule with Delete, Add a rule),
+  Open ports (one tile per port with its firewall state and Allow), App protection, Sign-in,
+  SSH, Updates and Privileges show tiles (icon, status,
   detail) instead of rows with button-like pills; a tile with a chevron opens the page where
   that setting is changed (Sign-in methods → Profile, password rules → Users & Sign-in).
 - Renamed to **NexusOS Smart Edition 2.0**: os-release, `/usr/lib/nexusos/release`, console
