@@ -53,6 +53,7 @@ Item {
         property string icon: "info"
         property string target: ""
         property string intent: ""
+        property string tab: ""  // a tab of this page to switch to (the Overview tiles)
         property bool mono: false  // title in the monospace font (ports, addresses)
         default property alias actions: actionRow.data  // buttons at the bottom of the tile
         readonly property color c: page.tone(level)
@@ -64,12 +65,19 @@ Item {
         Layout.fillHeight: true
         implicitHeight: Math.max(108, tileCol.implicitHeight + Theme.s4 * 2)
         radius: Theme.radius
-        color: target && tileHover.hovered ? Theme.c.surfaceElevated : Theme.c.surface
+        color: clickable && tileHover.hovered ? Theme.c.surfaceElevated : Theme.c.surface
         border.color: level === "warning" || level === "error" ? Qt.rgba(c.r, c.g, c.b, 0.6) : Theme.c.border
-        Accessible.role: target ? Accessible.Button : Accessible.StaticText
+        readonly property bool clickable: target !== "" || tab !== ""
+        Accessible.role: clickable ? Accessible.Button : Accessible.StaticText
         Accessible.name: title + ": " + value
-        HoverHandler { id: tileHover; cursorShape: tileRow.target ? Qt.PointingHandCursor : Qt.ArrowCursor }
-        TapHandler { enabled: tileRow.target !== ""; onTapped: App.navigate(tileRow.target, tileRow.intent) }
+        HoverHandler { id: tileHover; cursorShape: tileRow.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        TapHandler {
+            enabled: tileRow.clickable
+            onTapped: {
+                if (tileRow.tab) tabs.currentIndex = Math.max(0, page.tabIds.indexOf(tileRow.tab))
+                else App.navigate(tileRow.target, tileRow.intent)
+            }
+        }
         ColumnLayout {
             id: tileCol
             anchors.fill: parent; anchors.margins: Theme.s4
@@ -83,7 +91,7 @@ Item {
                     NxIcon { anchors.centerIn: parent; name: tileRow.icon; size: 18; color: tileRow.c }
                 }
                 Text { text: tileRow.title; color: Theme.c.text; font.family: tileRow.mono ? Theme.monoFamily : Theme.fontFamily; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
-                NxIcon { visible: tileRow.target !== ""; name: "chevron"; size: 14 }
+                NxIcon { visible: tileRow.clickable; name: "chevron"; size: 14 }
             }
             Text {
                 visible: tileRow.value !== ""
@@ -217,43 +225,19 @@ Item {
                         }
                     }
                 }
-                GridLayout {
+                Tiles {
+                    objectName: "overviewTiles"
                     Layout.fillWidth: true
-                    columns: width > 900 ? 3 : 2
-                    columnSpacing: Theme.s3; rowSpacing: Theme.s3
                     Repeater {
                         model: d.tiles || []
-                        Rectangle {
-                            id: tile
+                        SettingRow {
                             required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 1
-                            implicitHeight: 96
-                            radius: Theme.radius
-                            color: tileHover.hovered ? Theme.c.surfaceElevated : Theme.c.surface
-                            border.color: tile.modelData.state === "ok" || tile.modelData.state === "info" || tile.modelData.state === "unknown" ? Theme.c.border : Qt.rgba(page.tone(tile.modelData.state).r, page.tone(tile.modelData.state).g, page.tone(tile.modelData.state).b, 0.6)
-                            HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: tabs.currentIndex = page.tabIds.indexOf(tile.modelData.id) }
-                            RowLayout {
-                                anchors.fill: parent; anchors.margins: Theme.s4
-                                spacing: Theme.s3
-                                Rectangle {
-                                    width: 40; height: 40; radius: 10
-                                    readonly property color c: page.tone(tile.modelData.state)
-                                    color: Qt.rgba(c.r, c.g, c.b, 0.14)
-                                    NxIcon {
-                                        anchors.centerIn: parent; size: 20; color: parent.c
-                                        name: ({ firewall: "shield", ports: "network", protection: "lock", signin: "key", ssh: "terminal", updates: "update", privileges: "disk" })[tile.modelData.id] || "info"
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text { text: tile.modelData.title; color: Theme.c.text; font.family: Theme.fontFamily; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold }
-                                    Text { text: tile.modelData.detail; color: tile.modelData.state === "ok" ? Theme.c.textSecondary : page.tone(tile.modelData.state); font.family: Theme.fontFamily; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight; Layout.fillWidth: true }
-                                }
-                                NxIcon { name: "chevron"; size: 14 }
-                            }
+                            tab: modelData.tab || modelData.id
+                            icon: ({ firewall: "shield", ports: "network", protection: "lock", signin: "key", ssh: "terminal", updates: "update", boot: "disk" })[modelData.id] || "info"
+                            title: modelData.title
+                            value: modelData.value || ""
+                            detail: modelData.detail || ""
+                            level: modelData.state
                         }
                     }
                 }

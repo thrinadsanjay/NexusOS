@@ -81,6 +81,8 @@ notes: `docs/release-notes-2.0.md`.
   (`scripts/validation/accounts-container.sh`).
 
 ### Fixed
+- Security Overview: the Disk and boot tile opened Privileges; it opens App protection, where
+  disk encryption and Secure Boot are shown.
 - Phone camera: the service failed to start with only "control process exited". The module
   is now loaded by `nexus-phone-camera --load-module`, which explains a missing
   `linux-modules-v4l2loopback-generic` (now recommended) or a `v4l2loopback` already loaded by
@@ -122,7 +124,8 @@ notes: `docs/release-notes-2.0.md`.
   behind the icons) whenever another tooltip, such as the Application Launcher's, was showing.
 
 ### Changed
-- Security page: Firewall (status, defaults, logging, one tile per rule with Delete, Add a rule),
+- Security page: Overview (each area's status shown large, then a detail; Sign-in counts the
+  methods beyond the password), Firewall (status, defaults, logging, one tile per rule with Delete, Add a rule),
   Open ports (one tile per port with its firewall state and Allow), App protection, Sign-in,
   SSH, Updates and Privileges show tiles (icon, status,
   detail) instead of rows with button-like pills; a tile with a chevron opens the page where

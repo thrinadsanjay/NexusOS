@@ -108,11 +108,14 @@ def test_posture_tiles():
     upd = {"unattended": True, "pending": 3, "security": 1, "reboot": False}
     boot = {"secure_boot": None, "root_encrypted": True}
     tiles = {t["id"]: t for t in security.posture(fw(), ports, mac, ssh, upd, boot)}
-    assert tiles["firewall"]["state"] == "ok" and "5 rules" in tiles["firewall"]["detail"]
-    assert tiles["ports"]["state"] == "warning" and tiles["ports"]["detail"].startswith("2 ")
+    assert tiles["firewall"]["state"] == "ok" and tiles["firewall"]["value"] == "On"
+    assert tiles["firewall"]["detail"] == "5 rules"
+    assert tiles["ports"]["state"] == "warning" and tiles["ports"]["value"] == "2 reachable"
     assert tiles["protection"]["state"] == "ok" and tiles["ssh"]["state"] == "warning"
-    assert tiles["updates"]["detail"] == "1 security updates waiting"
-    assert tiles["privileges"]["state"] == "ok"
+    assert (tiles["updates"]["value"], tiles["updates"]["detail"]) == ("1 security", "updates waiting")
+    assert tiles["boot"]["state"] == "ok" and tiles["boot"]["value"] == "Encrypted"
+    assert tiles["boot"]["tab"] == "protection"  # where disk encryption and Secure Boot are shown
+    assert all(t["value"] and t["tab"] for t in tiles.values())
     locked = security.posture({"installed": True, "locked": True}, [], mac, {**ssh, "active": False}, upd, boot)
     assert locked[0]["state"] == "unknown"
 
@@ -298,7 +301,10 @@ def test_signin_status_without_authd(monkeypatch):
     st = security.signin_status()
     assert st["nexus_auth"] is None and st["fingerprint"] is True
     tile = security.signin_tile(st)
-    assert tile["state"] == "warning" and tile["detail"] == "Password, fingerprint · no lockout"
+    assert tile["state"] == "warning" and (tile["value"], tile["detail"]) == (
+        "Password + 1 method",
+        "fingerprint · lockout off",
+    )
 
 
 def test_signin_status_with_authd(monkeypatch):
@@ -324,7 +330,7 @@ def test_signin_status_with_authd(monkeypatch):
     )
     st = security.signin_status()
     assert st["nexus_auth"] == {"face": False, "phone_key": True, "remote_unlock": False, "proximity_lock": True}
-    assert security.signin_tile(st)["detail"] == "Password, Phone Key · lockout after 5 tries"
+    assert security.signin_tile(st)["detail"] == "Phone Key · lockout after 5 tries"
 
     def down(*a, **k):
         raise NexusError("the sign-in service is not running")
@@ -353,3 +359,14 @@ def test_agent_firewall_status_includes_listeners(monkeypatch):
     monkeypatch.setattr(ops.runner, "run", fake)
     out = ops.REGISTRY["firewall.status"].handler(ops.NoParams(), _ctx())
     assert "sshd" in out["listeners"] and out["installed"]
+
+
+def test_signin_tile_counts_methods():
+    t = security.signin_tile({"fingerprint": True, "nexus_auth": {"phone_key": True}, "lockout_attempts": 5})
+    assert (t["value"], t["detail"], t["state"]) == (
+        "Password + 2 methods",
+        "fingerprint, Phone Key · lockout after 5 tries",
+        "ok",
+    )
+    t = security.signin_tile({})
+    assert (t["value"], t["detail"], t["state"]) == ("Password only", "lockout off", "warning")

@@ -385,19 +385,28 @@ def sudo_members() -> list[str]:
 
 
 def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, boot: dict) -> list[dict]:
-    """Overview tiles: {id (the tab), title, state ok|warning|failed|info|unknown, detail}."""
+    """Overview tiles: {id, tab (the tab it opens), title, state ok|warning|failed|info|unknown,
+    value (the short status shown large), detail}."""
     tiles = []
     if fw.get("installed") is False:
-        tiles.append({"id": "firewall", "title": "Firewall", "state": "warning", "detail": "ufw is not installed"})
+        tiles.append(
+            {"id": "firewall", "title": "Firewall", "state": "warning", "value": "Not installed", "detail": "ufw"}
+        )
     elif "active" not in fw:
-        tiles.append({"id": "firewall", "title": "Firewall", "state": "unknown", "detail": "Unlock to read"})
+        tiles.append(
+            {"id": "firewall", "title": "Firewall", "state": "unknown", "value": "Locked", "detail": "Unlock to read"}
+        )
     else:
+        n = len([r for r in fw["rules"] if not r["v6"]])
         tiles.append(
             {
                 "id": "firewall",
                 "title": "Firewall",
                 "state": "ok" if fw["active"] else "failed",
-                "detail": f"On · {len([r for r in fw['rules'] if not r['v6']])} rules" if fw["active"] else "Off",
+                "value": "On" if fw["active"] else "Off",
+                "detail": f"{n} {'rule' if n == 1 else 'rules'}"
+                if fw["active"]
+                else "Every listening port is reachable",
             }
         )
     open_ = [p for p in ports if p["exposed"] and p["firewall"] in ("allowed", "lan", "off")]
@@ -406,7 +415,8 @@ def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, bo
             "id": "ports",
             "title": "Open ports",
             "state": "warning" if any(p["firewall"] in ("allowed", "off") for p in open_) else "ok",
-            "detail": f"{len(open_)} reachable from the network" if open_ else "None reachable from the network",
+            "value": f"{len(open_)} reachable" if open_ else "None reachable",
+            "detail": "from the network",
         }
     )
     aa = mac["apparmor"]
@@ -415,15 +425,12 @@ def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, bo
             "id": "protection",
             "title": "App protection",
             "state": "ok" if aa["enabled"] or mac["selinux"] == "enforcing" else "warning",
-            "detail": "AppArmor on" + (f" · {aa['enforce']} profiles enforced" if aa["enforce"] is not None else "")
-            if aa["enabled"]
-            else f"SELinux {mac['selinux']}"
-            if mac["selinux"]
-            else "Off",
+            "value": "AppArmor on" if aa["enabled"] else f"SELinux {mac['selinux']}" if mac["selinux"] else "Off",
+            "detail": f"{aa['enforce']} profiles enforced" if aa["enabled"] and aa["enforce"] is not None else "",
         }
     )
     if not ssh["active"]:
-        tiles.append({"id": "ssh", "title": "SSH server", "state": "ok", "detail": "Not running"})
+        tiles.append({"id": "ssh", "title": "SSH server", "state": "ok", "value": "Not running", "detail": ""})
     else:
         weak = ssh["root_login"] == "yes" or ssh["passwords"] == "yes"
         tiles.append(
@@ -431,6 +438,7 @@ def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, bo
                 "id": "ssh",
                 "title": "SSH server",
                 "state": "warning" if weak else "ok",
+                "value": "Running",
                 "detail": f"Port {ssh['port']} · "
                 + ("passwords allowed" if ssh["passwords"] == "yes" else "keys only"),
             }
@@ -441,32 +449,35 @@ def posture(fw: dict, ports: list[dict], mac: dict, ssh: dict, updates: dict, bo
             "id": "updates",
             "title": "Updates",
             "state": "warning" if sec or updates["reboot"] else "ok" if updates["unattended"] else "info",
-            "detail": f"{sec} security updates waiting"
+            "value": f"{sec} security"
             if sec
             else "Restart needed"
             if updates["reboot"]
-            else "Automatic security updates"
+            else "Automatic"
             if updates["unattended"]
-            else "Automatic updates off",
+            else "Manual",
+            "detail": "updates waiting"
+            if sec
+            else "to finish updating"
+            if updates["reboot"]
+            else "No security updates waiting"
+            if updates["unattended"]
+            else "Automatic security updates off",
         }
     )
     enc, sb = boot["root_encrypted"], boot["secure_boot"]
     tiles.append(
         {
-            "id": "privileges",
+            "id": "boot",
+            "tab": "protection",  # disk encryption and Secure Boot are on the App protection tab
             "title": "Disk and boot",
             "state": "ok" if enc and sb is not False else "info" if enc is None and sb is None else "warning",
-            "detail": " · ".join(
-                x
-                for x in (
-                    "Disk encrypted" if enc else "Disk not encrypted" if enc is False else "",
-                    "Secure Boot on" if sb else "Secure Boot off" if sb is False else "",
-                )
-                if x
-            )
-            or "Not known",
+            "value": "Encrypted" if enc else "Not encrypted" if enc is False else "Unknown",
+            "detail": "Secure Boot on" if sb else "Secure Boot off" if sb is False else "Secure Boot unknown",
         }
     )
+    for t in tiles:
+        t.setdefault("tab", t["id"])
     return tiles
 
 
@@ -676,16 +687,24 @@ def score(
 
 
 def signin_tile(signin: dict) -> dict:
-    methods = ["Password"]
     na = signin.get("nexus_auth") or {}
-    if signin.get("fingerprint"):
-        methods.append("fingerprint")
-    if signin.get("security_key"):
-        methods.append("security key")
-    if na.get("face"):
-        methods.append("face")
-    if na.get("phone_key"):
-        methods.append("Phone Key")
+    extra = [
+        name
+        for name, on in (
+            ("fingerprint", signin.get("fingerprint")),
+            ("security key", signin.get("security_key")),
+            ("face", na.get("face")),
+            ("Phone Key", na.get("phone_key")),
+        )
+        if on
+    ]
     lock = signin.get("lockout_attempts")
-    detail = ", ".join(methods) + (f" · lockout after {lock} tries" if lock else " · no lockout")
-    return {"id": "signin", "title": "Sign-in", "state": "ok" if lock else "warning", "detail": detail}
+    return {
+        "id": "signin",
+        "tab": "signin",
+        "title": "Sign-in",
+        "state": "ok" if lock else "warning",
+        "value": "Password" + (f" + {len(extra)} {'method' if len(extra) == 1 else 'methods'}" if extra else " only"),
+        "detail": (", ".join(extra) + " · " if extra else "")
+        + (f"lockout after {lock} tries" if lock else "lockout off"),
+    }

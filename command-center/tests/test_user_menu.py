@@ -64,4 +64,6 @@ def test_security_signin_tiles_open_where_they_are_changed():
         "Face unlock",
         "Phone Key",
     }
-    assert "TapHandler { enabled: tileRow.target" in qml  # the tile itself is the button
+    assert (
+        "enabled: tileRow.clickable" in qml and "App.navigate(tileRow.target, tileRow.intent)" in qml
+    )  # the tile is the button
